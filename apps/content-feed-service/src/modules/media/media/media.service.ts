@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
@@ -26,6 +26,8 @@ type WebhookMediaInput = {
   mimeType?: string;
   format?: string;
   size?: number;
+  width?: number;
+  height?: number;
   duration?: number;
   thumbnailUrl?: string;
   resourceType?: "image" | "video" | "raw";
@@ -34,6 +36,7 @@ type WebhookMediaInput = {
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly audioFormats = new Set([
     "mp3",
     "m4a",
@@ -368,45 +371,56 @@ export class MediaService {
   }
 
   async upsertFromWebhook(input: WebhookMediaInput) {
+    const existing = await this.mediaRepo.findOne({
+      where: { publicId: input.publicId },
+    });
+
+    if (!existing) {
+      this.logger.warn(
+        `Ignoring webhook for unknown media publicId=${input.publicId}`,
+      );
+      return null;
+    }
+
     const normalizedType = this.normalizeMediaType(
       input.type,
       input.mimeType,
       input.format,
       input.resourceType,
     );
-    const existing = await this.mediaRepo.findOne({
-      where: { publicId: input.publicId },
-    });
 
-    if (existing) {
-      existing.url = input.url ?? existing.url;
-      existing.type = normalizedType;
-      existing.fileName = input.fileName ?? existing.fileName;
-      existing.mimeType = input.mimeType ?? existing.mimeType;
-      existing.format = input.format ?? existing.format;
-      existing.size = input.size ?? existing.size;
-      existing.duration = input.duration ?? existing.duration;
-      existing.thumbnailUrl = input.thumbnailUrl ?? existing.thumbnailUrl;
+    existing.url =
+      existing.visibility === MediaVisibility.AUTHENTICATED
+        ? this.cloudinary.generateSignedDeliveryUrl(
+            existing.publicId,
+            existing.resourceType,
+            existing.visibility,
+          )
+        : input.url ?? existing.url;
+    existing.type = normalizedType;
+    existing.fileName = input.fileName ?? existing.fileName;
+    existing.mimeType = input.mimeType ?? existing.mimeType;
+    existing.format = input.format ?? existing.format;
+    existing.size = input.size ?? existing.size;
+    existing.width = input.width ?? existing.width;
+    existing.height = input.height ?? existing.height;
+    existing.duration = input.duration ?? existing.duration;
+    existing.thumbnailUrl =
+      input.thumbnailUrl ??
+      existing.thumbnailUrl ??
+      (normalizedType === "video"
+        ? this.cloudinary.generateVideoThumbnail(
+            existing.publicId,
+            existing.visibility,
+          )
+        : undefined);
+
+    if (existing.status === MediaStatus.PENDING) {
       existing.status = existing.contentId
         ? MediaStatus.ATTACHED
         : MediaStatus.UPLOADED;
-      return this.mediaRepo.save(existing);
     }
 
-    const media = this.mediaRepo.create({
-      publicId: input.publicId,
-      url: input.url || "",
-      type: normalizedType,
-      fileName: input.fileName,
-      mimeType: input.mimeType,
-      format: input.format,
-      size: input.size,
-      duration: input.duration,
-      thumbnailUrl: input.thumbnailUrl,
-      status: MediaStatus.UPLOADED,
-      createdAt: input.createdAt,
-    });
-
-    return this.mediaRepo.save(media);
+    return this.mediaRepo.save(existing);
   }
 }

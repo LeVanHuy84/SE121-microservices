@@ -2,9 +2,15 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Headers,
   Logger,
   Post,
+  type RawBodyRequest,
+  Req,
+  UnauthorizedException,
 } from "@nestjs/common";
+import type { Request } from "express";
+import { CloudinaryService } from "../cloudinary/cloudinary.service";
 import { MediaService } from "./media.service";
 
 type CloudinaryWebhookPayload = {
@@ -14,6 +20,8 @@ type CloudinaryWebhookPayload = {
   resource_type?: "image" | "video" | "raw";
   format?: string;
   bytes?: number;
+  width?: number;
+  height?: number;
   duration?: number;
   created_at?: string;
   notification_type?: string;
@@ -25,10 +33,30 @@ type CloudinaryWebhookPayload = {
 export class MediaWebhookController {
   private readonly logger = new Logger(MediaWebhookController.name);
 
-  constructor(private readonly mediaService: MediaService) {}
+  constructor(
+    private readonly mediaService: MediaService,
+    private readonly cloudinary: CloudinaryService,
+  ) {}
 
   @Post("cloudinary")
-  async handleCloudinary(@Body() body: CloudinaryWebhookPayload) {
+  async handleCloudinary(
+    @Req() req: RawBodyRequest<Request>,
+    @Body() body: CloudinaryWebhookPayload,
+    @Headers("x-cld-signature") signature?: string,
+    @Headers("x-cld-timestamp") timestamp?: string,
+  ) {
+    const rawBody = req.rawBody ? req.rawBody.toString("utf8") : "";
+    if (
+      !signature ||
+      !timestamp ||
+      !this.cloudinary.verifyWebhookSignature(rawBody, timestamp, signature)
+    ) {
+      this.logger.warn(
+        `Rejected webhook with invalid signature for publicId=${body?.public_id ?? "unknown"}`,
+      );
+      throw new UnauthorizedException("Invalid Cloudinary webhook signature");
+    }
+
     this.logger.log(
       `Webhook received publicId=${body?.public_id ?? "missing"} ` +
         `type=${body?.resource_type ?? "unknown"} ` +
@@ -57,12 +85,18 @@ export class MediaWebhookController {
       resourceType: body.resource_type,
       format: body.format,
       size: body.bytes,
+      width: body.width,
+      height: body.height,
       duration: body.duration ? Math.round(body.duration) : undefined,
       createdAt: body.created_at ? new Date(body.created_at) : undefined,
     });
 
+    if (!media) {
+      return { ignored: true, reason: "unknown_public_id" };
+    }
+
     this.logger.log(
-      `Webhook upserted mediaId=${media.id} publicId=${media.publicId}`,
+      `Webhook reconciled mediaId=${media.id} publicId=${media.publicId}`,
     );
     return { id: media.id, publicId: media.publicId };
   }

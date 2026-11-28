@@ -51,6 +51,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, {
     logger: new StructuredLoggerService("content-feed-service"),
+    rawBody: true,
   });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ExceptionsFilter());

@@ -1,71 +1,135 @@
+import { InjectRedis } from "@nestjs-modules/ioredis";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { LessThan, IsNull, Repository } from "typeorm";
+import { MediaResourceType, MediaVisibility } from "@repo/dtos";
+import { randomUUID } from "crypto";
+import Redis from "ioredis";
+import { In, IsNull, LessThan, Repository } from "typeorm";
 import { CloudinaryService } from "../cloudinary/cloudinary.service";
-import { Media } from "../entities/media.entity";
+import { Media, MediaStatus } from "../entities/media.entity";
 
 @Injectable()
 export class MediaCleanupService {
   private readonly logger = new Logger(MediaCleanupService.name);
+  private readonly lockKey = "media:cleanup:lock";
+  private readonly lockTtlSeconds = 300;
+  private readonly pageSize = 500;
 
   constructor(
     @InjectRepository(Media)
     private readonly mediaRepo: Repository<Media>,
     private readonly cloudinary: CloudinaryService,
+    @InjectRedis() private readonly redis: Redis,
   ) {}
 
-  private toCloudinaryResourceType(
-    type: Media["type"],
-  ): "image" | "video" | "raw" {
-    switch (type) {
-      case "image":
-        return "image";
-      case "video":
-      case "audio":
-        return "video";
-      case "file":
-      default:
-        return "raw";
+  private async releaseLock(lockToken: string) {
+    const releaseScript = `
+      if redis.call("get", KEYS[1]) == ARGV[1] then
+        return redis.call("del", KEYS[1])
+      end
+      return 0
+    `;
+    try {
+      await this.redis.eval(releaseScript, 1, this.lockKey, lockToken);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to release cleanup lock: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
   @Cron(process.env.MEDIA_CLEANUP_CRON || "0 */10 * * * *")
   async cleanupOrphanedMedia() {
-    const ttlMinutes = parseInt(
-      process.env.MEDIA_ORPHAN_TTL_MINUTES || "30",
-      10,
+    const lockToken = randomUUID();
+    const acquired = await this.redis.set(
+      this.lockKey,
+      lockToken,
+      "EX",
+      this.lockTtlSeconds,
+      "NX",
     );
-    const cutoff = new Date(Date.now() - ttlMinutes * 60 * 1000);
 
-    const orphans = await this.mediaRepo.find({
-      where: {
-        contentId: IsNull(),
-        createdAt: LessThan(cutoff),
-      },
-    });
-
-    if (!orphans.length) {
+    if (!acquired) {
       return;
     }
 
-    this.logger.log(
-      `Found ${orphans.length} orphaned media older than ${ttlMinutes} minutes`,
-    );
+    try {
+      const ttlMinutes = parseInt(
+        process.env.MEDIA_ORPHAN_TTL_MINUTES || "30",
+        10,
+      );
+      const now = new Date();
+      const legacyCutoff = new Date(now.getTime() - ttlMinutes * 60 * 1000);
+      const targetStatuses = [MediaStatus.PENDING, MediaStatus.UPLOADED];
 
-    for (const media of orphans) {
-      try {
-        await this.cloudinary.deleteFile(
-          media.publicId,
-          this.toCloudinaryResourceType(media.type),
-        );
-        await this.mediaRepo.delete(media.id);
-        this.logger.log(`Deleted orphaned media publicId=${media.publicId}`);
-      } catch (error) {
-        this.logger.warn(
-          `Failed to delete orphaned media publicId=${media.publicId}: ${error.message}`,
-        );
+      const orphans = await this.mediaRepo.find({
+        where: [
+          {
+            status: In(targetStatuses),
+            expiresAt: LessThan(now),
+          },
+          {
+            status: In(targetStatuses),
+            expiresAt: IsNull(),
+            createdAt: LessThan(legacyCutoff),
+          },
+        ],
+        order: { createdAt: "ASC" },
+        take: this.pageSize,
+      });
+
+      if (!orphans.length) {
+        return;
       }
+
+      this.logger.log(`Found ${orphans.length} expired orphaned media records`);
+
+      const grouped = new Map<
+        string,
+        {
+          resourceType: MediaResourceType;
+          visibility: MediaVisibility;
+          ids: string[];
+          publicIds: string[];
+        }
+      >();
+
+      for (const media of orphans) {
+        const key = `${media.resourceType}:${media.visibility}`;
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.ids.push(media.id);
+          existing.publicIds.push(media.publicId);
+        } else {
+          grouped.set(key, {
+            resourceType: media.resourceType,
+            visibility: media.visibility,
+            ids: [media.id],
+            publicIds: [media.publicId],
+          });
+        }
+      }
+
+      for (const group of grouped.values()) {
+        try {
+          await this.cloudinary.deleteResourcesBatch(
+            group.publicIds,
+            group.resourceType,
+            group.visibility,
+          );
+          await this.mediaRepo.delete({ id: In(group.ids) });
+          this.logger.log(
+            `Cleaned ${group.publicIds.length} orphaned media items (${group.resourceType}/${group.visibility})`,
+          );
+        } catch (error) {
+          this.logger.warn(
+            `Failed to batch delete orphaned media (${group.resourceType}/${group.visibility}): ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    } finally {
+      await this.releaseLock(lockToken);
     }
   }
 }
