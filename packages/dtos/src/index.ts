@@ -31,4 +31,8 @@ export * from './log';
 
 export * from './music';
 
+// Moderation
 export * from './moderation';
+
+// Media
+export * from './media';
