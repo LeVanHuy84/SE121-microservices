@@ -437,6 +437,7 @@ export class UserService {
           EventTopic.MEDIA,
           MediaEventType.CONTENT_ID_ASSIGNED,
           {
+            ownerId: id,
             contentId: id,
             items: [
               {
@@ -463,6 +464,7 @@ export class UserService {
           EventTopic.MEDIA,
           MediaEventType.DELETE_REQUESTED,
           {
+            ownerId: id,
             items: [
               {
                 publicId: (profile.coverImage as any).publicId,

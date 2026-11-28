@@ -1,20 +1,46 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import {
   ActivityType,
   AnalysisEventType,
   CreatedAnalysisEventPayload,
   EventDestination,
   EventTopic,
+  MediaResourceType,
   MediaType,
+  MediaVisibility,
   TargetType,
   UpdatedAnalysisEventPayload,
   UserActivityLogPayload,
 } from "@repo/dtos";
 import { injectTraceContext } from "@repo/common";
 import { OutboxEvent } from "src/entities/outbox.entity";
+import { CloudinaryService } from "../../media/cloudinary/cloudinary.service";
 
 @Injectable()
 export class OutboxService {
+  constructor(
+    @Optional() private readonly cloudinary?: CloudinaryService,
+  ) {}
+
+  private resolveAnalysisImageUrl(item: {
+    url?: string;
+    publicId?: string;
+    visibility?: MediaVisibility;
+  }): string {
+    if (
+      item.visibility === MediaVisibility.AUTHENTICATED &&
+      item.publicId &&
+      this.cloudinary
+    ) {
+      return this.cloudinary.generateSignedDeliveryUrl(
+        item.publicId,
+        MediaResourceType.IMAGE,
+        MediaVisibility.AUTHENTICATED,
+      );
+    }
+    return item.url || "";
+  }
+
   async createAnalysisEvent(manager: any, targetType: TargetType, entity: any) {
     let imageUrls: string[] = [];
 
@@ -22,15 +48,16 @@ export class OutboxService {
       case TargetType.POST:
         imageUrls = entity.media?.length
           ? entity.media
-              .filter((item) => item.type === MediaType.IMAGE)
-              .map((item) => item.url)
+              .filter((item: any) => item.type === MediaType.IMAGE)
+              .map((item: any) => this.resolveAnalysisImageUrl(item))
+              .filter(Boolean)
           : [];
         break;
 
       case TargetType.COMMENT:
         imageUrls =
           entity.media && entity.media.type === MediaType.IMAGE
-            ? [entity.media.url]
+            ? [this.resolveAnalysisImageUrl(entity.media)].filter(Boolean)
             : [];
         break;
 

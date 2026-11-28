@@ -88,7 +88,7 @@ export class GroupService {
       });
 
       // 🔹 Media assign
-      await this.emitMediaAssign(tx, saved.id, [
+      await this.emitMediaAssign(tx, saved.id, userId, [
         saved.avatar,
         saved.coverImage,
       ]);
@@ -184,6 +184,7 @@ export class GroupService {
         await this.diffAndEmitMedia(
           tx,
           updated.id,
+          userId,
           before as any,
           updated as any,
         );
@@ -232,7 +233,12 @@ export class GroupService {
         .where(eq(groups.id, groupId));
 
       // 🔹 Media delete
-      await this.emitMediaDelete(tx, [group.avatar, group.coverImage] as any);
+      await this.emitMediaDelete(
+        tx,
+        userId,
+        [group.avatar, group.coverImage] as any,
+        true,
+      );
 
       await this.emitGroupEvent(tx, GroupEventType.REMOVED, {
         groupId: group.id,
@@ -248,6 +254,7 @@ export class GroupService {
   private async emitMediaAssign(
     tx: Parameters<Parameters<DrizzleDB["transaction"]>[0]>[0],
     contentId: string,
+    ownerId: string,
     medias: ({ publicId?: string; url?: string } | undefined | null)[],
   ) {
     const items = medias
@@ -261,6 +268,7 @@ export class GroupService {
     if (!items.length) return;
 
     const payload: MediaEventPayloads[MediaEventType.CONTENT_ID_ASSIGNED] = {
+      ownerId,
       contentId,
       items,
     };
@@ -275,7 +283,9 @@ export class GroupService {
 
   private async emitMediaDelete(
     tx: Parameters<Parameters<DrizzleDB["transaction"]>[0]>[0],
+    ownerId: string,
     medias: ({ publicId?: string } | undefined | null)[],
+    isAdminOverride = false,
   ) {
     const items: MediaDeleteItem[] = medias
       .filter((m): m is { publicId: string } => !!m?.publicId)
@@ -287,7 +297,9 @@ export class GroupService {
     if (!items.length) return;
 
     const payload: MediaEventPayloads[MediaEventType.DELETE_REQUESTED] = {
+      ownerId,
       items,
+      ...(isAdminOverride ? { isAdminOverride: true } : {}),
     };
 
     await tx.insert(outboxEvents).values({
@@ -301,6 +313,7 @@ export class GroupService {
   private async diffAndEmitMedia(
     tx: Parameters<Parameters<DrizzleDB["transaction"]>[0]>[0],
     contentId: string,
+    ownerId: string,
     before: {
       avatar?: MediaItemDTO;
       coverImage?: MediaItemDTO;
@@ -323,8 +336,8 @@ export class GroupService {
       if (after.coverImage?.publicId) toAssign.push(after.coverImage);
     }
 
-    await this.emitMediaDelete(tx, toDelete);
-    await this.emitMediaAssign(tx, contentId, toAssign);
+    await this.emitMediaDelete(tx, ownerId, toDelete, true);
+    await this.emitMediaAssign(tx, contentId, ownerId, toAssign);
   }
 
   // ==================================================

@@ -94,6 +94,7 @@ export class PostGroupService {
         | null =
         post.media && post.media.length > 0
           ? {
+              ownerId: entity.userId,
               contentId: entity.id,
               items: post.media
                 .filter(

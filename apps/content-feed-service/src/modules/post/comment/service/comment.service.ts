@@ -66,6 +66,7 @@ export class CommentService {
         | null =
         comment.media && comment.media.publicId
           ? {
+              ownerId: userId,
               contentId: entity.id,
               items: [
                 {
@@ -304,7 +305,11 @@ export class CommentService {
             comment.media.type === MediaType.IMAGE ? "image" : "video",
         };
 
-        mediaPayload = { items: [item] };
+        mediaPayload = {
+          ownerId: comment.userId,
+          items: [item],
+          ...(comment.userId !== userId ? { isAdminOverride: true } : {}),
+        };
       }
 
       await manager.delete(Reaction, {
