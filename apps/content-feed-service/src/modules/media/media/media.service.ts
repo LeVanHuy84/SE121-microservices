@@ -4,7 +4,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { MEDIA_UPLOAD_MAX_BYTES } from "@repo/dtos";
 import { CloudinaryService } from "../cloudinary/cloudinary.service";
-import { Media, MediaType } from "../entities/media.entity";
+import { Media, MediaStatus, MediaType } from "../entities/media.entity";
 
 type WebhookMediaInput = {
   publicId: string;
@@ -187,7 +187,9 @@ export class MediaService {
       existing.size = input.size ?? existing.size;
       existing.duration = input.duration ?? existing.duration;
       existing.thumbnailUrl = input.thumbnailUrl ?? existing.thumbnailUrl;
-      existing.status = existing.contentId ? "READY" : "UPLOADED";
+      existing.status = existing.contentId
+        ? MediaStatus.ATTACHED
+        : MediaStatus.UPLOADED;
       return this.mediaRepo.save(existing);
     }
 
@@ -201,7 +203,7 @@ export class MediaService {
       size: input.size,
       duration: input.duration,
       thumbnailUrl: input.thumbnailUrl,
-      status: "UPLOADED",
+      status: MediaStatus.UPLOADED,
       createdAt: input.createdAt,
     });
 

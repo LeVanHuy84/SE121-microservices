@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository, EntityManager } from "typeorm";
 import { CloudinaryService } from "../cloudinary/cloudinary.service";
-import { Media } from "../entities/media.entity";
+import { Media, MediaStatus } from "../entities/media.entity";
 
 @Injectable()
 export class MediaConsumerService {
@@ -73,7 +73,7 @@ export class MediaConsumerService {
 
       if (found) {
         found.contentId = contentId;
-        found.status = "READY";
+        found.status = MediaStatus.ATTACHED;
 
         if (item.url) found.url = item.url;
         if (item.type) found.type = item.type;
@@ -88,7 +88,7 @@ export class MediaConsumerService {
           contentId,
           url: item.url,
           type: item.type ?? "image",
-          status: "READY",
+          status: MediaStatus.ATTACHED,
         }),
       );
     }

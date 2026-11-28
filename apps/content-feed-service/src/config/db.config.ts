@@ -12,12 +12,15 @@ export default registerAs(
       path.resolve(__dirname, "..") + "/**/*.entity{.ts,.js}",
       PostgresProcessedEvent,
     ],
+    migrations: [path.resolve(__dirname, "..") + "/migrations/*{.ts,.js}"],
     extra: {
       max: process.env.POSTGRES_POOL_MAX
         ? parseInt(process.env.POSTGRES_POOL_MAX, 10)
         : 100,
       connectionTimeoutMillis: 5000,
     },
-    synchronize: true,
+    synchronize:
+      process.env.NODE_ENV !== "production" &&
+      process.env.TYPEORM_SYNCHRONIZE === "true",
   }),
 );
