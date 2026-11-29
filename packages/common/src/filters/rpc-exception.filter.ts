@@ -1,10 +1,42 @@
-import { Catch, RpcExceptionFilter } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+} from '@nestjs/common';
 import { Observable, throwError } from 'rxjs';
 import { RpcException } from '@nestjs/microservices';
 
 @Catch()
-export class ExceptionsFilter implements RpcExceptionFilter {
-  catch(exception: unknown): Observable<any> {
+export class ExceptionsFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost): any {
+    if (host?.getType() === 'http') {
+      const ctx = host.switchToHttp();
+      const response = ctx.getResponse();
+
+      if (exception instanceof HttpException) {
+        const status = exception.getStatus();
+        const body = exception.getResponse();
+        response
+          .status(status)
+          .json(
+            typeof body === 'string'
+              ? { statusCode: status, message: body }
+              : body,
+          );
+        return;
+      }
+
+      response.status(500).json({
+        statusCode: 500,
+        message:
+          exception instanceof Error
+            ? exception.message
+            : 'Internal server error',
+      });
+      return;
+    }
+
     if (exception instanceof RpcException) {
       return throwError(() => exception);
     }
@@ -15,7 +47,7 @@ export class ExceptionsFilter implements RpcExceptionFilter {
           new RpcException({
             statusCode: 500,
             message: exception.message,
-          })
+          }),
       );
     }
 
@@ -24,7 +56,7 @@ export class ExceptionsFilter implements RpcExceptionFilter {
         new RpcException({
           statusCode: 500,
           message: 'Internal server error',
-        })
+        }),
     );
   }
 }

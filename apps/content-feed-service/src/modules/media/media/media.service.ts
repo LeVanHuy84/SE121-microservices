@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
@@ -126,35 +126,44 @@ export class MediaService {
     dto: CreateUploadSignatureRequestDTO,
   ): Promise<UploadSignatureResponseDTO> {
     if (!ownerId) {
-      throw new RpcException("ownerId is required");
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: "ownerId is required",
+      });
     }
 
     const rule = MEDIA_PURPOSE_LIMITS[dto.purpose];
     if (!rule) {
-      throw new RpcException(`Unsupported media purpose: ${dto.purpose}`);
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: `Unsupported media purpose: ${dto.purpose}`,
+      });
     }
 
     const normalizedMime = dto.mimeType.trim().toLowerCase();
     const mediaType = this.normalizeMediaType(undefined, normalizedMime);
 
     if (!rule.allowedMediaTypes.includes(mediaType as SharedMediaType)) {
-      throw new RpcException(
-        `Media type '${mediaType}' is not allowed for purpose ${dto.purpose}`,
-      );
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: `Media type '${mediaType}' is not allowed for purpose ${dto.purpose}`,
+      });
     }
 
     if (!rule.allowedMimeTypes.includes(normalizedMime)) {
-      throw new RpcException(
-        `Unsupported MIME type '${dto.mimeType}' for purpose ${dto.purpose}`,
-      );
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: `Unsupported MIME type '${dto.mimeType}' for purpose ${dto.purpose}`,
+      });
     }
 
     const maxBytes =
       rule.maxBytesByType?.[mediaType as SharedMediaType] ?? rule.maxBytes;
     if (dto.size > maxBytes) {
-      throw new RpcException(
-        `File exceeds the ${dto.purpose} (${mediaType}) limit of ${maxBytes} bytes`,
-      );
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: `File exceeds the ${dto.purpose} (${mediaType}) limit of ${maxBytes} bytes`,
+      });
     }
 
     if (
@@ -163,14 +172,20 @@ export class MediaService {
       dto.duration !== undefined &&
       dto.duration > rule.maxDurationSeconds
     ) {
-      throw new RpcException(
-        `Video duration exceeds the limit of ${rule.maxDurationSeconds} seconds`,
-      );
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: `Video duration exceeds the limit of ${rule.maxDurationSeconds} seconds`,
+      });
     }
 
     const envPrefix = process.env.NODE_ENV === "production" ? "prod" : "dev";
-    const publicId = `${envPrefix}/${dto.purpose}/${ownerId}/${randomUUID()}`;
     const resourceType = this.toCloudinaryResourceType(mediaType);
+    const rawExtMatch = dto.fileName?.trim().match(/\.([a-zA-Z0-9]{1,10})$/);
+    const rawExt =
+      resourceType === MediaResourceType.RAW && rawExtMatch
+        ? `.${rawExtMatch[1].toLowerCase()}`
+        : "";
+    const publicId = `${envPrefix}/${dto.purpose}/${ownerId}/${randomUUID()}${rawExt}`;
     const visibility = dto.visibility ?? rule.defaultVisibility;
     const deliveryType =
       visibility === MediaVisibility.AUTHENTICATED ? "authenticated" : "upload";
@@ -221,11 +236,17 @@ export class MediaService {
     });
 
     if (!media) {
-      throw new RpcException("Media record not found");
+      throw new RpcException({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: "Media record not found",
+      });
     }
 
     if (media.ownerId !== ownerId) {
-      throw new RpcException("Forbidden: media does not belong to user");
+      throw new RpcException({
+        statusCode: HttpStatus.FORBIDDEN,
+        message: "Forbidden: media does not belong to user",
+      });
     }
 
     const isSignatureValid = this.cloudinary.verifyUploadSignature(
@@ -234,7 +255,10 @@ export class MediaService {
       dto.signature,
     );
     if (!isSignatureValid) {
-      throw new RpcException("Invalid Cloudinary upload signature");
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: "Invalid Cloudinary upload signature",
+      });
     }
 
     const resolvedUrl =
@@ -346,17 +370,25 @@ export class MediaService {
     });
 
     if (!media) {
-      throw new RpcException("Media record not found");
+      throw new RpcException({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: "Media record not found",
+      });
     }
 
     if (media.resourceType !== MediaResourceType.RAW) {
-      throw new RpcException("Download URL is only available for raw files");
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: "Download URL is only available for raw files",
+      });
     }
 
+    const rawFormat =
+      media.format || media.fileName?.split(".").pop()?.toLowerCase() || "";
     const format =
-      media.format ||
-      media.fileName?.split(".").pop()?.toLowerCase() ||
-      "";
+      rawFormat && media.publicId.toLowerCase().endsWith(`.${rawFormat}`)
+        ? ""
+        : rawFormat;
     const downloadUrl = this.cloudinary.generatePrivateDownloadUrl(
       media.publicId,
       format,
@@ -396,7 +428,7 @@ export class MediaService {
             existing.resourceType,
             existing.visibility,
           )
-        : input.url ?? existing.url;
+        : (input.url ?? existing.url);
     existing.type = normalizedType;
     existing.fileName = input.fileName ?? existing.fileName;
     existing.mimeType = input.mimeType ?? existing.mimeType;

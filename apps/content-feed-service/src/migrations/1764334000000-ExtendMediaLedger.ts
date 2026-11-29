@@ -101,7 +101,9 @@ export class ExtendMediaLedger1764334000000 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_media_owner_status"`);
-    await queryRunner.query(`DROP INDEX IF EXISTS "IDX_media_status_expires_at"`);
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS "IDX_media_status_expires_at"`,
+    );
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_media_owner_id"`);
 
     await queryRunner.query(`

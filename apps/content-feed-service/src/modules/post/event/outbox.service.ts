@@ -18,9 +18,7 @@ import { CloudinaryService } from "../../media/cloudinary/cloudinary.service";
 
 @Injectable()
 export class OutboxService {
-  constructor(
-    @Optional() private readonly cloudinary?: CloudinaryService,
-  ) {}
+  constructor(@Optional() private readonly cloudinary?: CloudinaryService) {}
 
   private resolveAnalysisImageUrl(item: {
     url?: string;
