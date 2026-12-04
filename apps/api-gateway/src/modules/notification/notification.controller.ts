@@ -44,8 +44,11 @@ export class NotificationController {
   }
 
   @Patch(":id/read")
-  markAsRead(@Param("id") id: string) {
-    return this.client.send("mark_read", id);
+  markAsRead(
+    @CurrentUserId() userId: string,
+    @Param("id") id: string,
+  ) {
+    return this.client.send("mark_read", { id, userId });
   }
 
   @Patch("read-all")
@@ -54,8 +57,11 @@ export class NotificationController {
   }
 
   @Delete("delete/:id")
-  deleteNotification(@Param("id") id: string) {
-    return this.client.send("delete_notification", id);
+  deleteNotification(
+    @CurrentUserId() userId: string,
+    @Param("id") id: string,
+  ) {
+    return this.client.send("delete_notification", { id, userId });
   }
 
   @Delete()

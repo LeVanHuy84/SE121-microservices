@@ -28,8 +28,9 @@
     "seed:clerk:profiles": "node seed-data/clerk/update-profiles.js --limit=50 --seed=123",
     "seed:clerk:social": "node seed-data/clerk/simulate-social.js --limit=50 --rounds=2 --seed=123",
     "seed:chat": "ts-node -r tsconfig-paths/register --project apps/chat-service/tsconfig.json seed-data/seeds/seed-chat-service.ts",
-    "seed:group": "ts-node -r tsconfig-paths/register --project apps/group-service/tsconfig.json seed-data/seeds/seed-group-service.ts",
-    "seed:group-owner": "ts-node -r tsconfig-paths/register --project apps/group-service/tsconfig.json seed-data/seeds/update-group-owner-profile.ts",
+    "seed:group": "ts-node -r tsconfig-paths/register --project apps/user-social-service/tsconfig.json seed-data/seeds/group/seed-group-service.ts",
+    "seed:group:simulate": "node seed-data/seeds/group/simulate-group.js --limit=50 --rounds=2 --seed=123",
+    "seed:group-owner": "ts-node -r tsconfig-paths/register --project apps/user-social-service/tsconfig.json seed-data/seeds/update-group-owner-profile.ts",
     "seed:music": "ts-node -r tsconfig-paths/register --project apps/search-recommendation-service/tsconfig.json seed-data/seeds/seed-music.ts",
     "seed:post": "ts-node -r tsconfig-paths/register --project apps/post-service/tsconfig.json seed-data/seeds/seed-post-service.ts",
     "seed:feed": "ts-node -r tsconfig-paths/register --project apps/feed-service/tsconfig.json seed-data/seeds/seed-feed-service.ts",
@@ -37,7 +38,8 @@
     "seed:emotion": "ts-node -r tsconfig-paths/register --project apps/emotion-intelligence-service/tsconfig.json seed-data/seeds/seed-emotion-intelligence-service.ts",
     "seed:sync-users": "ts-node -r tsconfig-paths/register --project apps/post-service/tsconfig.json seed-data/seeds/randomize-seed-users.ts",
     "seed:distress": "node seed-data/seeds/set-user-distressed.js",
-    "seed:loadtest": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-loadtest-feed.ts"
+    "seed:loadtest": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-loadtest-feed.ts",
+    "seed:prod:feed": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-prod-feed.ts"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",

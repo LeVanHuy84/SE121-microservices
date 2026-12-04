@@ -41,6 +41,24 @@ export class ExceptionsFilter implements ExceptionFilter {
       return throwError(() => exception);
     }
 
+    if (exception instanceof HttpException) {
+      const statusCode = exception.getStatus();
+      const body = exception.getResponse();
+      const message =
+        typeof body === 'string'
+          ? body
+          : (body as { message?: string | string[] })?.message ??
+            exception.message;
+
+      return throwError(
+        () =>
+          new RpcException({
+            statusCode,
+            message,
+          }),
+      );
+    }
+
     if (exception instanceof Error) {
       return throwError(
         () =>

@@ -1,5 +1,5 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { GroupPrivacy } from '../../enums';
+import { IsArray, IsEnum, IsOptional, IsString } from 'class-validator';
+import { GroupCategory, GroupPrivacy } from '../../enums';
 import { MediaItemDTO } from '../../../common';
 
 export class UpdateGroupDTO {
@@ -26,4 +26,13 @@ export class UpdateGroupDTO {
   @IsString()
   @IsOptional()
   rules?: string;
+
+  @IsOptional()
+  @IsEnum(GroupCategory)
+  category?: GroupCategory;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
 }

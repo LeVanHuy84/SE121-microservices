@@ -7,6 +7,22 @@ import {
 } from "@nestjs/microservices";
 import { firstValueFrom } from "rxjs";
 
+export interface GroupRecommendationCandidate {
+  groupId: string;
+  finalScore: number;
+  semanticScore: number;
+  socialScore: number;
+  emotionScore: number;
+  friendMemberCount: number;
+  reasonCodes: string[];
+}
+
+export interface GroupRecommendationQueryResult {
+  viewerId: string;
+  distress: number;
+  candidates: GroupRecommendationCandidate[];
+}
+
 export interface RecommendationQueryCandidate {
   candidateId: string;
   source: string;
@@ -37,17 +53,22 @@ export class RecommendationClientService {
   private readonly client: ClientProxy;
 
   constructor(private readonly configService: ConfigService) {
+    const host =
+      this.configService.get<string>(
+        "SEARCH_RECOMMENDATION_SERVICE_HOST",
+        "localhost",
+      ) || "localhost";
     const port =
       Number(
         this.configService.get<string | number>(
           "SEARCH_RECOMMENDATION_SERVICE_PORT",
-          4009,
+          4003,
         ),
-      ) || 4009;
+      ) || 4003;
     this.client = ClientProxyFactory.create({
       transport: Transport.TCP,
       options: {
-        host: "localhost",
+        host,
         port,
       },
     });
@@ -161,6 +182,39 @@ export class RecommendationClientService {
     } catch (error: any) {
       this.logger.error(
         `RECOMMENDATION_SERVICE query failed: viewerId=${viewerId} requested=${limit} reason=${error.message}`,
+      );
+      return null;
+    }
+  }
+
+  async queryGroupRecommendations(input: {
+    viewerId: string;
+    limit?: number;
+    excludedGroupIds?: string[];
+    friendGroupCounts?: Record<string, number>;
+  }): Promise<GroupRecommendationQueryResult | null> {
+    if (!input.viewerId) {
+      return null;
+    }
+
+    try {
+      const response = await firstValueFrom(
+        this.client.send<any>("query_group_recommendations", input),
+      );
+      if (!response || response.success !== true || !response.data) {
+        return null;
+      }
+
+      return {
+        viewerId: String(response.data.viewerId ?? input.viewerId),
+        distress: Number(response.data.distress) || 0,
+        candidates: Array.isArray(response.data.candidates)
+          ? response.data.candidates
+          : [],
+      };
+    } catch (error: any) {
+      this.logger.warn(
+        `RECOMMENDATION_SERVICE group query failed: viewerId=${input.viewerId} reason=${error.message}`,
       );
       return null;
     }

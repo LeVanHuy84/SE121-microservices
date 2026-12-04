@@ -1,4 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
+import {
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
+} from "@repo/dtos";
 import { UserPreferenceService } from "../../user-preference/user-preference.service";
 
 export interface PolicyCheckResult {
@@ -36,16 +41,36 @@ export class NotificationPolicyService {
     }
   }
 
+  private isDndExempt(
+    type: string,
+    category?: NotificationCategory,
+    severity?: NotificationSeverity,
+  ): boolean {
+    return (
+      type === "SYSTEM_ALERT" ||
+      category === NotificationCategory.MODERATION ||
+      category === NotificationCategory.WELLNESS ||
+      severity === NotificationSeverity.CRITICAL ||
+      type === NotificationType.CONTENT_BLOCKED ||
+      type === NotificationType.CONTENT_WARNING ||
+      type === NotificationType.CONTENT_SUPPORT ||
+      type === NotificationType.PROACTIVE_INTERVENTION ||
+      type === NotificationType.RESOLVE_CONTENT
+    );
+  }
+
   async checkPreferencesOnly(
     userId: string,
     type: string,
+    category?: NotificationCategory,
+    severity?: NotificationSeverity,
   ): Promise<{ allowed: boolean; reason?: string }> {
     const prefs = await this.userPreferenceService.getUserPreferences(userId);
 
     if (prefs.settings) {
       if (
         this.isDndActive(prefs.settings.doNotDisturb) &&
-        type !== "SYSTEM_ALERT"
+        !this.isDndExempt(type, category, severity)
       ) {
         return { allowed: false, reason: "DND" };
       }
@@ -63,6 +88,8 @@ export class NotificationPolicyService {
       }
 
       if (
+        type === NotificationType.FRIENDSHIP_REQUEST ||
+        type === NotificationType.FRIENDSHIP_ACCEPT ||
         type === "friend_request_received" ||
         type === "friend_request_accepted"
       ) {
@@ -84,8 +111,15 @@ export class NotificationPolicyService {
   async evaluatePolicy(
     userId: string,
     type: string,
+    category?: NotificationCategory,
+    severity?: NotificationSeverity,
   ): Promise<PolicyCheckResult> {
-    const prefCheck = await this.checkPreferencesOnly(userId, type);
+    const prefCheck = await this.checkPreferencesOnly(
+      userId,
+      type,
+      category,
+      severity,
+    );
     if (!prefCheck.allowed) {
       this.logger.debug(
         `User ${userId} suppressed by policy for type ${type} (${prefCheck.reason})`,

@@ -2,6 +2,9 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   EventDestination,
   GroupEventLog,
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
   NotiOutboxPayload,
   NotiTargetType,
   PostGroupEventPayload,
@@ -31,15 +34,28 @@ export class ConsumerService {
         .where(
           and(
             eq(groupMembers.groupId, payload.groupId),
-            inArray(groupMembers.role, ["ADMIN", "MODERATOR"] as any[]),
+            inArray(
+              groupMembers.role,
+              ["OWNER", "ADMIN", "MODERATOR"] as any[],
+            ),
           ),
         );
+
+      const receivers = admins
+        .map((a) => a.userId)
+        .filter((uid) => uid && uid !== payload.userId);
+
+      if (receivers.length === 0) {
+        return;
+      }
 
       const notificationPayload: NotiOutboxPayload = {
         targetId: payload.groupId,
         targetType: NotiTargetType.GROUP,
         content: `Có bài viết cần duyệt "${payload.content.slice(0, 50)}..."`,
-        receivers: admins.map((a) => a.userId),
+        receivers,
+        category: NotificationCategory.GROUP,
+        severity: NotificationSeverity.INFO,
       };
 
       await this.saveOutboxEvent(dbOrTx, notificationPayload);
@@ -103,7 +119,7 @@ export class ConsumerService {
     await dbOrTx.insert(outboxEvents).values({
       topic: "notifications",
       destination: EventDestination.RABBITMQ,
-      eventType: "group_noti",
+      eventType: NotificationType.GROUP_NOTI,
       payload,
     });
   }

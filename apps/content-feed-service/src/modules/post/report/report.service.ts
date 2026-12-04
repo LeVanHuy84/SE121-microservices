@@ -6,6 +6,9 @@ import {
   EventDestination,
   EventTopic,
   LogType,
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
   NotiOutboxPayload,
   NotiTargetType,
   PostEventType,
@@ -181,14 +184,23 @@ export class ReportService {
       const notiPayload: NotiOutboxPayload = {
         targetId: notiTarget.targetId,
         targetType: notiTarget.targetType,
+        actorName: "SentiMeta System",
         content: "vi phạm tiêu chuẩn cộng đồng",
         receivers: [ownerId],
+        category: NotificationCategory.MODERATION,
+        severity: NotificationSeverity.CRITICAL,
+        metadata: {
+          reason: "vi phạm tiêu chuẩn cộng đồng",
+          targetId,
+          targetType,
+          moderatorId,
+        },
       };
 
       const notiOutbox = manager.create(OutboxEvent, {
         destination: EventDestination.RABBITMQ,
         topic: "notification",
-        eventType: "resolve_content",
+        eventType: NotificationType.RESOLVE_CONTENT,
         payload: notiPayload,
       });
 

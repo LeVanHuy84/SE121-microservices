@@ -1,5 +1,5 @@
 import { EventTopic } from '../../social';
-import { GroupPrivacy } from '../enums';
+import { GroupCategory, GroupPrivacy } from '../enums';
 
 export enum GroupEventType {
   CREATED = 'group.created',
@@ -14,6 +14,8 @@ export interface GroupEventPayloads {
     description?: string;
     avatarUrl?: string;
     privacy: GroupPrivacy;
+    category?: GroupCategory;
+    tags?: string[];
     members: number;
     createdAt: Date;
   };
@@ -23,6 +25,8 @@ export interface GroupEventPayloads {
     description?: string;
     avatarUrl?: string;
     privacy?: GroupPrivacy;
+    category?: GroupCategory;
+    tags?: string[];
     members?: number;
   };
   [GroupEventType.REMOVED]: {

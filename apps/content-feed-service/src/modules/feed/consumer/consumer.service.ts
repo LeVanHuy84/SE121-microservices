@@ -186,6 +186,48 @@ export class ConsumerService {
     if (payload.targetType !== TargetType.POST) return;
 
     const newFeature = this.buildEmotionFeature(payload);
+    const rawAction = payload.moderation?.action
+      ? (String(payload.moderation.action)
+          .toUpperCase()
+          .replace(/-/g, "_") as ModerationAction)
+      : undefined;
+    const moderationAction =
+      rawAction && Object.values(ModerationAction).includes(rawAction)
+        ? rawAction
+        : ModerationAction.ALLOW;
+
+    const isCrisisOrSelfHarm =
+      payload.moderation?.label === ModerationLabel.SELF_HARM ||
+      payload.moderation?.label === ModerationLabel.EMOTIONAL_CRISIS ||
+      moderationAction === ModerationAction.ALLOW_WITH_SUPPORT ||
+      Boolean(payload.moderation?.mentalHealthSupport);
+
+    const isWarning = moderationAction === ModerationAction.ALLOW_WITH_WARNING;
+
+    const updateFields: Record<string, any> = {
+      emotionFeature: newFeature,
+    };
+
+    if (payload.moderation) {
+      updateFields.moderationAction = moderationAction;
+      if (isCrisisOrSelfHarm) {
+        updateFields.needsMentalSupport = true;
+        updateFields.hasWarning = true;
+        updateFields.warningReason =
+          payload.moderation.displayMessage ||
+          "Bài viết có thể chứa nội dung tự hại hoặc khủng hoảng tâm lý. Hãy liên hệ ngay để hỗ trợ bạn bè của bạn!";
+      } else if (isWarning) {
+        updateFields.needsMentalSupport = false;
+        updateFields.hasWarning = true;
+        updateFields.warningReason =
+          payload.moderation.displayMessage ||
+          "Nội dung của bạn có lưu ý về quy chuẩn cộng đồng.";
+      } else {
+        updateFields.needsMentalSupport = false;
+        updateFields.hasWarning = false;
+        updateFields.warningReason = null;
+      }
+    }
 
     /**
      * 1. UPDATE POST (atomic)
@@ -193,9 +235,7 @@ export class ConsumerService {
     const updatedPost = await this.postModel.findOneAndUpdate(
       { postId: payload.targetId },
       {
-        $set: {
-          emotionFeature: newFeature,
-        },
+        $set: updateFields,
       },
       {
         new: true, // trả về doc sau update
@@ -222,27 +262,6 @@ export class ConsumerService {
     /**
      * 3. REDIS (chỉ khi không có group)
      */
-    const isCrisisOrSelfHarm =
-      payload.moderation?.label === ModerationLabel.SELF_HARM ||
-      payload.moderation?.label === ModerationLabel.EMOTIONAL_CRISIS ||
-      payload.moderation?.action === ModerationAction.ALLOW_WITH_SUPPORT ||
-      payload.moderation?.mentalHealthSupport;
-
-    if (isCrisisOrSelfHarm) {
-      await this.postModel.updateOne(
-        { postId: payload.targetId },
-        {
-          $set: {
-            needsMentalSupport: true,
-            hasWarning: true,
-            warningReason:
-              payload.moderation?.displayMessage ||
-              "Bài viết có thể chứa nội dung tự hại hoặc khủng hoảng tâm lý. Hãy liên hệ ngay để hỗ trợ bạn bè của bạn!",
-          },
-        },
-      );
-    }
-
     // Invalidate post snapshot cache để phản ánh emotionFeature / warning mới
     await this.cacheLayer.delPost(payload.targetId);
 

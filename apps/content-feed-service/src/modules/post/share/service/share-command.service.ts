@@ -149,16 +149,6 @@ export class ShareCommandService {
       .updateStat(TargetType.POST, dto.postId, StatsEventType.SHARE, +1)
       .catch(console.error);
 
-    this.recentActivityBuffer
-      .addRecentActivity({
-        idempotentKey: savedShare.id,
-        actorId: userId,
-        type: "share",
-        targetType: TargetType.POST,
-        targetId: dto.postId,
-      })
-      .catch(console.error);
-
     // 🔹 Trả về kết quả DTO gọn nhẹ
     return plainToInstance(ShareResponseDTO, savedShare, {
       excludeExtraneousValues: true,

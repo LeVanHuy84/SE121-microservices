@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { RpcException } from "@nestjs/microservices";
 import { validate as isUUID } from "uuid";
 import {
@@ -38,6 +38,7 @@ import { GroupCacheService } from "./group-cache.service";
 import { GroupMapper } from "src/modules/group/common/mapper/group.mapper";
 import { UserService } from "src/modules/user/user.service";
 import { FriendshipService } from "src/modules/social/friendship/friendship.service";
+import { RecommendationClientService } from "src/modules/social/services/recommendation-client.service";
 import type { CursorPaginationDTO } from "@repo/dtos";
 
 @Injectable()
@@ -49,6 +50,8 @@ export class GroupQueryService {
     private readonly groupCacheService: GroupCacheService,
     private readonly friendshipService: FriendshipService,
     private readonly userService: UserService,
+    @Optional()
+    private readonly recommendationClient?: RecommendationClientService,
   ) {}
 
   // ---------- Public API ----------
@@ -127,8 +130,9 @@ export class GroupQueryService {
       // ignore
     }
 
-    // 2) Groups that friends joined
+    // 2) Groups that friends joined (+ counts per group)
     let friendGroupIds: string[] = [];
+    const friendGroupCounts: Record<string, number> = {};
 
     if (friendIds.length > 0) {
       const friendGroupRows = await this.db
@@ -141,7 +145,12 @@ export class GroupQueryService {
           ),
         );
 
-      friendGroupIds = friendGroupRows.map((r) => r.groupId).filter(Boolean);
+      for (const r of friendGroupRows) {
+        if (!r.groupId) continue;
+        friendGroupIds.push(r.groupId);
+        friendGroupCounts[r.groupId] = (friendGroupCounts[r.groupId] || 0) + 1;
+      }
+      friendGroupIds = [...new Set(friendGroupIds)];
     }
 
     // 3) Groups user already joined
@@ -152,7 +161,46 @@ export class GroupQueryService {
 
     const myGroupIds = new Set(myGroupRows.map((r) => r.groupId));
 
-    // 4) Initial candidates
+    // 3.5) AI Semantic + Emotion + Social Group Recommendation
+    if (this.recommendationClient) {
+      const aiResult =
+        await this.recommendationClient.queryGroupRecommendations({
+          viewerId: userId,
+          limit: PAGE_LIMIT * 2,
+          excludedGroupIds: [...myGroupIds],
+          friendGroupCounts,
+        });
+
+      if (aiResult && aiResult.candidates.length > 0) {
+        const aiGroupIds = aiResult.candidates.map((c) => c.groupId);
+        const rows = await this.buildGroupQuery(
+          { groupIds: aiGroupIds },
+          query,
+        );
+        const rankMap = new Map(
+          aiResult.candidates.map((c, idx) => [c.groupId, { c, idx }]),
+        );
+        rows.sort((a, b) => {
+          const ra = rankMap.get(a.id)?.idx ?? Number.MAX_SAFE_INTEGER;
+          const rb = rankMap.get(b.id)?.idx ?? Number.MAX_SAFE_INTEGER;
+          return ra - rb;
+        });
+
+        const page = this.paginateGroups(rows, PAGE_LIMIT);
+        page.data = page.data.map((group) => {
+          const meta = rankMap.get(group.id)?.c;
+          if (!meta) return group;
+          return {
+            ...group,
+            friendMemberCount: meta.friendMemberCount,
+            recommendationReasons: this.toGroupHumanReasons(meta.reasonCodes),
+          };
+        });
+        return page;
+      }
+    }
+
+    // 4) Initial candidates (Fallback)
     const candidateIds = friendGroupIds.filter((id) => !myGroupIds.has(id));
 
     // 5) Fallback: PUBLIC groups
@@ -183,6 +231,26 @@ export class GroupQueryService {
 
     const rows = await this.buildGroupQuery({ groupIds: candidateIds }, query);
     return this.paginateGroups(rows, PAGE_LIMIT);
+  }
+
+  private toGroupHumanReasons(reasonCodes: string[]): string[] {
+    const reasons = reasonCodes
+      .map((code) => {
+        switch (code) {
+          case "semantic_interest_match":
+            return "Phù hợp với sở thích của bạn";
+          case "friend_in_group":
+            return "Bạn bè của bạn đang tham gia";
+          case "emotion_supportive_group":
+            return "Không gian chia sẻ & hỗ trợ tinh thần";
+          case "popular_group":
+            return "Cộng đồng sôi nổi";
+          default:
+            return "";
+        }
+      })
+      .filter(Boolean);
+    return reasons.length > 0 ? reasons : ["Gợi ý cho bạn"];
   }
 
   async getInvitedGroups(

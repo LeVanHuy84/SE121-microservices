@@ -11,6 +11,8 @@ import {
 } from 'class-validator';
 import { ChannelNotification } from './enums/channel-notication.enum';
 import { NotiTargetType } from './enums/noti-target-type.enum';
+import { NotificationCategory } from './enums/notification-category.enum';
+import { NotificationSeverity } from './enums/notification-severity.enum';
 
 class MetaDto {
   @IsOptional()
@@ -31,6 +33,11 @@ export class NotificationPayload {
   actorName?: string;
   actorAvatar?: string; // hiển thị thông tin user hoặc group
   content: string;
+  category?: NotificationCategory;
+  severity?: NotificationSeverity;
+  title?: string;
+  actionUrl?: string;
+  metadata?: Record<string, any>;
 }
 
 export class CreateNotificationDto {
@@ -60,4 +67,24 @@ export class CreateNotificationDto {
   @ValidateNested()
   @Type(() => MetaDto)
   meta?: MetaDto;
+
+  @IsOptional()
+  @IsEnum(NotificationCategory)
+  category?: NotificationCategory;
+
+  @IsOptional()
+  @IsEnum(NotificationSeverity)
+  severity?: NotificationSeverity;
+
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  actionUrl?: string;
+
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
 }

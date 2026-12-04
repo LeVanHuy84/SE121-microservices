@@ -4,6 +4,10 @@ import { Ctx, Payload, RmqContext } from "@nestjs/microservices";
 import {
   CursorPaginationDTO,
   GetNotificationQueryDto,
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
+  NotiTargetType,
   ProactiveInterventionDto,
 } from "@repo/dtos";
 
@@ -53,25 +57,46 @@ export class NotificationController {
           message = `Nếu bạn cần hỗ trợ khẩn cấp, đường dây nóng ${dto.hotlineInfo.organization} (${dto.hotlineInfo.number}) luôn sẵn sàng.`;
         }
 
+        const isCrisis = dto.riskLevel === "CRISIS";
+        const severity = isCrisis
+          ? NotificationSeverity.CRITICAL
+          : NotificationSeverity.WARNING;
+        const title = isCrisis
+          ? "Hỗ trợ tâm lý khẩn cấp"
+          : "Góc chăm sóc sức khỏe tinh thần";
+
+        const metadata = {
+          riskLevel: dto.riskLevel,
+          riskScore: dto.riskScore,
+          triggers: dto.triggers,
+          suggestedAction: dto.suggestedAction,
+          resource: dto.resource,
+          musicSuggestions: dto.musicSuggestions,
+          chatbotPromptContext: dto.chatbotPromptContext,
+          hotlineInfo: dto.hotlineInfo,
+          timestamp: dto.timestamp ?? new Date(),
+        };
+
         await this.notificationService.createAndEnqueue({
           userId: dto.userId,
-          type: "proactive_intervention",
+          type: NotificationType.PROACTIVE_INTERVENTION,
+          category: NotificationCategory.WELLNESS,
+          severity,
+          title,
           channels: [],
+          metadata,
           payload: {
+            targetType: NotiTargetType.SYSTEM_ALERT,
+            targetId: dto.userId,
+            actorName: "SentiMeta Wellness",
             content: message,
-            userId: dto.userId,
-            riskLevel: dto.riskLevel,
-            riskScore: dto.riskScore,
-            triggers: dto.triggers,
-            suggestedAction: dto.suggestedAction,
-            resource: dto.resource,
-            musicSuggestions: dto.musicSuggestions,
-            chatbotPromptContext: dto.chatbotPromptContext,
-            hotlineInfo: dto.hotlineInfo,
-            timestamp: dto.timestamp ?? new Date(),
-          } as any,
+            category: NotificationCategory.WELLNESS,
+            severity,
+            title,
+            metadata,
+          },
           meta: {
-            priority: dto.riskLevel === "CRISIS" ? 1 : 2,
+            priority: isCrisis ? 1 : 2,
           },
         });
       }
@@ -155,8 +180,11 @@ export class NotificationController {
   }
 
   @TcpMessagePattern("mark_read")
-  markAsRead(@Payload() id: string) {
-    return this.notificationService.markRead(id);
+  markAsRead(@Payload() data: { id: string; userId?: string } | string) {
+    if (typeof data === "string") {
+      return this.notificationService.markRead(data);
+    }
+    return this.notificationService.markRead(data.id, data.userId);
   }
 
   @TcpMessagePattern("mark_read_all")
@@ -165,8 +193,11 @@ export class NotificationController {
   }
 
   @TcpMessagePattern("delete_notification")
-  remove(@Payload() id: string) {
-    return this.notificationService.removeById(id);
+  remove(@Payload() data: { id: string; userId?: string } | string) {
+    if (typeof data === "string") {
+      return this.notificationService.removeById(data);
+    }
+    return this.notificationService.removeById(data.id, data.userId);
   }
 
   @TcpMessagePattern("delete_all_notifications")

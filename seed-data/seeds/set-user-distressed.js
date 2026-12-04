@@ -82,6 +82,7 @@ async function main() {
 
   const profileCollection = db.collection('user_emotion_profiles');
   const snapshotCollection = db.collection('user_emotion_snapshots');
+  const riskStateCollection = db.collection('user_risk_states');
 
   console.log(`⏳ Đang kết nối Redis tại: ${redisHost}:${redisPort}`);
   const redis = new Redis({
@@ -133,6 +134,18 @@ async function main() {
     await snapshotCollection.insertMany([
       {
         userId,
+        window: '30d',
+        negativeRatio: 0.1,
+        emotionVolatility: 0.1,
+        riskScore: 0.1,
+        trend: -0.1,
+        baselineNegativeRatio: 0.1,
+        emotionDistribution: { joy: 0.7, sadness: 0.05, neutral: 0.25 },
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        userId,
         window: '7d',
         negativeRatio: 0.1,
         emotionVolatility: 0.1,
@@ -157,7 +170,24 @@ async function main() {
       },
     ]);
 
-    console.log('✅ Đã cập nhật MongoDB: Trạng thái bình thường (Distress ≈ 0.10 <= 0.5).');
+    await riskStateCollection.updateOne(
+      { userId },
+      {
+        $set: {
+          userId,
+          riskLevel: 'NORMAL',
+          riskScore: 0.1,
+          previousRiskScore: 0.1,
+          riskTriggers: [],
+          stableWindows: 3,
+          lastEvaluatedAt: now,
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
+
+    console.log('✅ Đã cập nhật MongoDB: Trạng thái bình thường (Distress ≈ 0.10 <= 0.5, RiskLevel = NORMAL).');
   } else {
     // 🔴 THIẾT LẬP TRẠNG THÁI SUY SỤP / KIỆT QUỆ TÂM LÝ (Distress ≈ 0.76 > 0.5)
     console.log(`\n💔 Đang thiết lập trạng thái: [KIỆT QUỆ TÂM LÝ / CẦN CAN THIỆP] cho user=${userId}...`);
@@ -191,6 +221,18 @@ async function main() {
     await snapshotCollection.insertMany([
       {
         userId,
+        window: '30d',
+        negativeRatio: 0.65,
+        emotionVolatility: 0.45,
+        riskScore: 0.75,
+        trend: 0.25,
+        baselineNegativeRatio: 0.20,
+        emotionDistribution: { joy: 0.10, sadness: 0.65, anger: 0.1, fear: 0.05, neutral: 0.10 },
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        userId,
         window: '7d',
         negativeRatio: 0.85,
         emotionVolatility: 0.50,
@@ -215,9 +257,27 @@ async function main() {
       },
     ]);
 
+    await riskStateCollection.updateOne(
+      { userId },
+      {
+        $set: {
+          userId,
+          riskLevel: 'HIGH_RISK',
+          riskScore: 0.78,
+          previousRiskScore: 0.75,
+          riskTriggers: ['LONG_TERM_SADNESS'],
+          stableWindows: 3,
+          lastEvaluatedAt: now,
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
+
     console.log('✅ Đã cập nhật MongoDB:');
-    console.log('   - Profile: recentNegativityScore = 0.85, emotionMomentum = 0.1');
-    console.log('   - Snapshots (7d): riskScore = 0.85, negativeRatio = 0.85, volatility = 0.50');
+    console.log('   - Profile: recentNegativityScore = 0.85, emotionMomentum = 0.1, dominant = sadness');
+    console.log('   - RiskState: riskLevel = HIGH_RISK, riskScore = 0.78');
+    console.log('   - Snapshots (1d/7d/30d): riskScore = 0.80/0.85/0.75, negativeRatio = 0.80/0.85/0.65');
     console.log('   👉 Điểm Distress ước tính: ≈ 0.76 (Vượt xa ngưỡng kích hoạt 0.5)');
   }
 
@@ -225,9 +285,19 @@ async function main() {
   if (redisConnected) {
     const emotionCacheKey = `cache:emotion:features:${userId}`;
     const cooldownKey = `feed:intervention:cooldown:${userId}`;
+    const dashboardSummaryKey = `dashboard:v1:summary:${userId}`;
+    const dashboardInsightsKey = `dashboard:v1:insights:${userId}`;
 
-    await redis.del(emotionCacheKey);
-    await redis.del(cooldownKey);
+    await redis.del(emotionCacheKey, cooldownKey, dashboardSummaryKey, dashboardInsightsKey);
+
+    // Xóa các cache trend / distribution của dashboard
+    const dashboardWindowKeys = [
+      ...(await redis.keys(`dashboard:v1:trend:${userId}:*`)),
+      ...(await redis.keys(`dashboard:v1:distribution:${userId}:*`)),
+    ];
+    if (dashboardWindowKeys.length > 0) {
+      await redis.del(...dashboardWindowKeys);
+    }
 
     // Xóa các session feed cũ nếu có
     const sessionKeys = await redis.keys(`feed:session:${userId}:*`);
@@ -238,6 +308,7 @@ async function main() {
     console.log('\n🧹 Đã dọn dẹp Redis Cache & Cooldown:');
     console.log(`   - Xóa cache hồ sơ tâm lý: "${emotionCacheKey}"`);
     console.log(`   - Xóa cooldown 12h: "${cooldownKey}"`);
+    console.log(`   - Xóa cache dashboard (summary, insights${dashboardWindowKeys.length > 0 ? `, ${dashboardWindowKeys.length} trend/distribution keys` : ''})`);
     if (sessionKeys.length > 0) {
       console.log(`   - Reset ${sessionKeys.length} session cursor cũ.`);
     }

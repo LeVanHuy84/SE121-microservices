@@ -162,7 +162,7 @@ class ChatHistoryRepository:
         cutoff = now - timedelta(seconds=SESSION_TTL_SECONDS)
 
         # 1. If explicit conversation_id is requested, find it if active
-        if conversation_id and conversation_id != "default":
+        if conversation_id and conversation_id not in ("default", "new"):
             conversation = await conv_col.find_one(
                 {
                     "id": conversation_id,
@@ -211,7 +211,7 @@ class ChatHistoryRepository:
         # 4. Resolve UUID: if explicit id exists in DB (even if tombstoned/other user), mint a new one
         resolved_id = (
             conversation_id
-            if (conversation_id and conversation_id != "default")
+            if (conversation_id and conversation_id not in ("default", "new"))
             else None
         )
         if resolved_id:

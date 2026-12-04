@@ -1,0 +1,8 @@
+export enum NotificationCategory {
+  INTERACTION = 'INTERACTION',
+  SOCIAL = 'SOCIAL',
+  GROUP = 'GROUP',
+  MODERATION = 'MODERATION',
+  WELLNESS = 'WELLNESS',
+  SYSTEM = 'SYSTEM',
+}

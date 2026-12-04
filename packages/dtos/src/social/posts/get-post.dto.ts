@@ -1,5 +1,10 @@
 import { Expose, Type } from 'class-transformer';
-import { Audience, Emotion, ReactionType } from '../enums/social.enum';
+import {
+  Audience,
+  Emotion,
+  ModerationAction,
+  ReactionType,
+} from '../enums';
 import { IsEnum } from 'class-validator';
 import { MediaItemDTO, PostStatDTO } from '../../common';
 import { GroupInfoDTO } from '../../feed';
@@ -41,6 +46,18 @@ export class PostResponseDTO {
 
   @Expose()
   mainEmotionScore?: number;
+
+  @Expose()
+  moderationAction?: ModerationAction;
+
+  @Expose()
+  hasWarning?: boolean;
+
+  @Expose()
+  warningReason?: string;
+
+  @Expose()
+  needsMentalSupport?: boolean;
 
   @Expose()
   createdAt: Date;

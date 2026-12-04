@@ -1,0 +1,17 @@
+export enum NotificationType {
+  REACTION = 'reaction',
+  COMMENT = 'comment',
+  REPLY_COMMENT = 'reply_comment',
+  SHARE = 'share',
+  FOLLOW = 'follow',
+  FRIENDSHIP_REQUEST = 'friendship_request',
+  FRIENDSHIP_ACCEPT = 'friendship_accept',
+  GROUP_NOTI = 'group_noti',
+  GROUP_INVITE = 'group_invite',
+  CONTENT_WARNING = 'content_warning',
+  CONTENT_BLOCKED = 'content_blocked',
+  CONTENT_SUPPORT = 'content_support',
+  RESOLVE_CONTENT = 'resolve_content',
+  PROACTIVE_INTERVENTION = 'proactive_intervention',
+  BASE_NOTI = 'base_noti',
+}

@@ -7,7 +7,10 @@ import {
   CursorPageResponse,
   CursorPaginationDTO,
   GetNotificationQueryDto,
+  NotificationCategory,
   NotificationResponseDto,
+  NotificationSeverity,
+  NotificationType,
 } from "@repo/dtos";
 import type { Queue } from "bull";
 import { plainToInstance } from "class-transformer";
@@ -40,16 +43,25 @@ export class NotificationService {
   async createAndEnqueue(dto: CreateNotificationDto) {
     if (dto.requestId) {
       const exists = await this.notificationModel
-        .findOne({ requestId: dto.requestId })
+        .findOne({ requestId: dto.requestId, userId: dto.userId })
         .lean();
       if (exists) {
-        return plainToInstance(NotificationResponseDto, exists, {});
+        return this.toResponseDto(exists);
       }
     }
+
+    const category =
+      dto.category ?? dto.payload?.category ?? this.inferCategory(dto.type);
+    const severity =
+      dto.severity ?? dto.payload?.severity ?? this.inferSeverity(dto.type);
+    const actionUrl = dto.actionUrl ?? dto.payload?.actionUrl;
+    const metadata = dto.metadata ?? dto.payload?.metadata;
 
     const policyResult = await this.policyService.evaluatePolicy(
       dto.userId,
       dto.type,
+      category,
+      severity,
     );
 
     if (!policyResult.allowed) {
@@ -58,10 +70,14 @@ export class NotificationService {
           requestId: dto.requestId,
           userId: dto.userId,
           type: dto.type,
+          category,
+          severity,
+          actionUrl,
+          metadata,
           payload: dto.payload,
           message: null,
           channels: [],
-          status: "unread",
+          status: "suppressed",
           meta: { suppressed: true },
         });
       } else {
@@ -69,10 +85,14 @@ export class NotificationService {
           requestId: dto.requestId,
           userId: dto.userId,
           type: dto.type,
+          category,
+          severity,
+          actionUrl,
+          metadata,
           payload: dto.payload,
           message: null,
           channels: [],
-          status: "unread",
+          status: "suppressed",
           meta: {
             rateLimited: true,
             rateLimitReason: policyResult.reason,
@@ -88,12 +108,18 @@ export class NotificationService {
         dto.type,
         dto.payload,
       );
+      const title = dto.title ?? dto.payload?.title ?? renderedTemplate.title;
       const sendAt = dto.sendAt ? new Date(dto.sendAt) : undefined;
 
       const doc = await this.notificationModel.create({
         requestId: dto.requestId,
         userId: dto.userId,
         type: dto.type,
+        category,
+        severity,
+        title,
+        actionUrl,
+        metadata,
         payload: dto.payload,
         message: renderedTemplate.body,
         channels: [], // Deprecated, we no longer store allowedChannels here
@@ -121,7 +147,7 @@ export class NotificationService {
 
   async findById(id: string) {
     const doc = await this.notificationModel.findById(id).lean();
-    return plainToInstance(NotificationResponseDto, doc, {});
+    return doc ? this.toResponseDto(doc) : null;
   }
 
   async findByUser(
@@ -130,7 +156,10 @@ export class NotificationService {
   ): Promise<CursorPageResponse<NotificationResponseDto>> {
     const { key, dataKey, emptyKey } = this.getCacheKeys(userId);
     const limit = query.limit;
-    const hasFilters = query.type !== undefined || query.isRead !== undefined;
+    const hasFilters =
+      query.type !== undefined ||
+      query.category !== undefined ||
+      query.isRead !== undefined;
 
     if (!hasFilters) {
       const isEmpty = await this.redis.exists(emptyKey);
@@ -173,7 +202,7 @@ export class NotificationService {
           const missingIds = selectedIds.filter((id) => !itemMap.has(id));
           const items = selectedIds
             .map((id) => itemMap.get(id))
-            .filter(Boolean);
+            .filter((item) => Boolean(item) && item.status !== "suppressed");
 
           const lastItem = items.length > 0 ? items[items.length - 1] : null;
           const nextCursor =
@@ -193,14 +222,14 @@ export class NotificationService {
                 ),
               );
               return new CursorPageResponse(
-                plainToInstance(NotificationResponseDto, items),
+                this.toResponseDtos(items),
                 nextCursor,
                 hasNext,
               );
             }
           } else {
             return new CursorPageResponse(
-              plainToInstance(NotificationResponseDto, items),
+              this.toResponseDtos(items),
               nextCursor,
               hasNext,
             );
@@ -213,15 +242,28 @@ export class NotificationService {
       }
     }
 
-    const mongoQuery: any = { userId };
+    const mongoQuery: any = {
+      userId,
+      "meta.suppressed": { $ne: true },
+      "meta.rateLimited": { $ne: true },
+    };
     if (query.cursor) {
       mongoQuery.createdAt = { $lt: new Date(parseInt(query.cursor, 10)) };
     }
     if (query.type) {
       mongoQuery.type = query.type;
     }
+    if (query.category) {
+      const legacyTypes = this.getTypesForCategory(query.category);
+      mongoQuery.$or = [
+        { category: query.category },
+        { category: { $exists: false }, type: { $in: legacyTypes } },
+      ];
+    }
     if (query.isRead !== undefined) {
       mongoQuery.status = query.isRead ? "read" : "unread";
+    } else {
+      mongoQuery.status = { $ne: "suppressed" };
     }
 
     const dbItems = await this.notificationModel
@@ -244,7 +286,7 @@ export class NotificationService {
           : null;
 
       return new CursorPageResponse(
-        plainToInstance(NotificationResponseDto, items),
+        this.toResponseDtos(items),
         nextCursor,
         hasNext,
       );
@@ -256,29 +298,31 @@ export class NotificationService {
     return new CursorPageResponse([], null, false);
   }
 
-  async markRead(id: string) {
-    const doc = await this.notificationModel.findByIdAndUpdate(
-      id,
+  async markRead(id: string, userId?: string) {
+    const filter = userId ? { _id: id, userId } : { _id: id };
+    const doc = await this.notificationModel.findOneAndUpdate(
+      filter,
       { status: "read" },
       { new: true },
     );
     if (doc) {
       await this.updateNotificationCache(doc);
     }
-    return plainToInstance(NotificationResponseDto, doc, {});
+    return doc ? this.toResponseDto(doc.toObject()) : null;
   }
 
   async markAllRead(userId: string) {
     const result = await this.notificationModel.updateMany(
-      { userId, status: { $ne: "read" } },
+      { userId, status: "unread" },
       { status: "read", updatedAt: new Date() },
     );
     await this.refreshUserCache(userId);
     return { modifiedCount: result.modifiedCount };
   }
 
-  async removeById(id: string) {
-    const doc = await this.notificationModel.findByIdAndDelete(id);
+  async removeById(id: string, userId?: string) {
+    const filter = userId ? { _id: id, userId } : { _id: id };
+    const doc = await this.notificationModel.findOneAndDelete(filter);
     if (!doc) {
       return { success: true };
     }
@@ -305,6 +349,8 @@ export class NotificationService {
     return this.notificationModel.countDocuments({
       userId,
       status: "unread",
+      "meta.suppressed": { $ne: true },
+      "meta.rateLimited": { $ne: true },
     });
   }
 
@@ -355,7 +401,12 @@ export class NotificationService {
     const tempDataKey = `${dataKey}:tmp:${suffix}`;
 
     const items = await this.notificationModel
-      .find({ userId })
+      .find({
+        userId,
+        status: { $ne: "suppressed" },
+        "meta.suppressed": { $ne: true },
+        "meta.rateLimited": { $ne: true },
+      })
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();
@@ -392,7 +443,13 @@ export class NotificationService {
     const scoreFilter = cursor ? { $lt: new Date(parseInt(cursor, 10)) } : {};
 
     const dbItems = await this.notificationModel
-      .find({ userId, ...(cursor ? { createdAt: scoreFilter } : {}) })
+      .find({
+        userId,
+        status: { $ne: "suppressed" },
+        "meta.suppressed": { $ne: true },
+        "meta.rateLimited": { $ne: true },
+        ...(cursor ? { createdAt: scoreFilter } : {}),
+      })
       .sort({ createdAt: -1 })
       .limit(limit + 1)
       .lean();
@@ -415,5 +472,110 @@ export class NotificationService {
 
   private cacheTtlSeconds() {
     return this.notifCacheTtl + Math.floor(Math.random() * 300);
+  }
+
+  private toResponseDtos(items: any[]): NotificationResponseDto[] {
+    return items.map((item) => this.toResponseDto(item));
+  }
+
+  private toResponseDto(item: any): NotificationResponseDto {
+    const type = item?.type ?? NotificationType.BASE_NOTI;
+    const payload = item?.payload ?? {};
+    const category =
+      item?.category ?? payload?.category ?? this.inferCategory(type);
+    const severity =
+      item?.severity ?? payload?.severity ?? this.inferSeverity(type);
+    const title =
+      item?.title ??
+      payload?.title ??
+      this.templateService.renderTemplate(type, payload).title;
+    const actionUrl = item?.actionUrl ?? payload?.actionUrl;
+    const metadata = item?.metadata ?? payload?.metadata;
+
+    return plainToInstance(
+      NotificationResponseDto,
+      {
+        ...item,
+        category,
+        severity,
+        title,
+        actionUrl,
+        metadata,
+      },
+      {},
+    );
+  }
+
+  private inferCategory(type: string): NotificationCategory {
+    switch (type) {
+      case NotificationType.REACTION:
+      case NotificationType.COMMENT:
+      case NotificationType.REPLY_COMMENT:
+      case NotificationType.SHARE:
+        return NotificationCategory.INTERACTION;
+      case NotificationType.FOLLOW:
+      case NotificationType.FRIENDSHIP_REQUEST:
+      case NotificationType.FRIENDSHIP_ACCEPT:
+        return NotificationCategory.SOCIAL;
+      case NotificationType.GROUP_NOTI:
+      case NotificationType.GROUP_INVITE:
+        return NotificationCategory.GROUP;
+      case NotificationType.CONTENT_WARNING:
+      case NotificationType.CONTENT_BLOCKED:
+      case NotificationType.RESOLVE_CONTENT:
+        return NotificationCategory.MODERATION;
+      case NotificationType.CONTENT_SUPPORT:
+      case NotificationType.PROACTIVE_INTERVENTION:
+        return NotificationCategory.WELLNESS;
+      default:
+        return NotificationCategory.SYSTEM;
+    }
+  }
+
+  private inferSeverity(type: string): NotificationSeverity {
+    switch (type) {
+      case NotificationType.CONTENT_BLOCKED:
+      case NotificationType.RESOLVE_CONTENT:
+      case NotificationType.PROACTIVE_INTERVENTION:
+        return NotificationSeverity.CRITICAL;
+      case NotificationType.CONTENT_WARNING:
+        return NotificationSeverity.WARNING;
+      default:
+        return NotificationSeverity.INFO;
+    }
+  }
+
+  private getTypesForCategory(category: NotificationCategory): string[] {
+    switch (category) {
+      case NotificationCategory.INTERACTION:
+        return [
+          NotificationType.REACTION,
+          NotificationType.COMMENT,
+          NotificationType.REPLY_COMMENT,
+          NotificationType.SHARE,
+        ];
+      case NotificationCategory.SOCIAL:
+        return [
+          NotificationType.FOLLOW,
+          NotificationType.FRIENDSHIP_REQUEST,
+          NotificationType.FRIENDSHIP_ACCEPT,
+        ];
+      case NotificationCategory.GROUP:
+        return [NotificationType.GROUP_NOTI, NotificationType.GROUP_INVITE];
+      case NotificationCategory.MODERATION:
+        return [
+          NotificationType.CONTENT_WARNING,
+          NotificationType.CONTENT_BLOCKED,
+          NotificationType.RESOLVE_CONTENT,
+        ];
+      case NotificationCategory.WELLNESS:
+        return [
+          NotificationType.CONTENT_SUPPORT,
+          NotificationType.PROACTIVE_INTERVENTION,
+        ];
+      case NotificationCategory.SYSTEM:
+      default:
+        return [NotificationType.BASE_NOTI];
+    }
   }
 }

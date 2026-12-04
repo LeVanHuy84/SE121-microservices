@@ -225,6 +225,10 @@ class RespondCommand:
                 actions=turn.guard_data.suggestedActions,
                 policy_blocked=bool(turn.guard_data.policyBlocked),
             )
+            record_turn_latency(
+                time.perf_counter() - started_at,
+                scenario=turn.guard_intent or "guard",
+            )
             return turn.guard_data.model_copy(
                 update={
                     "requestId": request_id,
@@ -696,6 +700,10 @@ class RespondCommand:
             final_data = self._finalize_stream_data(
                 turn.guard_data, request_id, started_at, request, conv_id=turn.conv_id
             )
+            record_turn_latency(
+                time.perf_counter() - started_at,
+                scenario=turn.guard_intent or "guard",
+            )
             yield final_data
             return
 
@@ -919,6 +927,10 @@ class RespondCommand:
             raise
         except Exception:
             logger.exception("Assistant stream generation failed")
+            record_turn_latency(
+                time.perf_counter() - started_at,
+                scenario="fallback",
+            )
             yield AssistantRespondData(
                 type="fallback",
                 reply=(
@@ -937,6 +949,7 @@ class RespondCommand:
 
         full_reply = "".join(full_reply_parts)
         is_blocked = self._is_policy_blocked(request, full_reply)
+        is_empty_fallback = False
         if (
             not full_reply.strip()
             and not is_blocked
@@ -944,6 +957,8 @@ class RespondCommand:
             and not stream_proposals
         ):
             logger.warning("Assistant stream produced an empty reply; using fallback")
+            is_empty_fallback = True
+            record_empty_reply()
             full_reply = EMPTY_REPLY_FALLBACK
             yield AssistantRespondData(
                 type="fallback",
@@ -969,6 +984,10 @@ class RespondCommand:
             policy_blocked=is_blocked,
             conv_id=turn.conv_id,
             session_emotional_state=turn.session_emotional_state,
+        )
+        record_turn_latency(
+            time.perf_counter() - started_at,
+            scenario="fallback" if is_empty_fallback else "answer",
         )
         if is_blocked:
             yield AssistantRespondData(

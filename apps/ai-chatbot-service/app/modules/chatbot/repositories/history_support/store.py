@@ -74,7 +74,7 @@ class HistoryStore:
         if not self.is_enabled():
             resolved_id = (
                 conversation_id
-                if (conversation_id and conversation_id != "default")
+                if (conversation_id and conversation_id not in ("default", "new"))
                 else str(uuid.uuid4())
             )
             return {

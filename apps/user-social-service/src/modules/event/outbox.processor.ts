@@ -5,6 +5,7 @@ import {
   EventDestination,
   NotificationPayload,
   NotiOutboxPayload,
+  NotiTargetType,
 } from "@repo/dtos";
 import { KafkaProducerService, NotificationService } from "@repo/common";
 import { DRIZZLE } from "src/drizzle/drizzle.module";
@@ -123,7 +124,8 @@ export class OutboxProcessor {
 
     if (
       !actorName &&
-      (outboxPayload.targetType as string) === "group" &&
+      (outboxPayload.targetType === NotiTargetType.GROUP ||
+        (outboxPayload.targetType as string) === "group") &&
       outboxPayload.targetId
     ) {
       const [group] = await this.db
@@ -138,18 +140,29 @@ export class OutboxProcessor {
       }
     }
 
+    const baseRequestId = outboxPayload.requestId ?? outbox.id;
     const payload: NotificationPayload = {
       targetId: outboxPayload.targetId,
       targetType: outboxPayload.targetType,
       actorName,
       actorAvatar,
       content: outboxPayload.content,
+      category: outboxPayload.category,
+      severity: outboxPayload.severity,
+      title: outboxPayload.title,
+      actionUrl: outboxPayload.actionUrl,
+      metadata: outboxPayload.metadata,
     };
 
     return receivers.map((receiver) => ({
-      requestId: outboxPayload.requestId ?? outbox.id,
+      requestId: `${baseRequestId}:${receiver}`,
       userId: receiver,
       type: outbox.eventType,
+      category: outboxPayload.category,
+      severity: outboxPayload.severity,
+      title: outboxPayload.title,
+      actionUrl: outboxPayload.actionUrl,
+      metadata: outboxPayload.metadata,
       payload,
       sendAt: new Date(),
       meta: { priority: 1, maxRetries: 3 },

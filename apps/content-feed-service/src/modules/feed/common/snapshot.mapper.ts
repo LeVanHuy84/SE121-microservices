@@ -41,6 +41,10 @@ export class SnapshotMapper {
           post.emotionFeature?.primaryEmotion || post.emotionFeature?.label
         )?.toUpperCase() || null,
       secondaryEmotions: post.emotionFeature?.secondaryEmotions || [],
+      moderationAction: post.moderationAction,
+      hasWarning: post.hasWarning,
+      warningReason: post.warningReason,
+      needsMentalSupport: post.needsMentalSupport,
       createdAt: post.postCreatedAt,
       postStat: post.stats,
       reactedType: reactedType,
@@ -87,6 +91,10 @@ export class SnapshotMapper {
             post.emotionFeature?.primaryEmotion || post.emotionFeature?.label
           )?.toUpperCase() || null,
         secondaryEmotions: post.emotionFeature?.secondaryEmotions || [],
+        moderationAction: post.moderationAction,
+        hasWarning: post.hasWarning,
+        warningReason: post.warningReason,
+        needsMentalSupport: post.needsMentalSupport,
         createdAt: post.postCreatedAt,
       },
       createdAt: share.shareCreatedAt,

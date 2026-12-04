@@ -302,6 +302,32 @@ class TurnPreparer:
             else EmotionSnapshot()
         )
         history, db_last_intent, conv_doc = history_res
+        if not is_restricted and history:
+            filtered_history = []
+            for item in history:
+                role = getattr(item, "role", None) or (
+                    item.get("role") if isinstance(item, dict) else None
+                )
+                content = str(
+                    getattr(item, "content", None)
+                    or (item.get("content") if isinstance(item, dict) else "")
+                    or ""
+                )
+                if role == "assistant" and (
+                    "Riêng tư tối đa (RESTRICTED)" in content
+                    or "chế độ Riêng tư tối đa" in content
+                    or "chế độ bảo mật" in content
+                ):
+                    if filtered_history:
+                        prev = filtered_history[-1]
+                        prev_role = getattr(prev, "role", None) or (
+                            prev.get("role") if isinstance(prev, dict) else None
+                        )
+                        if prev_role == "user":
+                            filtered_history.pop()
+                    continue
+                filtered_history.append(item)
+            history = filtered_history
         conv_doc = conv_doc or {}
         conversation_summary = str(conv_doc.get("conversation_summary") or "")
         conversation_context = dict(conv_doc.get("conversation_context") or {})

@@ -43,7 +43,7 @@ export class OutboxProcessor {
     this.running = true;
     try {
       await this.processBatch();
-    } catch (err) {
+    } catch (err: any) {
       this.logger.error(`💥 Outbox job error: ${err.message}`, err.stack);
     } finally {
       this.running = false;
@@ -123,7 +123,7 @@ export class OutboxProcessor {
             );
             break;
         }
-      } catch (err) {
+      } catch (err: any) {
         await this.outboxRepo.update({ id }, { processed: false });
         this.logger.error(`❌ Error sending event ${id}: ${err.message}`);
       }
@@ -134,21 +134,34 @@ export class OutboxProcessor {
   private toNotificationDtos(outbox: OutboxEvent): CreateNotificationDto[] {
     const outboxPayload = outbox.payload as NotiOutboxPayload;
 
-    const receivers = outboxPayload.receivers;
+    const receivers = (outboxPayload.receivers || []).filter(
+      (r): r is string => typeof r === "string" && r.trim().length > 0,
+    );
+    const baseRequestId = outboxPayload.requestId ?? outbox.id;
     const payload: NotificationPayload = {
       targetId: outboxPayload.targetId,
       targetType: outboxPayload.targetType,
       actorName: outboxPayload.actorName,
       actorAvatar: outboxPayload.actorAvatar,
       content: outboxPayload.content,
+      category: outboxPayload.category,
+      severity: outboxPayload.severity,
+      title: outboxPayload.title,
+      actionUrl: outboxPayload.actionUrl,
+      metadata: outboxPayload.metadata,
     };
 
     return receivers.map((receiver) => {
       return {
-        requestId: outboxPayload.requestId ?? outbox.id,
-        userId: receiver, // hoặc map từng user nếu cần
+        requestId: `${baseRequestId}:${receiver}`,
+        userId: receiver,
         type: outbox.eventType,
-        payload, // phần còn lại tự động gộp
+        category: outboxPayload.category,
+        severity: outboxPayload.severity,
+        title: outboxPayload.title,
+        actionUrl: outboxPayload.actionUrl,
+        metadata: outboxPayload.metadata,
+        payload,
         sendAt: new Date(),
         meta: { priority: 1, maxRetries: 3 },
         channels: [],

@@ -11,8 +11,9 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { pgEnum } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
+  GroupCategory,
   GroupPrivacy,
   GroupStatus,
   GroupRole,
@@ -67,6 +68,11 @@ export const reportStatusEnum = pgEnum(
   Object.values(ReportStatus) as [string, ...string[]],
 );
 
+export const groupCategoryEnum = pgEnum(
+  "group_category",
+  Object.values(GroupCategory) as [string, ...string[]],
+);
+
 // ===================================================
 // TABLES
 // ===================================================
@@ -78,6 +84,11 @@ export const groups = pgTable("groups", {
   avatar: jsonb("avatar").$type<{ publicId?: string; url?: string }>(),
   coverImage: jsonb("cover_image").$type<{ publicId?: string; url?: string }>(),
   privacy: groupPrivacyEnum("privacy").default(GroupPrivacy.PUBLIC).notNull(),
+  category: groupCategoryEnum("category").default(GroupCategory.OTHER).notNull(),
+  tags: jsonb("tags")
+    .$type<string[]>()
+    .default(sql`'[]'::jsonb`)
+    .notNull(),
   rules: varchar("rules", { length: 10000 }),
   members: integer("members").default(1).notNull(),
   reports: integer("reports").default(0).notNull(),

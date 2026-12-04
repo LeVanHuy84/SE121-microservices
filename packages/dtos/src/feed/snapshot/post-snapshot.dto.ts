@@ -2,8 +2,9 @@ import { Expose, Type } from 'class-transformer';
 import {
   Audience,
   Emotion,
+  ModerationAction,
   ReactionType,
-} from '../../social/enums/social.enum';
+} from '../../social/enums';
 import { MediaItemDTO } from '../../common/media.dto';
 import { PostStatDTO } from '../../common';
 
@@ -52,6 +53,18 @@ export class PostSnapshotDTO {
 
   @Expose()
   secondaryEmotions?: Emotion[];
+
+  @Expose()
+  moderationAction?: ModerationAction;
+
+  @Expose()
+  hasWarning?: boolean;
+
+  @Expose()
+  warningReason?: string;
+
+  @Expose()
+  needsMentalSupport?: boolean;
 
   @Expose()
   createdAt: Date;

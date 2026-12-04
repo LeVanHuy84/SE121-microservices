@@ -344,20 +344,37 @@ class MicroserviceToolHandlers:
     async def get_my_emotion_trends(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        period = args.get("period", "week")
+        period = str(args.get("period", "week")).strip().lower()
+        window_map = {
+            "day": "1d",
+            "1d": "1d",
+            "today": "1d",
+            "week": "7d",
+            "7d": "7d",
+            "month": "30d",
+            "30d": "30d",
+        }
+        window = window_map.get(period, "7d")
         res = await self.http_client.get(
             "/emotions/trend",
-            params={"period": period},
+            params={"window": window},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
+            if self.mock_fallbacks_enabled:
+                return {
+                    "period": period,
+                    "window": window,
+                    "trend": "improving",
+                    "insights": [
+                        "Cảm xúc tích cực tăng dần về cuối tuần",
+                        "Âm nhạc giúp cải thiện tâm trạng nhanh chóng",
+                    ],
+                }
             return {
                 "period": period,
-                "trend": "improving",
-                "insights": [
-                    "Cảm xúc tích cực tăng dần về cuối tuần",
-                    "Âm nhạc giúp cải thiện tâm trạng nhanh chóng",
-                ],
+                "window": window,
+                "error": res.get("message", "Không thể lấy xu hướng cảm xúc lúc này."),
             }
         return res
 

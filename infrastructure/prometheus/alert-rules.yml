@@ -12,7 +12,9 @@ groups:
 
       - alert: HighMemoryUsage
         expr: |
-          (process_resident_memory_bytes{job!="ai-chatbot-service"} > 471859200)
+          (process_resident_memory_bytes{job!~"ai-chatbot-service|search-recommendation-service|content-feed-service"} > 471859200)
+          or
+          (process_resident_memory_bytes{job=~"search-recommendation-service|content-feed-service"} > 1368391680)
           or
           (process_resident_memory_bytes{job="ai-chatbot-service"} > 1782579200)
         for: 5m

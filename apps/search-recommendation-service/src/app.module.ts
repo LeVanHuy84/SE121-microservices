@@ -22,6 +22,7 @@ import { RecommendationGraphEventJournal } from './modules/recommendation/entiti
 import { RecommendationPairFeature } from './modules/recommendation/entities/recommendation-pair-feature.entity';
 import { RecommendationGlobalFallbackCandidate } from './modules/recommendation/entities/recommendation-global-fallback-candidate.entity';
 import { RecommendationEmotionProfile } from './modules/recommendation/entities/recommendation-emotion-profile.entity';
+import { GroupEmbedding } from './modules/recommendation/entities/group-embedding.entity';
 
 // Music Port
 import { MusicModule } from './modules/music/music.module';
@@ -75,6 +76,7 @@ import { PostgresProcessedEvent } from '@repo/common';
             RecommendationPairFeature,
             RecommendationGlobalFallbackCandidate,
             RecommendationEmotionProfile,
+            GroupEmbedding,
             MusicFeature,
             PostgresProcessedEvent,
           ],

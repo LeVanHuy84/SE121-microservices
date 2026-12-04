@@ -61,10 +61,12 @@ export class GroupService {
     }
 
     return this.db.transaction(async (tx) => {
+      const normalizedTags = this.normalizeTags(dto.tags);
       const [saved] = await tx
         .insert(groups)
         .values({
           ...dto,
+          ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
           createdBy: userId,
           owner: {
             id: owner.id,
@@ -100,6 +102,8 @@ export class GroupService {
         description: saved.description,
         avatarUrl: saved.avatar?.url,
         privacy: saved.privacy,
+        category: saved.category as any,
+        tags: saved.tags ?? [],
         members: 1,
         createdAt: saved.createdAt,
       });
@@ -162,9 +166,16 @@ export class GroupService {
             to: formatValue(v),
           }));
 
+        const normalizedDto = {
+          ...dto,
+          ...(dto.tags !== undefined
+            ? { tags: this.normalizeTags(dto.tags) }
+            : {}),
+        };
+
         const [updated] = await tx
           .update(groups)
-          .set({ ...dto, updatedBy: userId, updatedAt: new Date() })
+          .set({ ...normalizedDto, updatedBy: userId, updatedAt: new Date() })
           .where(eq(groups.id, groupId))
           .returning();
 
@@ -196,6 +207,8 @@ export class GroupService {
           description: updated.description,
           avatarUrl: updated.avatar?.url,
           privacy: updated.privacy,
+          category: updated.category as any,
+          tags: updated.tags ?? [],
           members: updated.members,
         });
 
@@ -342,6 +355,21 @@ export class GroupService {
 
   // ==================================================
   // ================== GROUP EVENT ===================
+  private normalizeTags(tags?: string[]): string[] | undefined {
+    if (!Array.isArray(tags)) return undefined;
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of tags) {
+      if (typeof raw !== "string") continue;
+      const trimmed = raw.trim().toLowerCase();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      result.push(trimmed);
+      if (result.length >= 15) break;
+    }
+    return result;
+  }
+
   private async emitGroupEvent(
     tx: Parameters<Parameters<DrizzleDB["transaction"]>[0]>[0],
     type: GroupEventType,

@@ -164,17 +164,6 @@ export class CommentService {
     });
 
     // 🧠 5. Các thao tác async nhẹ sau transaction (không cần rollback)
-    this.recentActivityBuffer
-      .addRecentActivity({
-        idempotentKey: savedComment.id,
-        actorId: userId,
-        type: "comment",
-        targetId: dto.rootId,
-        targetType:
-          dto.rootType === RootType.POST ? TargetType.POST : TargetType.SHARE,
-      })
-      .catch(console.error);
-
     this.statsBuffer
       .updateStat(
         dto.rootType === RootType.POST ? TargetType.POST : TargetType.SHARE,

@@ -103,20 +103,21 @@ export class RankingService {
       const graphScore = pairFeature
         ? this.calculateGraphScore(pairFeature)
         : 0.0;
-      const emotionScore =
+      const emotionDetails =
         viewerEmotion && emotionProfiles[candidateId]
-          ? this.calculateEmotionAffinity(
+          ? this.calculateEmotionDetails(
               viewerEmotion,
               emotionProfiles[candidateId],
             )
-          : 0.0;
+          : { score: 0.0, mode: 'none' as const };
+      const emotionScore = emotionDetails.score;
 
       scored.push({
         ...candidate,
         modelScore,
         emotionScore,
         mutualFriendCount: pairFeature ? pairFeature.mutualFriendCount : 0,
-        commonGroupCount: 0,
+        commonGroupCount: pairFeature ? Number(pairFeature.commonGroupCount || 0) : 0,
         finalScore: this.resolveFinalScore(
           retrievalScore,
           modelScore,
@@ -127,6 +128,7 @@ export class RankingService {
           modelScore,
           pairFeature,
           emotionScore,
+          emotionDetails.mode,
         ),
       });
     }
@@ -234,6 +236,8 @@ export class RankingService {
     const cap = Math.max(1, this.mutualFriendCap);
     const mutualFriendScore =
       Math.min(pairFeature.mutualFriendCount, cap) / cap;
+    const commonGroupScore =
+      Math.min(Number(pairFeature.commonGroupCount || 0), 5) / 5;
 
     let recentEventScore = 0.0;
     const lastEventType = pairFeature.lastEventType || '';
@@ -246,33 +250,130 @@ export class RankingService {
 
     return Math.max(
       0.0,
-      Math.min(1.0, 0.7 * mutualFriendScore + recentEventScore),
+      Math.min(
+        1.0,
+        0.65 * mutualFriendScore + 0.25 * commonGroupScore + recentEventScore,
+      ),
     );
   }
 
   private calculateEmotionAffinity(viewer: any, candidate: any): number {
+    return this.calculateEmotionDetails(viewer, candidate).score;
+  }
+
+  private calculateEmotionDetails(
+    viewer: any,
+    candidate: any,
+  ): { score: number; mode: 'none' | 'homophily' | 'supportive' } {
     if (this.isEmotionStale(viewer) || this.isEmotionStale(candidate)) {
-      return 0.0;
+      return { score: 0.0, mode: 'none' };
     }
 
     const viewerNeg = Math.max(
       0,
-      Math.min(1, viewer.recentNegativityScore || 0),
+      Math.min(1, Number(viewer.recentNegativityScore) || 0),
     );
     const candNeg = Math.max(
       0,
-      Math.min(1, candidate.recentNegativityScore || 0),
+      Math.min(1, Number(candidate.recentNegativityScore) || 0),
     );
-    const viewerRisk = Math.max(0, Math.min(1, viewer.riskScore || 0));
-    const candRisk = Math.max(0, Math.min(1, candidate.riskScore || 0));
+    const viewerRisk = Math.max(0, Math.min(1, Number(viewer.riskScore) || 0));
+    const candRisk = Math.max(0, Math.min(1, Number(candidate.riskScore) || 0));
 
-    const stabilityComplementarity = 1.0 - (viewerNeg + candNeg) / 2.0;
-    const riskPenalty =
-      Math.max(0.0, (viewerRisk + candRisk) / 2.0 - 0.7) * 0.5;
+    const nowMs = Date.now();
+    const viewerAgeHours = Math.max(
+      0,
+      (nowMs - new Date(viewer.updatedAt).getTime()) / (3600 * 1000),
+    );
+    const candAgeHours = Math.max(
+      0,
+      (nowMs - new Date(candidate.updatedAt).getTime()) / (3600 * 1000),
+    );
+    const freshness = Math.exp(-Math.max(viewerAgeHours, candAgeHours) / 72);
 
-    const baseScore = 0.75 * stabilityComplementarity + 0.25 * (1.0 - candRisk);
+    const vectorSim = this.cosineSimilarity7D(
+      viewer.emotionScores ?? viewer.emotionScoresJson,
+      candidate.emotionScores ?? candidate.emotionScoresJson,
+    );
+    const similarity =
+      vectorSim !== null ? vectorSim : 1.0 - Math.abs(viewerNeg - candNeg);
 
-    return Math.max(0.0, Math.min(1.0, baseScore - riskPenalty));
+    const supportScore = 0.6 * (1.0 - candNeg) + 0.4 * (1.0 - candRisk);
+    const viewerDistress = Math.max(
+      0,
+      Math.min(1, 0.5 * viewerNeg + 0.5 * viewerRisk),
+    );
+
+    if (viewerDistress < 0.45) {
+      const score = Math.max(
+        0.0,
+        Math.min(1.0, (0.65 * similarity + 0.35 * supportScore) * freshness),
+      );
+      return {
+        score,
+        mode: similarity >= 0.65 && score > 0 ? 'homophily' : 'none',
+      };
+    }
+
+    const coRuminationPenalty =
+      Math.max(0, (viewerNeg + candNeg) / 2 - 0.5) * 0.6 +
+      Math.max(0, (viewerRisk + candRisk) / 2 - 0.5) * 0.6;
+
+    const score = Math.max(
+      0.0,
+      Math.min(
+        1.0,
+        (0.75 * supportScore + 0.25 * similarity - coRuminationPenalty) *
+          freshness,
+      ),
+    );
+
+    return {
+      score,
+      mode: supportScore >= 0.7 && score > 0.3 ? 'supportive' : 'none',
+    };
+  }
+
+  private cosineSimilarity7D(
+    rawA?: Record<string, number> | null,
+    rawB?: Record<string, number> | null,
+  ): number | null {
+    if (!rawA || !rawB) return null;
+    const emotions = [
+      'joy',
+      'sadness',
+      'anger',
+      'fear',
+      'disgust',
+      'surprise',
+      'neutral',
+    ];
+    const normMap = (src: Record<string, number>) => {
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(src)) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num > 0) {
+          out[k.toLowerCase()] = num;
+        }
+      }
+      return out;
+    };
+
+    const a = normMap(rawA);
+    const b = normMap(rawB);
+    let dot = 0;
+    let magA = 0;
+    let magB = 0;
+    for (const e of emotions) {
+      const va = a[e] || 0;
+      const vb = b[e] || 0;
+      dot += va * vb;
+      magA += va * va;
+      magB += vb * vb;
+    }
+
+    if (magA <= 0 || magB <= 0) return null;
+    return Math.max(0, Math.min(1, dot / (Math.sqrt(magA) * Math.sqrt(magB))));
   }
 
   private isEmotionStale(profile: any): boolean {
@@ -299,18 +400,24 @@ export class RankingService {
     modelScore: number,
     pairFeature: any,
     emotionScore: number,
+    emotionMode: 'none' | 'homophily' | 'supportive' = 'none',
   ): string[] {
     const reasons = ['semantic_retrieval'];
     if (modelScore > 0) {
       reasons.push('semantic_rerank');
     }
-    if (emotionScore > 0) {
+    if (emotionMode === 'supportive') {
+      reasons.push('emotion_supportive_match');
+    } else if (emotionScore > 0) {
       reasons.push('emotion_affinity');
     }
 
     if (pairFeature) {
       if (pairFeature.mutualFriendCount > 0) {
         reasons.push('graph_mutual_friend');
+      }
+      if (Number(pairFeature.commonGroupCount || 0) > 0) {
+        reasons.push('graph_common_group');
       }
       if (this.calculateGraphScore(pairFeature) > 0) {
         reasons.push('graph_rerank');
