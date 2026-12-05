@@ -41,10 +41,13 @@ def _load_destination_ids() -> set[str]:
 
 
 @unittest.skipUnless(
-    os.getenv("RUN_LLM_SMOKE") == "true" and bool(os.getenv("GROQ_API_KEY")),
-    "Layer 2 Groq smoke requires RUN_LLM_SMOKE=true and GROQ_API_KEY",
+    os.getenv("RUN_LLM_SMOKE") == "true"
+    and all(
+        os.getenv(name) for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL_NAME")
+    ),
+    "Layer 2 LLM smoke requires RUN_LLM_SMOKE=true and configured LLM endpoint",
 )
-class Layer2GroqSmokeTests(unittest.TestCase):
+class Layer2LlmSmokeTests(unittest.TestCase):
     run_id: str
     prefix: str
     valid_destinations: set[str]
@@ -80,8 +83,7 @@ class Layer2GroqSmokeTests(unittest.TestCase):
                 timeout=25.0,
             )
             if resp.status_code == 502 and attempt == 0:
-                # Groq on-demand tier has an 8000 TPM cap and ResilientLlmProvider
-                # opens its circuit breaker for 30s on 429; wait for reset.
+                # Give a rate-limited endpoint time to recover.
                 time.sleep(31.0)
                 continue
             break

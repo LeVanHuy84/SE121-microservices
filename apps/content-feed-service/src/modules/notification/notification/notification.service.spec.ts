@@ -1,6 +1,7 @@
+import { ValidationPipe } from "@nestjs/common";
 import { getModelToken } from "@nestjs/mongoose";
 import { Test, TestingModule } from "@nestjs/testing";
-import { CreateNotificationDto } from "@repo/dtos";
+import { CreateNotificationDto, GetNotificationQueryDto } from "@repo/dtos";
 import { Notification } from "../mongo/schema/notification.schema";
 import { UserPreferenceService } from "../user-preference/user-preference.service";
 import { NotificationService } from "./notification.service";
@@ -13,11 +14,13 @@ import { NotificationDispatcherService } from "./services/notification-dispatche
 
 describe("NotificationService (unit)", () => {
   let service: NotificationService;
+  const find = jest.fn();
   let notificationQueue: { add: jest.Mock };
   let policyService: any;
   let dispatcherService: any;
 
   beforeEach(async () => {
+    find.mockReset();
     notificationQueue = { add: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -26,6 +29,7 @@ describe("NotificationService (unit)", () => {
         {
           provide: getModelToken(Notification.name),
           useValue: {
+            find,
             findOne: jest.fn().mockReturnValue({
               lean: jest.fn().mockResolvedValue(null),
             }),
@@ -80,22 +84,6 @@ describe("NotificationService (unit)", () => {
             markTokensAsInvalid: jest.fn(),
           },
         },
-        {
-          provide: "default_IORedisModuleConnectionToken",
-          useValue: {
-            exists: jest.fn().mockResolvedValue(0),
-            zrevrangebyscore: jest.fn().mockResolvedValue([]),
-            hmget: jest.fn().mockResolvedValue([]),
-            multi: jest.fn().mockReturnValue({
-              zadd: jest.fn().mockReturnThis(),
-              hset: jest.fn().mockReturnThis(),
-              expire: jest.fn().mockReturnThis(),
-              del: jest.fn().mockReturnThis(),
-              zremrangebyrank: jest.fn().mockReturnThis(),
-              exec: jest.fn().mockResolvedValue([]),
-            }),
-          },
-        },
         { provide: "BullQueue_notifications", useValue: notificationQueue },
       ],
     }).compile();
@@ -103,6 +91,32 @@ describe("NotificationService (unit)", () => {
     service = module.get<NotificationService>(NotificationService);
     policyService = module.get(NotificationPolicyService);
     dispatcherService = module.get(NotificationDispatcherService);
+  });
+
+  it.each([
+    [{ isRead: "false" }, "unread"],
+    [{ isRead: "true" }, "read"],
+    [{}, { $ne: "suppressed" }],
+  ])("applies notification query %j in MongoDB", async (rawQuery, status) => {
+    find.mockReturnValue({
+      sort: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue([]),
+    });
+    const pipe = new ValidationPipe({
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const query: GetNotificationQueryDto = await pipe.transform(rawQuery, {
+      type: "query",
+      metatype: GetNotificationQueryDto,
+    });
+
+    await service.findByUser("user1", query);
+
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user1", status }),
+    );
   });
 
   it("should create notification and enqueue delivery job", async () => {

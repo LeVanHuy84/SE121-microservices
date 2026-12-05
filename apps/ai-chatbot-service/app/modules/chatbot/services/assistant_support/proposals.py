@@ -194,9 +194,17 @@ def extract_cards(
                 user_list = data
             for u in user_list[:2]:
                 if isinstance(u, dict):
+                    profile_name = " ".join(
+                        part.strip()
+                        for part in (u.get("firstName"), u.get("lastName"))
+                        if isinstance(part, str) and part.strip()
+                    )
                     u_name = (
                         u.get("name")
+                        or u.get("displayName")
+                        or u.get("fullName")
                         or u.get("senderName")
+                        or profile_name
                         or u.get("username")
                         or "Người dùng"
                     )

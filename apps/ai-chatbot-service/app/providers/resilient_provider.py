@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from typing import Any, AsyncIterator, Optional, Sequence
@@ -11,7 +10,10 @@ import httpx
 from app.core.settings import settings
 from app.modules.chatbot.schemas import AssistantRespondRequest
 from app.providers.base import LlmChunk, LlmGeneration, LlmProvider
-from app.providers.groq_provider import GroqProvider
+from app.providers.openai_compatible_provider import (
+    OpenAICompatibleProvider,
+    is_transient_error,
+)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -25,246 +27,41 @@ class CircuitOpenSkippedError(RuntimeError):
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code == 429
     name = type(exc).__name__.lower()
     msg = str(exc).lower()
     return "ratelimit" in name or "429" in msg or "rate limit" in msg
 
 
-def _coerce_openai_messages(
-    prompt_or_messages: str | Sequence[Any],
-) -> list[dict[str, str]]:
-    if isinstance(prompt_or_messages, str):
-        return [
-            {
-                "role": "system",
-                "content": (
-                    "Tuân thủ hệ thống trong prompt. "
-                    "Chỉ dùng thông tin trong prompt/context, không bịa dữ liệu."
-                ),
-            },
-            {"role": "user", "content": prompt_or_messages},
-        ]
-
-    messages: list[dict[str, str]] = []
-    for item in prompt_or_messages:
-        if isinstance(item, dict):
-            role = str(item.get("role") or "user")
-            content = str(item.get("content") or "")
-        else:
-            msg_type = str(getattr(item, "type", "human")).lower()
-            role = {
-                "system": "system",
-                "ai": "assistant",
-                "assistant": "assistant",
-                "human": "user",
-                "user": "user",
-            }.get(msg_type, "user")
-            content = str(getattr(item, "content", "") or "")
-        if content:
-            messages.append({"role": role, "content": content})
-    return messages
-
-
-class OpenAICompatibleFallbackProvider:
-    """HTTPX-based provider for OpenAI-compatible APIs such as Gemini or Ollama."""
-
-    supports_chat_messages: bool = True
-
-    def __init__(
-        self,
-        api_key: str | None = None,
-        base_url: str | None = None,
-        model: str | None = None,
-        provider_name: str | None = None,
-        timeout_seconds: float = 15.0,
-    ) -> None:
-        self.api_key = (
-            settings.LLM_FALLBACK_API_KEY if api_key is None else api_key
-        ).strip()
-        self.base_url = (
-            settings.LLM_FALLBACK_BASE_URL if base_url is None else base_url
-        ).rstrip("/")
-        self.model = settings.LLM_FALLBACK_MODEL if model is None else model
-        self.provider_name = provider_name or settings.LLM_FALLBACK_PROVIDER or "gemini"
-        self.timeout_seconds = timeout_seconds
-        self._client: httpx.AsyncClient | None = None
-
-    def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(timeout=self.timeout_seconds)
-        return self._client
-
-    async def aclose(self) -> None:
-        if self._client is not None and not self._client.is_closed:
-            await self._client.aclose()
-        self._client = None
-
-    @property
-    def is_enabled(self) -> bool:
-        return bool(self.api_key)
-
-    def _resolve_temperature(self, request: AssistantRespondRequest) -> float:
-        mode = getattr(request, "mode", None) or "chat"
-        if mode == "task":
-            return settings.GROQ_TEMPERATURE_TASK
-        return settings.GROQ_TEMPERATURE
-
-    def _build_payload(
-        self,
-        prompt: str | Sequence[Any],
-        request: AssistantRespondRequest,
-        *,
-        resolved_model: str,
-        stream: bool,
-        json_mode: bool,
-    ) -> dict[str, Any]:
-        is_gemini_25 = (
-            self.provider_name.lower() == "gemini"
-            or "gemini-2.5" in resolved_model.lower()
-        )
-        max_tokens = (
-            max(settings.GROQ_MAX_TOKENS, 2048)
-            if is_gemini_25
-            else settings.GROQ_MAX_TOKENS
-        )
-        payload: dict[str, Any] = {
-            "model": resolved_model,
-            "messages": _coerce_openai_messages(prompt),
-            "temperature": self._resolve_temperature(request),
-            "max_tokens": max_tokens,
-            "stream": stream,
-        }
-        # Gemini 2.5 shares max_tokens between hidden thinking and visible output;
-        # disable thinking on chat fallback so replies are neither truncated nor slow.
-        if is_gemini_25 and "gemini-2.5-flash" in resolved_model.lower():
-            payload["reasoning_effort"] = "none"
-        if json_mode:
-            payload["response_format"] = {"type": "json_object"}
-        return payload
-
-    async def generate(
-        self,
-        prompt: str | Sequence[Any],
-        request: AssistantRespondRequest,
-        tools: Optional[list[dict[str, Any]]] = None,
-        model: Optional[str] = None,
-        json_mode: bool = False,
-        allow_paid_fallback: bool = True,
-    ) -> LlmGeneration:
-        del tools, allow_paid_fallback
-        if not self.is_enabled:
-            raise RuntimeError("Fallback LLM provider API key is not configured")
-
-        resolved_model = model or self.model
-        payload = self._build_payload(
-            prompt,
-            request,
-            resolved_model=resolved_model,
-            stream=False,
-            json_mode=json_mode,
-        )
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-        client = self._get_client()
-        resp = await client.post(
-            f"{self.base_url}/chat/completions",
-            headers=headers,
-            json=payload,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-
-        choices = data.get("choices") or []
-        content = ""
-        finish_reason: str | None = None
-        if choices:
-            content = str(
-                (choices[0].get("message") or {}).get("content") or ""
-            ).strip()
-            finish_reason = choices[0].get("finish_reason")
-        return LlmGeneration(
-            content=content,
-            model=resolved_model,
-            provider=self.provider_name,
-            tool_calls=(),
-            finish_reason=finish_reason,
-        )
-
-    async def stream(
-        self,
-        prompt: str | Sequence[Any],
-        request: AssistantRespondRequest,
-        tools: Optional[list[dict[str, Any]]] = None,
-        model: Optional[str] = None,
-        json_mode: bool = False,
-    ) -> AsyncIterator[LlmChunk]:
-        del tools
-        if not self.is_enabled:
-            raise RuntimeError("Fallback LLM provider API key is not configured")
-
-        resolved_model = model or self.model
-        payload = self._build_payload(
-            prompt,
-            request,
-            resolved_model=resolved_model,
-            stream=True,
-            json_mode=json_mode,
-        )
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-        client = self._get_client()
-        async with client.stream(
-            "POST",
-            f"{self.base_url}/chat/completions",
-            headers=headers,
-            json=payload,
-        ) as resp:
-            resp.raise_for_status()
-            async for line in resp.aiter_lines():
-                if not line or not line.startswith("data:"):
-                    continue
-                raw = line[5:].strip()
-                if raw == "[DONE]":
-                    break
-                try:
-                    chunk_data = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                choices = chunk_data.get("choices") or []
-                if not choices:
-                    continue
-                delta = (choices[0].get("delta") or {}).get("content")
-                if delta:
-                    yield LlmChunk(
-                        content=str(delta),
-                        model=resolved_model,
-                        provider=self.provider_name,
-                    )
-
-
 class ResilientLlmProvider:
-    """Circuit-breaker-protected multi-provider wrapper (Groq primary -> Gemini/OpenAI fallback)."""
+    """Protect the primary endpoint with a circuit breaker and optional fallback."""
 
     supports_chat_messages: bool = True
 
     def __init__(
         self,
         primary: LlmProvider | None = None,
-        fallback: OpenAICompatibleFallbackProvider | None = None,
+        fallback: OpenAICompatibleProvider | None = None,
         failure_threshold: int | None = None,
         cooldown_seconds: float | None = None,
     ) -> None:
-        self.fallback: OpenAICompatibleFallbackProvider = (
-            fallback or OpenAICompatibleFallbackProvider()
-        )
-        self.primary: LlmProvider = primary or GroqProvider(
-            bypass_retry=self.fallback.is_enabled
+        if fallback is None and settings.LLM_FALLBACK_ENABLED:
+            fallback = OpenAICompatibleProvider(
+                api_key=settings.LLM_FALLBACK_API_KEY,
+                base_url=settings.LLM_FALLBACK_BASE_URL,
+                model=settings.LLM_FALLBACK_MODEL_NAME,
+            )
+        self.fallback = fallback
+        self.primary: LlmProvider = (
+            primary
+            if primary is not None
+            else OpenAICompatibleProvider(
+                api_key=settings.LLM_API_KEY,
+                base_url=settings.LLM_BASE_URL,
+                model=settings.LLM_MODEL_NAME,
+                retry=fallback is None,
+            )
         )
         self.failure_threshold = (
             failure_threshold
@@ -346,7 +143,7 @@ class ResilientLlmProvider:
             )
 
         if state == "OPEN":
-            if allow_paid_fallback and self.fallback.is_enabled:
+            if allow_paid_fallback and self.fallback is not None:
                 return await self.fallback.generate(
                     prompt, request, tools=tools, model=None, json_mode=json_mode
                 )
@@ -355,7 +152,7 @@ class ResilientLlmProvider:
         if state == "HALF_OPEN":
             async with self._probe_lock:
                 if self._probe_in_flight:
-                    if allow_paid_fallback and self.fallback.is_enabled:
+                    if allow_paid_fallback and self.fallback is not None:
                         return await self.fallback.generate(
                             prompt,
                             request,
@@ -374,8 +171,10 @@ class ResilientLlmProvider:
                 self._record_success()
                 return res
             except Exception as exc:
+                if not is_transient_error(exc):
+                    raise
                 self._record_failure(exc)
-                if allow_paid_fallback and self.fallback.is_enabled:
+                if allow_paid_fallback and self.fallback is not None:
                     return await self.fallback.generate(
                         prompt, request, tools=tools, model=None, json_mode=json_mode
                     )
@@ -391,8 +190,10 @@ class ResilientLlmProvider:
             self._record_success()
             return res
         except Exception as exc:
+            if not is_transient_error(exc):
+                raise
             self._record_failure(exc)
-            if allow_paid_fallback and self.fallback.is_enabled:
+            if allow_paid_fallback and self.fallback is not None:
                 return await self.fallback.generate(
                     prompt, request, tools=tools, model=None, json_mode=json_mode
                 )
@@ -409,7 +210,7 @@ class ResilientLlmProvider:
         state = self.circuit_state
 
         if state == "OPEN":
-            if self.fallback.is_enabled:
+            if self.fallback is not None:
                 async for chunk in self.fallback.stream(
                     prompt, request, tools=tools, model=None, json_mode=json_mode
                 ):
@@ -421,7 +222,7 @@ class ResilientLlmProvider:
         if state == "HALF_OPEN":
             async with self._probe_lock:
                 if self._probe_in_flight:
-                    if self.fallback.is_enabled:
+                    if self.fallback is not None:
                         async for chunk in self.fallback.stream(
                             prompt,
                             request,
@@ -437,18 +238,22 @@ class ResilientLlmProvider:
                 self._probe_in_flight = True
                 acquired_probe = True
 
-        first_chunk_emitted = False
+        last_chunk: LlmChunk | None = None
         try:
             async for chunk in self.primary.stream(
                 prompt, request, tools=tools, model=model, json_mode=json_mode
             ):
-                first_chunk_emitted = True
+                last_chunk = chunk
                 yield chunk
             self._record_success()
         except Exception as exc:
-            self._record_failure(exc)
-            if not first_chunk_emitted:
-                if self.fallback.is_enabled:
+            transient = is_transient_error(exc)
+            if transient:
+                self._record_failure(exc)
+            if last_chunk is None:
+                if not transient:
+                    raise
+                if self.fallback is not None:
                     async for f_chunk in self.fallback.stream(
                         prompt, request, tools=tools, model=None, json_mode=json_mode
                     ):
@@ -457,8 +262,8 @@ class ResilientLlmProvider:
                 raise
             yield LlmChunk(
                 content=STREAM_TRUNCATION_NOTICE,
-                model=model or settings.GROQ_MODEL,
-                provider="groq",
+                model=last_chunk.model,
+                provider=last_chunk.provider,
             )
         finally:
             if acquired_probe:
@@ -473,13 +278,12 @@ def get_default_llm_provider() -> LlmProvider:
         from app.providers.stub_provider import StubLlmProvider
 
         return StubLlmProvider()
-    if settings.CHATBOT_LLM_PROVIDER == "ollama":
-        return OpenAICompatibleFallbackProvider(
-            api_key="ollama",
-            base_url=settings.OLLAMA_BASE_URL,
-            model=settings.OLLAMA_MODEL,
-            provider_name="ollama",
-        )
     if settings.LLM_FALLBACK_ENABLED:
         return resilient_llm_provider
-    return GroqProvider()
+    return resilient_llm_provider.primary
+
+
+async def close_llm_providers() -> None:
+    for adapter in (resilient_llm_provider.primary, resilient_llm_provider.fallback):
+        if isinstance(adapter, OpenAICompatibleProvider):
+            await adapter.aclose()

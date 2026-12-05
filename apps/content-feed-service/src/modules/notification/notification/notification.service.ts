@@ -1,43 +1,29 @@
-import { InjectRedis } from "@nestjs-modules/ioredis";
-import { InjectQueue } from "@nestjs/bull";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import {
   CreateNotificationDto,
   CursorPageResponse,
-  CursorPaginationDTO,
   GetNotificationQueryDto,
   NotificationCategory,
   NotificationResponseDto,
   NotificationSeverity,
   NotificationType,
 } from "@repo/dtos";
-import type { Queue } from "bull";
 import { plainToInstance } from "class-transformer";
-import Redis from "ioredis";
-import { Model, ObjectId, Types } from "mongoose";
-import {
-  Notification,
-  NotificationDocument,
-} from "../mongo/schema/notification.schema";
+import { Model } from "mongoose";
+import { Notification } from "../mongo/schema/notification.schema";
 import { NotificationDispatcherService } from "./services/notification-dispatcher.service";
 import { NotificationPolicyService } from "./services/notification-policy.service";
 import { TemplateService } from "./template.service";
 
 @Injectable()
 export class NotificationService {
-  private readonly logger = new Logger(NotificationService.name);
-  private readonly notifCacheTtl = 2 * 60 * 60;
-  private readonly emptyCacheTtl = 60;
-
   constructor(
     @InjectModel(Notification.name)
     private readonly notificationModel: Model<Notification>,
     private readonly templateService: TemplateService,
     private readonly policyService: NotificationPolicyService,
     private readonly dispatcherService: NotificationDispatcherService,
-    @InjectRedis()
-    private readonly redis: Redis,
   ) {}
 
   async createAndEnqueue(dto: CreateNotificationDto) {
@@ -128,14 +114,6 @@ export class NotificationService {
         meta: dto.meta || {},
       });
 
-      try {
-        await this.cacheNotifications(doc.userId, [doc]);
-      } catch (error) {
-        this.logger.warn(
-          `Failed to update notification cache for ${doc._id}: ${error.message}`,
-        );
-      }
-
       await this.dispatcherService.dispatchToQueue(doc as any, sendAt);
 
       return doc;
@@ -154,94 +132,7 @@ export class NotificationService {
     userId: string,
     query: GetNotificationQueryDto,
   ): Promise<CursorPageResponse<NotificationResponseDto>> {
-    const { key, dataKey, emptyKey } = this.getCacheKeys(userId);
     const limit = query.limit;
-    const hasFilters =
-      query.type !== undefined ||
-      query.category !== undefined ||
-      query.isRead !== undefined;
-
-    if (!hasFilters) {
-      const isEmpty = await this.redis.exists(emptyKey);
-      if (isEmpty) {
-        return new CursorPageResponse<NotificationResponseDto>([], null, false);
-      }
-
-      let maxScore = "+inf";
-      if (query.cursor) {
-        maxScore = `(${query.cursor}`;
-      }
-
-      try {
-        const ids = await this.redis.zrevrangebyscore(
-          key,
-          maxScore,
-          "-inf",
-          "LIMIT",
-          0,
-          limit + 1,
-        );
-
-        if (ids.length > 0) {
-          const hasNext = ids.length > limit;
-          const selectedIds = ids.slice(0, limit);
-
-          const cached = await this.redis.hmget(dataKey, ...selectedIds);
-          const cachedItems = cached
-            .filter((item): item is string => item !== null)
-            .map((item) => JSON.parse(item));
-
-          const itemMap = new Map<string, any>();
-          for (const item of cachedItems) {
-            const id = item?._id?.toString() ?? item?.id;
-            if (id) {
-              itemMap.set(id, item);
-            }
-          }
-
-          const missingIds = selectedIds.filter((id) => !itemMap.has(id));
-          const items = selectedIds
-            .map((id) => itemMap.get(id))
-            .filter((item) => Boolean(item) && item.status !== "suppressed");
-
-          const lastItem = items.length > 0 ? items[items.length - 1] : null;
-          const nextCursor =
-            hasNext && lastItem?.createdAt
-              ? new Date(lastItem.createdAt).getTime().toString()
-              : null;
-
-          if (missingIds.length > 0) {
-            if (items.length > 0) {
-              this.refreshNotificationsCache(
-                userId,
-                query.cursor ?? null,
-                limit,
-              ).catch((error) =>
-                this.logger.warn(
-                  `Failed to refresh notifications cache for userId=${userId}: ${error.message}`,
-                ),
-              );
-              return new CursorPageResponse(
-                this.toResponseDtos(items),
-                nextCursor,
-                hasNext,
-              );
-            }
-          } else {
-            return new CursorPageResponse(
-              this.toResponseDtos(items),
-              nextCursor,
-              hasNext,
-            );
-          }
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Notification cache read failed for userId=${userId}: ${error.message}`,
-        );
-      }
-    }
-
     const mongoQuery: any = {
       userId,
       "meta.suppressed": { $ne: true },
@@ -273,10 +164,6 @@ export class NotificationService {
       .lean();
 
     if (dbItems.length > 0) {
-      if (!hasFilters) {
-        await this.cacheNotifications(userId, dbItems);
-      }
-
       const hasNext = dbItems.length > limit;
       const items = dbItems.slice(0, limit);
       const lastItem = items.length > 0 ? items[items.length - 1] : null;
@@ -292,9 +179,6 @@ export class NotificationService {
       );
     }
 
-    if (!hasFilters) {
-      await this.redis.set(emptyKey, "1", "EX", this.emptyCacheTtl);
-    }
     return new CursorPageResponse([], null, false);
   }
 
@@ -305,9 +189,6 @@ export class NotificationService {
       { status: "read" },
       { new: true },
     );
-    if (doc) {
-      await this.updateNotificationCache(doc);
-    }
     return doc ? this.toResponseDto(doc.toObject()) : null;
   }
 
@@ -316,32 +197,17 @@ export class NotificationService {
       { userId, status: "unread" },
       { status: "read", updatedAt: new Date() },
     );
-    await this.refreshUserCache(userId);
     return { modifiedCount: result.modifiedCount };
   }
 
   async removeById(id: string, userId?: string) {
     const filter = userId ? { _id: id, userId } : { _id: id };
-    const doc = await this.notificationModel.findOneAndDelete(filter);
-    if (!doc) {
-      return { success: true };
-    }
-
-    const { key, dataKey, emptyKey } = this.getCacheKeys(doc.userId);
-    const multi = this.redis.multi();
-    multi.zrem(key, id);
-    multi.hdel(dataKey, id);
-    multi.del(emptyKey);
-    await multi.exec();
+    await this.notificationModel.findOneAndDelete(filter);
     return { success: true };
   }
 
   async removeAll(userId: string) {
     await this.notificationModel.deleteMany({ userId });
-    const { key, dataKey, emptyKey } = this.getCacheKeys(userId);
-    const multi = this.redis.multi();
-    multi.del(key, dataKey, emptyKey);
-    await multi.exec();
     return { success: true };
   }
 
@@ -352,126 +218,6 @@ export class NotificationService {
       "meta.suppressed": { $ne: true },
       "meta.rateLimited": { $ne: true },
     });
-  }
-
-  private async cacheNotifications(userId: string, items: any[]) {
-    const { key, dataKey, emptyKey } = this.getCacheKeys(userId);
-    const multi = this.redis.multi();
-    const ttlSeconds = this.cacheTtlSeconds();
-
-    for (const item of items) {
-      const member = item._id.toString();
-      const score = item.createdAt
-        ? new Date(item.createdAt).getTime()
-        : Date.now();
-      multi.zadd(key, score, member);
-      multi.hset(dataKey, member, JSON.stringify(item));
-    }
-
-    multi.zremrangebyrank(key, 0, -101);
-    multi.expire(key, ttlSeconds);
-    multi.expire(dataKey, ttlSeconds);
-    multi.del(emptyKey);
-    await multi.exec();
-  }
-
-  private async updateNotificationCache(doc: NotificationDocument) {
-    const { key, dataKey, emptyKey } = this.getCacheKeys(doc.userId);
-    const member = (doc._id as unknown as ObjectId).toString();
-    const score = (doc as any).createdAt
-      ? new Date((doc as any).createdAt).getTime()
-      : Date.now();
-    const ttlSeconds = this.cacheTtlSeconds();
-
-    const multi = this.redis.multi();
-    multi.del(emptyKey);
-    multi.zadd(key, score, member);
-    multi.hset(dataKey, member, JSON.stringify(doc.toObject()));
-    multi.zremrangebyrank(key, 0, -101);
-    multi.expire(key, ttlSeconds);
-    multi.expire(dataKey, ttlSeconds);
-    await multi.exec();
-  }
-
-  private async refreshUserCache(userId: string) {
-    const { key, dataKey, emptyKey } = this.getCacheKeys(userId);
-    const ttlSeconds = this.cacheTtlSeconds();
-    const suffix = Date.now().toString();
-    const tempKey = `${key}:tmp:${suffix}`;
-    const tempDataKey = `${dataKey}:tmp:${suffix}`;
-
-    const items = await this.notificationModel
-      .find({
-        userId,
-        status: { $ne: "suppressed" },
-        "meta.suppressed": { $ne: true },
-        "meta.rateLimited": { $ne: true },
-      })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
-
-    const multi = this.redis.multi();
-    if (items.length > 0) {
-      for (const item of items) {
-        const member = item._id.toString();
-        const score = (item as any).createdAt
-          ? new Date((item as any).createdAt).getTime()
-          : Date.now();
-        multi.zadd(tempKey, score, member);
-        multi.hset(tempDataKey, member, JSON.stringify(item));
-      }
-      multi.zremrangebyrank(tempKey, 0, -101);
-      multi.expire(tempKey, ttlSeconds);
-      multi.expire(tempDataKey, ttlSeconds);
-      multi.rename(tempKey, key);
-      multi.rename(tempDataKey, dataKey);
-      multi.del(emptyKey);
-    } else {
-      multi.del(key, dataKey);
-      multi.set(emptyKey, "1", "EX", this.emptyCacheTtl);
-    }
-
-    await multi.exec();
-  }
-
-  private async refreshNotificationsCache(
-    userId: string,
-    cursor: string | null,
-    limit: number,
-  ) {
-    const scoreFilter = cursor ? { $lt: new Date(parseInt(cursor, 10)) } : {};
-
-    const dbItems = await this.notificationModel
-      .find({
-        userId,
-        status: { $ne: "suppressed" },
-        "meta.suppressed": { $ne: true },
-        "meta.rateLimited": { $ne: true },
-        ...(cursor ? { createdAt: scoreFilter } : {}),
-      })
-      .sort({ createdAt: -1 })
-      .limit(limit + 1)
-      .lean();
-
-    if (!dbItems.length) {
-      return;
-    }
-
-    await this.cacheNotifications(userId, dbItems);
-  }
-
-  private getCacheKeys(userId: string) {
-    const key = `user:${userId}:notifications`;
-    return {
-      key,
-      dataKey: `${key}:data`,
-      emptyKey: `${key}:empty`,
-    };
-  }
-
-  private cacheTtlSeconds() {
-    return this.notifCacheTtl + Math.floor(Math.random() * 300);
   }
 
   private toResponseDtos(items: any[]): NotificationResponseDto[] {

@@ -5,7 +5,6 @@ from typing import Any, AsyncIterator, Optional
 from unittest.mock import MagicMock
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 os.environ.setdefault("RAG_DOCS_ENABLED", "false")
 os.environ["CHATBOT_DB_ENABLED"] = "false"
 
@@ -63,6 +62,64 @@ class MockToolCallingProvider:
 
 
 class ToolAssistantIntegrationTest(unittest.TestCase):
+    def test_social_lookups_use_live_results_without_model_synthesis(self):
+        async def check():
+            provider = MockToolCallingProvider()
+            dispatcher = ToolDispatcher(use_stubs=False)
+            command = RespondCommand(
+                provider=provider,
+                tool_dispatcher_instance=dispatcher,
+            )
+            cases = [
+                (
+                    "Tôi có bao nhiêu bạn bè?",
+                    "get_my_friends",
+                    {"friends": [{}], "total": 23, "hasNextPage": True},
+                    "Bạn hiện có 23 bạn bè.",
+                ),
+                (
+                    "Tôi có bao nhiêu bạn bè?",
+                    "get_my_friends",
+                    {"friends": [{}], "total": None, "hasNextPage": True},
+                    "Mình chưa thể xác minh tổng số bạn bè của bạn lúc này.",
+                ),
+                (
+                    "Kiểm tra xem tôi có lời mời kết bạn nào không?",
+                    "get_my_friend_requests",
+                    {"data": [], "hasNextPage": False},
+                    "Bạn không có lời mời kết bạn nào đang chờ phản hồi.",
+                ),
+                (
+                    "Kiểm tra xem tôi có lời mời kết bạn nào không?",
+                    "get_my_friend_requests",
+                    {"data": ["sender-id"], "hasNextPage": False},
+                    "Bạn có 1 lời mời kết bạn đang chờ phản hồi.",
+                ),
+                (
+                    "Kiểm tra xem tôi có lời mời kết bạn nào không?",
+                    "get_my_friend_requests",
+                    {"_error": "timeout"},
+                    "Mình chưa thể xác minh lời mời kết bạn của bạn lúc này.",
+                ),
+            ]
+            for message, tool, data, expected in cases:
+                async def lookup(args, context):
+                    self.assertEqual(context.ai_policy, "FULL")
+                    return data
+
+                dispatcher.register_handler(tool, lookup)
+                request = AssistantRespondRequest(
+                    userId="user-123", message=message, aiPolicy="FULL"
+                )
+                with self.subTest(message=message, data=data):
+                    self.assertEqual((await command.execute(request)).reply, expected)
+                    chunks = [chunk async for chunk in command.execute_stream(request)]
+                    self.assertEqual([chunk.reply for chunk in chunks], [expected])
+
+            self.assertEqual(provider.generate_calls, [])
+
+        asyncio.run(check())
+
     def setUp(self):
         # Create a nav_resolver mock that does not short-circuit to navigation
         self.mock_nav_resolver = MagicMock(spec=NavResolver)

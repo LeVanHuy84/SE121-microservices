@@ -109,17 +109,26 @@ class CardsAndSocialToolsTest(unittest.IsolatedAsyncioTestCase):
                         "name": "Vinh Co",
                         "username": "vinhco",
                         "avatarUrl": "https://img.com/1.png",
-                    }
+                    },
+                    {
+                        "id": "u-2",
+                        "firstName": "Lê",
+                        "lastName": "Ngân",
+                        "avatarUrl": "https://img.com/2.png",
+                    },
                 ],
             },
         )
         cards = cmd._extract_cards((DummyTC(),), [result])
-        self.assertEqual(len(cards), 1)
+        self.assertEqual(len(cards), 2)
         card = cards[0]
         self.assertEqual(card.type, "show_card")
         self.assertEqual(card.payload.cardType, "profile")
         self.assertEqual(card.payload.title, "Vinh Co")
         self.assertEqual(card.payload.actionUrl, "/profile/vinhco")
+        self.assertEqual(cards[1].payload.title, "Lê Ngân")
+        self.assertEqual(cards[1].payload.imageUrl, "https://img.com/2.png")
+        self.assertEqual(cards[1].payload.actionUrl, "/profile/u-2")
 
     def test_crisis_guard_still_rejects_cards(self):
         with self.assertRaises(ValueError):

@@ -20,8 +20,11 @@ from tests.live.harness import (
 
 
 @unittest.skipUnless(
-    os.getenv("RUN_LLM_SMOKE") == "true" and bool(os.getenv("GROQ_API_KEY")),
-    "Live conversations require RUN_LLM_SMOKE=true and GROQ_API_KEY",
+    os.getenv("RUN_LLM_SMOKE") == "true"
+    and all(
+        os.getenv(name) for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL_NAME")
+    ),
+    "Live conversations require RUN_LLM_SMOKE=true and configured LLM endpoint",
 )
 class LiveConversationTests(unittest.TestCase):
     run_id: str
@@ -50,7 +53,7 @@ class LiveConversationTests(unittest.TestCase):
         if conversation_id:
             payload["conversationId"] = conversation_id
 
-        # Throttle between live turns to preserve Groq 8000 TPM budget
+        # Throttle between live turns to reduce load on the configured LLM endpoint
         time.sleep(1.5)
 
         for attempt in range(2):
@@ -65,12 +68,14 @@ class LiveConversationTests(unittest.TestCase):
                 if attempt == 0:
                     time.sleep(5.0)
                     continue
-                self.skipTest(f"Live network error during Groq test: {exc}")
+                self.skipTest(f"Live network error during LLM test: {exc}")
 
             if response.status_code == 429 or (
                 response.status_code == 502 and "rate limit" in response.text.lower()
             ):
-                self.skipTest(f"Groq TPM quota or rate limit exceeded: {response.text}")
+                self.skipTest(
+                    f"LLM token quota or rate limit exceeded: {response.text}"
+                )
 
             if response.status_code == 502 and attempt == 0:
                 time.sleep(15.0)

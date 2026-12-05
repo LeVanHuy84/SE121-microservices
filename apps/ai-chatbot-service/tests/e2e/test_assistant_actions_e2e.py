@@ -3,7 +3,6 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 os.environ.setdefault("RAG_DOCS_ENABLED", "false")
 os.environ["CHATBOT_DB_ENABLED"] = "false"
 
@@ -156,7 +155,8 @@ class ReadinessProbeTest(unittest.TestCase):
         from app.main import app as main_app
 
         client = TestClient(main_app)
-        res = client.get("/ready")
+        with patch.object(core_settings, "CHATBOT_LLM_STUB_MODE", True):
+            res = client.get("/ready")
         self.assertEqual(res.status_code, 200)
         body = res.json()
         self.assertEqual(body["status"], "ready")

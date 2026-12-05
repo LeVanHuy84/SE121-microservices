@@ -95,7 +95,10 @@ class MicroserviceToolHandlers:
             for profile in profiles
         ]
         return {
-            "total": page.get("total", None if page.get("hasNextPage") else len(items)),
+            "total": page.get(
+                "total",
+                len(items) if page.get("hasNextPage") is False else None,
+            ),
             "friends": friends,
             "hasNextPage": bool(page.get("hasNextPage")) or len(items) > limit,
         }

@@ -127,9 +127,9 @@ async def lifespan(app: FastAPI):
         from app.modules.chatbot.tools.http_client import gateway_http_client
 
         await gateway_http_client.close()
-        from app.providers.resilient_provider import resilient_llm_provider
+        from app.providers.resilient_provider import close_llm_providers
 
-        await resilient_llm_provider.fallback.aclose()
+        await close_llm_providers()
         await history_store.stop()
         await close_database()
         shutdown_executors()
