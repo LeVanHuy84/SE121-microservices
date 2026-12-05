@@ -84,7 +84,9 @@ export const groups = pgTable("groups", {
   avatar: jsonb("avatar").$type<{ publicId?: string; url?: string }>(),
   coverImage: jsonb("cover_image").$type<{ publicId?: string; url?: string }>(),
   privacy: groupPrivacyEnum("privacy").default(GroupPrivacy.PUBLIC).notNull(),
-  category: groupCategoryEnum("category").default(GroupCategory.OTHER).notNull(),
+  category: groupCategoryEnum("category")
+    .default(GroupCategory.OTHER)
+    .notNull(),
   tags: jsonb("tags")
     .$type<string[]>()
     .default(sql`'[]'::jsonb`)

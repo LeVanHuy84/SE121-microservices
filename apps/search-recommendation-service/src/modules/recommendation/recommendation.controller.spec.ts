@@ -2,21 +2,30 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RecommendationController } from './recommendation.controller';
 import { QueryService } from './services/query.service';
 import { QueryCacheService } from './services/query-cache.service';
+import { GroupRecommendationService } from './services/group-recommendation.service';
 
 describe('RecommendationController', () => {
   let controller: RecommendationController;
   let queryService: { query: jest.Mock };
   let cacheService: Partial<QueryCacheService>;
+  let groupRecommendationService: { queryGroupRecommendations: jest.Mock };
 
   beforeEach(async () => {
     queryService = { query: jest.fn().mockResolvedValue({ candidates: [] }) };
     cacheService = {};
+    groupRecommendationService = {
+      queryGroupRecommendations: jest.fn().mockResolvedValue({ candidates: [] }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RecommendationController],
       providers: [
         { provide: QueryService, useValue: queryService },
         { provide: QueryCacheService, useValue: cacheService },
+        {
+          provide: GroupRecommendationService,
+          useValue: groupRecommendationService,
+        },
       ],
     }).compile();
 

@@ -216,7 +216,9 @@ export class GroupRecommendationService {
     await this.groupEmbeddingRepo.delete({ groupId });
   }
 
-  async queryGroupRecommendations(input: GroupRecommendationQueryInput): Promise<{
+  async queryGroupRecommendations(
+    input: GroupRecommendationQueryInput,
+  ): Promise<{
     viewerId: string;
     distress: number;
     candidates: GroupRecommendationCandidate[];

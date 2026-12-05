@@ -34,10 +34,11 @@ export class ConsumerService {
         .where(
           and(
             eq(groupMembers.groupId, payload.groupId),
-            inArray(
-              groupMembers.role,
-              ["OWNER", "ADMIN", "MODERATOR"] as any[],
-            ),
+            inArray(groupMembers.role, [
+              "OWNER",
+              "ADMIN",
+              "MODERATOR",
+            ] as any[]),
           ),
         );
 

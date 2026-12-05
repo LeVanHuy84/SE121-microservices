@@ -57,6 +57,7 @@ docs/outputs/
 docs/prompts/
 docs/reports/
 .agent/
+.codex
 
 # Python Virtual Environments
 .venv/

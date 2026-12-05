@@ -44,10 +44,7 @@ export class NotificationController {
   }
 
   @Patch(":id/read")
-  markAsRead(
-    @CurrentUserId() userId: string,
-    @Param("id") id: string,
-  ) {
+  markAsRead(@CurrentUserId() userId: string, @Param("id") id: string) {
     return this.client.send("mark_read", { id, userId });
   }
 
@@ -57,10 +54,7 @@ export class NotificationController {
   }
 
   @Delete("delete/:id")
-  deleteNotification(
-    @CurrentUserId() userId: string,
-    @Param("id") id: string,
-  ) {
+  deleteNotification(@CurrentUserId() userId: string, @Param("id") id: string) {
     return this.client.send("delete_notification", { id, userId });
   }
 

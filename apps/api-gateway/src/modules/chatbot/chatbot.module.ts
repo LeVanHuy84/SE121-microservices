@@ -6,12 +6,14 @@ import { Agent as HttpAgent } from "http";
 import { Agent as HttpsAgent } from "https";
 import { MICROSERVICES_CLIENTS } from "src/common/constants";
 import { ChatbotController } from "./chatbot.controller";
+import { PolicyModule } from "../policy/policy.module";
 
 import { AssistantContextService } from "./assistant-context.service";
 import { ChatbotService } from "./chatbot.service";
 
 @Module({
   imports: [
+    PolicyModule,
     HttpModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

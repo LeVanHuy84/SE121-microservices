@@ -117,7 +117,9 @@ export class RankingService {
         modelScore,
         emotionScore,
         mutualFriendCount: pairFeature ? pairFeature.mutualFriendCount : 0,
-        commonGroupCount: pairFeature ? Number(pairFeature.commonGroupCount || 0) : 0,
+        commonGroupCount: pairFeature
+          ? Number(pairFeature.commonGroupCount || 0)
+          : 0,
         finalScore: this.resolveFinalScore(
           retrievalScore,
           modelScore,

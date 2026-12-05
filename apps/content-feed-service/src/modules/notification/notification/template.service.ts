@@ -87,8 +87,7 @@ export class TemplateService {
     content_warning: {
       title: (payload) => payload.title || "Lưu ý về nội dung bài viết",
       body: (payload) =>
-        payload.content ||
-        "Nội dung của bạn có lưu ý về quy chuẩn cộng đồng.",
+        payload.content || "Nội dung của bạn có lưu ý về quy chuẩn cộng đồng.",
     },
     content_blocked: {
       title: (payload) => payload.title || "Nội dung đã bị tạm ẩn",
@@ -97,8 +96,7 @@ export class TemplateService {
         "Nội dung của bạn đã bị ẩn do vi phạm quy chuẩn cộng đồng.",
     },
     content_support: {
-      title: (payload) =>
-        payload.title || "SentiMeta luôn đồng hành cùng bạn",
+      title: (payload) => payload.title || "SentiMeta luôn đồng hành cùng bạn",
       body: (payload) =>
         payload.content ||
         "Nếu bạn đang cảm thấy căng thẳng hoặc cần chia sẻ, chúng tôi luôn ở đây để hỗ trợ bạn.",

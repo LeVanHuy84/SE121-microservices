@@ -32,6 +32,21 @@ class NavResolverUnitTest(unittest.TestCase):
     def setUp(self):
         self.resolver = NavResolver(destination_catalog)
 
+    def test_emotion_trend_view_phrasings_follow_the_same_route(self) -> None:
+        for ai_policy in ("FULL", "RESTRICTED"):
+            with self.subTest(ai_policy=ai_policy):
+                direct = self.resolver.resolve(
+                    "Cho tôi xem xu hướng cảm xúc tuần qua", ai_policy=ai_policy
+                )
+                conversational = self.resolver.resolve(
+                    "Tôi muốn xem xu hướng cảm xúc tuần qua", ai_policy=ai_policy
+                )
+                self.assertEqual(
+                    direct.path, "howto" if ai_policy == "FULL" else "command"
+                )
+                self.assertEqual(direct.matches[0].destination_id, "emotions")
+                self.assertEqual(conversational, direct)
+
     def test_command_resolves_directly_without_accents(self):
         decision = self.resolver.resolve("mo cai dat thong bao")
         self.assertEqual(decision.path, "command")

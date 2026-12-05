@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
@@ -70,6 +71,9 @@ from app.modules.chatbot.services.assistant_support import (
     supports_tools,
     truncate_text,
 )
+from app.modules.chatbot.services.assistant_support.stream_filter import (
+    ToolMarkupFilter,
+)
 from app.modules.chatbot.services.context_resolver import (
     AssistantContextResolver,
     assistant_context_resolver,
@@ -104,6 +108,8 @@ from app.providers.resilient_provider import (
     STREAM_TRUNCATION_NOTICE,
     get_default_llm_provider,
 )
+
+from app.utils.text_normalizer import normalize_for_guard
 
 logger = logging.getLogger("uvicorn.error")
 _LLM_SEMAPHORE = asyncio.Semaphore(max(settings.CHATBOT_MAX_CONCURRENT_LLM, 1))
@@ -211,11 +217,92 @@ class RespondCommand:
     def _is_general_knowledge_only(self, scope_decision: ScopeDecision) -> bool:
         return is_general_knowledge_only(scope_decision)
 
+    async def _read_friends(self, turn: PreparedTurn) -> AssistantRespondData | None:
+        request = turn.working_request
+        if request.aiPolicy != "FULL" or not any(
+            tool["function"]["name"] == "get_my_friends" for tool in turn.active_tools
+        ):
+            return None
+
+        message = normalize_for_guard(request.message)
+        wants_list = bool(
+            re.match(
+                r"^(?:(?:cho (?:toi|minh|em)|(?:toi|minh|em) muon) )?"
+                r"(?:xem|liet ke) danh sach ban be\b",
+                message,
+            )
+        )
+        wants_latest = bool(
+            re.search(
+                r"\b(?:ai la (?:nguoi )?ban moi nhat|(?:nguoi )?ban moi nhat cua (?:toi|minh|em) la ai)\b",
+                message,
+            )
+        )
+        if not (wants_list or wants_latest):
+            return None
+
+        result = await self.dispatcher.dispatch(
+            "get_my_friends",
+            {"limit": 5 if wants_list else 1},
+            ToolExecutionContext(
+                user_id=request.userId,
+                surface=request.surface,
+                auth_token=request.authToken,
+                ai_policy=request.aiPolicy,
+            ),
+        )
+        reply = "Mình chưa thể lấy danh sách bạn bè lúc này. Bạn thử lại sau nhé."
+        if result.success and isinstance(result.data, dict):
+            friends = result.data.get("friends", [])
+            names = [
+                str(
+                    friend.get("displayName")
+                    or friend.get("fullName")
+                    or friend.get("name")
+                    or " ".join(
+                        str(friend.get(key) or "").strip()
+                        for key in ("firstName", "lastName")
+                    )
+                ).strip()
+                for friend in friends
+            ]
+            if not friends:
+                reply = "Bạn chưa có bạn bè trong danh sách."
+            else:
+                lines = []
+                if wants_list:
+                    visible = [name for name in names if name]
+                    if visible:
+                        lines.append(
+                            "Bạn bè gần đây của bạn:\n"
+                            + "\n".join(f"- {name}" for name in visible)
+                        )
+                    if len(visible) < len(names):
+                        lines.append("Một số hồ sơ bạn bè chưa tải được.")
+                if wants_latest:
+                    lines.append(
+                        f"Bạn mới nhất của bạn là {names[0]}."
+                        if names[0]
+                        else "Mình chưa tải được tên của người bạn mới nhất."
+                    )
+                reply = "\n\n".join(lines)
+
+        return AssistantRespondData(
+            reply=ToolMarkupFilter().process_chunk(reply),
+            suggestedActions=turn.pending_actions,
+            model="friends-lookup",
+            provider="chatbot-service",
+        )
+
     async def execute(self, request: AssistantRespondRequest) -> AssistantRespondData:
         started_at = time.perf_counter()
         request_id = str(uuid4())
 
         turn = await self._prepare_turn(request, started_at, request_id)
+        if turn.guard_data is None:
+            turn.guard_data = await self._read_friends(turn)
+            if turn.guard_data is not None:
+                turn.guard_intent = "user_social"
         if turn.guard_data:
             persisted = await self.persist_history.execute(
                 request=turn.working_request,
@@ -308,7 +395,7 @@ class RespondCommand:
             if getattr(res, "proposal", None) is not None
         ]
         cleaned_reply, reply_proposals = self._extract_proposals_from_llm_reply(
-            generation.content,
+            ToolMarkupFilter().process_chunk(generation.content),
             ai_policy=ai_policy,
             user_id=request.userId,
             conversation_id=turn.conv_id,
@@ -440,6 +527,7 @@ class RespondCommand:
                 getattr(request, "aiPolicy", "RESTRICTED") or "RESTRICTED"
             ).upper(),
         )
+
         # Execute tool calls concurrently for optimal latency.
         # Intercept native `propose_account_action` meta-tool without mutating state.
         async def _run_tool(tc: Any) -> ToolExecutionResult:
@@ -687,6 +775,10 @@ class RespondCommand:
         request_id = str(uuid4())
 
         turn = await self._prepare_turn(request, started_at, request_id)
+        if turn.guard_data is None:
+            turn.guard_data = await self._read_friends(turn)
+            if turn.guard_data is not None:
+                turn.guard_intent = "user_social"
         if turn.guard_data:
             await self._after_generation(
                 request,
@@ -721,6 +813,7 @@ class RespondCommand:
             first_yield = True
             collected_tool_calls: list[ToolCallInfo] = []
             filter_stream = ActionFenceStreamFilter()
+            tool_markup = ToolMarkupFilter()
 
             def _call_stream(
                 input_data: Any, req: AssistantRespondRequest, tools_arg: Any = None
@@ -741,8 +834,9 @@ class RespondCommand:
                     if chunk.tool_calls:
                         collected_tool_calls.extend(chunk.tool_calls)
                     if chunk.content:
-                        full_reply_parts.append(chunk.content)
-                        filtered_text = filter_stream.process_chunk(chunk.content)
+                        content = tool_markup.process_chunk(chunk.content)
+                        full_reply_parts.append(content)
+                        filtered_text = filter_stream.process_chunk(content)
                         if filtered_text:
                             yield AssistantRespondData(
                                 reply=filtered_text,
@@ -790,14 +884,16 @@ class RespondCommand:
                 pending_actions = pending_actions[:3]
 
                 post_tool_reply_parts: list[str] = []
+                synthesis_markup = ToolMarkupFilter()
                 async with _LLM_SEMAPHORE:
                     async for chunk in self.provider.stream(
                         followup_input, turn.working_request
                     ):
                         if chunk.content:
-                            full_reply_parts.append(chunk.content)
+                            content = synthesis_markup.process_chunk(chunk.content)
+                            full_reply_parts.append(content)
                             post_tool_reply_parts.append(chunk.content)
-                            filtered_text = filter_stream.process_chunk(chunk.content)
+                            filtered_text = filter_stream.process_chunk(content)
                             if filtered_text:
                                 emit_meta = (
                                     first_yield or not post_tool_metadata_emitted

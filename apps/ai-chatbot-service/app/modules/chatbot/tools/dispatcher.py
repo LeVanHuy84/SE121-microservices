@@ -146,6 +146,20 @@ class ToolDispatcher:
         try:
             raw_result = await asyncio.wait_for(handler(args, context), timeout=timeout)
             sanitized = sanitize_tool_output(raw_result)
+            if isinstance(sanitized, dict) and (
+                "_error" in sanitized or sanitized.get("error")
+            ):
+                error_msg = str(
+                    sanitized.get("error")
+                    or sanitized.get("message")
+                    or f"Không thể thực hiện công cụ '{tool_name}' lúc này."
+                )
+                return ToolExecutionResult(
+                    tool_name=tool_name,
+                    success=False,
+                    data=None,
+                    error=error_msg,
+                )
             return ToolExecutionResult(
                 tool_name=tool_name,
                 success=True,

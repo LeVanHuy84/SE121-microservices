@@ -17,6 +17,7 @@ import { AssistantMessageDto } from "@repo/dtos";
 import { CurrentUserId } from "src/common/decorators/current-user-id.decorator";
 import { ChatbotService } from "./chatbot.service";
 import { Observable } from "rxjs";
+import { RequireAiPolicy } from "../policy/policy.guard";
 
 export class ExecuteActionDto {
   @IsNotEmpty()
@@ -54,6 +55,7 @@ export class ChatbotController {
   constructor(private readonly chatbotService: ChatbotService) {}
 
   @Post("respond")
+  @RequireAiPolicy()
   respond(
     @CurrentUserId() userId: string,
     @Body() dto: AssistantMessageDto,
@@ -63,6 +65,7 @@ export class ChatbotController {
   }
 
   @Post("respond-stream")
+  @RequireAiPolicy()
   async respondStream(
     @CurrentUserId() userId: string,
     @Body() dto: AssistantMessageDto,
@@ -98,6 +101,7 @@ export class ChatbotController {
   }
 
   @Get("messages-stream")
+  @RequireAiPolicy()
   async messagesStream(
     @CurrentUserId() userId: string,
     @Query("message") message: string,
@@ -183,6 +187,7 @@ export class ChatbotController {
   }
 
   @Post("conversations/me")
+  @RequireAiPolicy()
   createConversation(
     @CurrentUserId() userId: string,
     @Body() body: { title?: string },
@@ -212,6 +217,7 @@ export class ChatbotController {
   }
 
   @Post("actions/execute")
+  @RequireAiPolicy()
   executeAction(
     @CurrentUserId() userId: string,
     @Headers("authorization") authHeader: string | undefined,

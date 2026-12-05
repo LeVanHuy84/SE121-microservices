@@ -30,6 +30,7 @@ import { ClerkClientProvider } from "./providers/clerk-client.provider";
 import { ChatbotModule } from "./modules/chatbot/chatbot.module";
 
 import { MusicModule } from "./modules/music/music.module";
+import { PolicyModule } from "./modules/policy/policy.module";
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { MusicModule } from "./modules/music/music.module";
     AuthModule,
     PostModule,
     UserModule,
+    PolicyModule,
     SocialModule,
     MediaModule,
     FeedModule,

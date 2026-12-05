@@ -7,7 +7,7 @@ from app.modules.chatbot.navigation.resolver import (
     READ_TOOL_BACKED_DESTINATIONS,
     _DATA_RETRIEVAL_INDICATORS,
     _HOWTO_INDICATORS,
-    _VIEW_DATA_PREFIXES,
+    is_view_data_request,
 )
 from app.modules.chatbot.schemas import (
     AssistantRespondData,
@@ -42,7 +42,7 @@ def evaluate_restricted_policy_gate(
     is_action_req = is_explicit_action_request(request.message)
     is_data_query = any(
         f" {ind} " in padded_policy_msg for ind in _DATA_RETRIEVAL_INDICATORS
-    ) or any(norm_policy_msg.startswith(p) for p in _VIEW_DATA_PREFIXES)
+    ) or is_view_data_request(norm_policy_msg)
 
     # Use score_destinations() directly so _DATA_RETRIEVAL_INDICATORS do not cause
     # nav_resolver.resolve() to short-circuit with matches=[] (fail-open bug).
@@ -75,7 +75,15 @@ def evaluate_restricted_policy_gate(
     if top_dest is not None and top_dest.destination_id != "settings.privacy":
         suggested_nav_actions.append(to_action(top_dest))
 
-    if is_action_req:
+    if request.aiPolicyUnavailable:
+        policy_intent = "policy_unavailable"
+        suggested_nav_actions = [to_action(top_dest)] if top_dest is not None else []
+        policy_reply = (
+            "Hiện mình chưa xác minh được quyền truy cập của bạn. "
+            "Bạn thử lại sau nhé."
+        )
+    elif is_action_req:
+        policy_intent = "policy_restricted"
         policy_reply = (
             "Tài khoản của bạn hiện đang bật chế độ **Riêng tư tối đa (RESTRICTED)** nên trợ lý AI "
             "không thể đề xuất hoặc thực hiện thao tác tài khoản. "
@@ -83,6 +91,7 @@ def evaluate_restricted_policy_gate(
             "để sử dụng tính năng này nhé:"
         )
     else:
+        policy_intent = "policy_restricted"
         policy_reply = (
             "Tài khoản của bạn hiện đang bật chế độ **Riêng tư tối đa (RESTRICTED)** nên trợ lý AI "
             "không có quyền đọc dữ liệu cá nhân của bạn. "
@@ -106,7 +115,7 @@ def evaluate_restricted_policy_gate(
         user_facts={},
         emotion_snapshot=EmotionSnapshot(),
         scope_decision=ScopeDecision(
-            True, "policy_restricted", "", "in_scope", 1.0, ("privacy",)
+            True, policy_intent, "", "in_scope", 1.0, ("privacy",)
         ),
         final_contexts=[],
         sources=[],
@@ -118,5 +127,5 @@ def evaluate_restricted_policy_gate(
         in_chat_distress=False,
         is_system_turn=True,
         guard_data=policy_data,
-        guard_intent="policy_restricted",
+        guard_intent=policy_intent,
     )
