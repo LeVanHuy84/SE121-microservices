@@ -86,12 +86,15 @@ export class RecommendationQueryService {
       id: candidate.candidateId,
       mutualFriends: this.normalizeCount(candidate.mutualFriendCount),
       mutualFriendIds: [],
+      commonGroups: this.normalizeCount(candidate.commonGroupCount),
       retrievalScore: candidate.retrievalScore,
       retrievalScoreVersion: scoreVersion,
       modelScore: candidate.modelScore,
       score: candidate.finalScore,
       reasons: this.toHumanReasons(candidate.reasonCodes),
-      isEmotionMatched: candidate.reasonCodes.includes("emotion_affinity"),
+      isEmotionMatched:
+        candidate.reasonCodes.includes("emotion_affinity") ||
+        candidate.reasonCodes.includes("emotion_supportive_match"),
       candidateSourceMode: this.mapCandidateSourceMode(candidate.source),
     };
   }
@@ -106,6 +109,8 @@ export class RecommendationQueryService {
             return "AI rerank boosted";
           case "graph_mutual_friend":
             return "Mutual friends";
+          case "graph_common_group":
+            return "Common groups";
           case "graph_rerank":
             return "Social graph boosted";
           case "graph_recent_unblock":
@@ -116,6 +121,8 @@ export class RecommendationQueryService {
             return "Global fallback recommendation";
           case "emotion_affinity":
             return "Đồng điệu cảm xúc";
+          case "emotion_supportive_match":
+            return "Nguồn năng lượng tích cực & ổn định";
           default:
             return "";
         }
@@ -168,9 +175,16 @@ export class RecommendationQueryService {
         this.normalizeCount(recommendation.mutualFriends),
         summary?.mutualFriends ?? 0,
       );
+      const resolvedCommonGroups = Math.max(
+        this.normalizeCount(recommendation.commonGroups),
+        summary?.commonGroups ?? 0,
+      );
       const reasons = [...(recommendation.reasons ?? [])];
       if (resolvedMutualFriends > 0 && !reasons.includes("Mutual friends")) {
         reasons.push("Mutual friends");
+      }
+      if (resolvedCommonGroups > 0 && !reasons.includes("Common groups")) {
+        reasons.push("Common groups");
       }
 
       return {
@@ -178,7 +192,7 @@ export class RecommendationQueryService {
         mutualFriends: resolvedMutualFriends,
         mutualFriendIds:
           summary?.mutualFriendIds ?? recommendation.mutualFriendIds,
-        commonGroups: 0,
+        commonGroups: resolvedCommonGroups,
         reasons,
       };
     });
@@ -286,14 +300,16 @@ export class RecommendationQueryService {
 
     const usersById = await this.userService.getBaseUsersBatch(userIds);
 
-    return recommendations.map((recommendation) => ({
-      ...recommendation,
-      user: usersById[recommendation.id] ?? null,
-      mutualFriendPreview: recommendation.mutualFriendIds
-        .slice(0, 3)
-        .map((mutualFriendId) => usersById[mutualFriendId])
-        .filter((user): user is NonNullable<typeof user> => Boolean(user)),
-    }));
+    return recommendations
+      .filter((recommendation) => Boolean(usersById[recommendation.id]))
+      .map((recommendation) => ({
+        ...recommendation,
+        user: usersById[recommendation.id] ?? null,
+        mutualFriendPreview: recommendation.mutualFriendIds
+          .slice(0, 3)
+          .map((mutualFriendId) => usersById[mutualFriendId])
+          .filter((user): user is NonNullable<typeof user> => Boolean(user)),
+      }));
   }
 
   private async recordServedEvents(

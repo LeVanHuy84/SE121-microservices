@@ -28,6 +28,12 @@ export const GroupIndexMapping = {
       privacy: {
         type: 'keyword',
       },
+      category: {
+        type: 'keyword',
+      },
+      tags: {
+        type: 'keyword',
+      },
       members: {
         type: 'integer',
       },

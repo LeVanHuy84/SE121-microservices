@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { UserService } from "./user.service";
 import { UserController } from "./user.controller";
 import { UserEventController } from "./user-event.controller";
+import { PolicyController } from "./policy.controller";
+import { PolicyService } from "./policy.service";
 import { DrizzleModule } from "src/drizzle/drizzle.module";
 import { ClientsModule, Transport } from "@nestjs/microservices";
 import {
@@ -13,9 +15,10 @@ import {
 import { DrizzleIdempotencyRepository } from "../group/services/drizzle-idempotency.repository";
 
 @Module({
-  controllers: [UserController, UserEventController],
+  controllers: [UserController, UserEventController, PolicyController],
   providers: [
     UserService,
+    PolicyService,
     DrizzleIdempotencyRepository,
     KafkaConsumerHelper,
     KafkaDLQService,

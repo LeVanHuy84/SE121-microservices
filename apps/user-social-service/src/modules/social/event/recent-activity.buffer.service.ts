@@ -19,7 +19,7 @@ export class RecentActivityBufferService {
   constructor(@InjectRedis() private readonly redis: Redis) {}
 
   private getRedisKey(activity: RecentSocialActivity): string {
-    return `recent:activity:${activity.type}:${activity.targetId}:${activity.actorId}`;
+    return `social:recent:activity:${activity.type}:${activity.targetId}:${activity.actorId}`;
   }
 
   private getLogicalKey(activity: RecentSocialActivity): string {
@@ -28,13 +28,13 @@ export class RecentActivityBufferService {
 
   private getProcessingRedisKey(activity: RecentSocialActivity): string {
     return this.getRedisKey(activity).replace(
-      "recent:activity:",
-      "recent:activity:processing:",
+      "social:recent:activity:",
+      "social:recent:activity:processing:",
     );
   }
 
   private getProcessingRedisKeyFromLogicalKey(logicalKey: string): string {
-    return `recent:activity:processing:${logicalKey}`;
+    return `social:recent:activity:processing:${logicalKey}`;
   }
 
   private async scanKeys(pattern: string): Promise<string[]> {
@@ -67,9 +67,9 @@ export class RecentActivityBufferService {
   }
 
   async snapshotAndGetAll(): Promise<Record<string, RecentSocialActivity>> {
-    const allKeys = await this.scanKeys("recent:activity:*");
+    const allKeys = await this.scanKeys("social:recent:activity:*");
     const keys = allKeys.filter(
-      (key) => !key.startsWith("recent:activity:processing:"),
+      (key) => !key.startsWith("social:recent:activity:processing:"),
     );
     const snapshot: Record<string, RecentSocialActivity> = {};
 
@@ -81,8 +81,8 @@ export class RecentActivityBufferService {
 
     for (const key of keys) {
       const processingKey = key.replace(
-        "recent:activity:",
-        "recent:activity:processing:",
+        "social:recent:activity:",
+        "social:recent:activity:processing:",
       );
       pipeline.rename(key, processingKey);
       pipeline.expire(processingKey, this.processingTtlSeconds);
@@ -113,7 +113,7 @@ export class RecentActivityBufferService {
   }
 
   async clearProcessingSnapshot() {
-    const keys = await this.scanKeys("recent:activity:processing:*");
+    const keys = await this.scanKeys("social:recent:activity:processing:*");
     if (keys.length > 0) {
       await this.redis.del(...keys);
       this.logger.debug(`Cleared ${keys.length} processing activities`);
@@ -125,7 +125,7 @@ export class RecentActivityBufferService {
     targetId: string,
     actorId: string,
   ) {
-    const key = `recent:activity:${type}:${targetId}:${actorId}`;
+    const key = `social:recent:activity:${type}:${targetId}:${actorId}`;
     const deleted = await this.redis.del(key);
     if (deleted) {
       this.logger.debug(

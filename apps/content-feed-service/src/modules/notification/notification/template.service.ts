@@ -61,23 +61,53 @@ export class TemplateService {
     },
     group_noti: {
       title: () => "Thông báo nhóm",
-      body: (payload) =>
-        `Nhóm ${this.getActorName(payload)}: ${this.getContentSnippet(payload)}`,
+      body: (payload) => {
+        const groupName = payload.actorName?.trim();
+        const snippet = this.getContentSnippet(payload);
+        return groupName ? `Nhóm ${groupName}: ${snippet}` : snippet;
+      },
     },
     group_invite: {
       title: () => "Lời mời vào nhóm",
       body: (payload) => this.getContentSnippet(payload),
     },
     proactive_intervention: {
-      title: (payload) => payload.title || "Góc chăm sóc sức khỏe tinh thần",
+      title: (payload) =>
+        payload.title ||
+        (payload.metadata?.riskLevel === "CRISIS" ||
+        payload.riskLevel === "CRISIS"
+          ? "Hỗ trợ tâm lý khẩn cấp"
+          : "Góc chăm sóc sức khỏe tinh thần"),
       body: (payload) =>
         payload.message ||
         payload.content ||
         payload.chatbotPromptContext ||
         "Dành vài phút lắng lại và chăm sóc bản thân nhé.",
     },
+    content_warning: {
+      title: (payload) => payload.title || "Lưu ý về nội dung bài viết",
+      body: (payload) =>
+        payload.content || "Nội dung của bạn có lưu ý về quy chuẩn cộng đồng.",
+    },
+    content_blocked: {
+      title: (payload) => payload.title || "Nội dung đã bị tạm ẩn",
+      body: (payload) =>
+        payload.content ||
+        "Nội dung của bạn đã bị ẩn do vi phạm quy chuẩn cộng đồng.",
+    },
+    content_support: {
+      title: (payload) => payload.title || "SentiMeta luôn đồng hành cùng bạn",
+      body: (payload) =>
+        payload.content ||
+        "Nếu bạn đang cảm thấy căng thẳng hoặc cần chia sẻ, chúng tôi luôn ở đây để hỗ trợ bạn.",
+    },
+    resolve_content: {
+      title: (payload) => payload.title || "Nội dung đã bị gỡ bỏ",
+      body: (payload) =>
+        `Nội dung của bạn đã bị gỡ bỏ do ${this.getContentSnippet(payload)}`,
+    },
     base_noti: {
-      title: () => "Thông báo",
+      title: (payload) => payload.title || "Thông báo",
       body: (payload) => this.getContentSnippet(payload),
     },
   };

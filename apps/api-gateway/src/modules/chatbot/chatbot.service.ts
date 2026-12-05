@@ -59,44 +59,37 @@ export class ChatbotService {
     @InjectRedis() private readonly redis: Redis,
   ) {}
 
-  async resolveUserAiPolicy(userId: string): Promise<"FULL" | "RESTRICTED"> {
-    if (Date.now() < this.policyCircuitOpenUntil) {
-      this.logger.warn(
-        `AI policy circuit breaker open for ${userId}; failing closed to RESTRICTED`,
-      );
-      return "RESTRICTED";
-    }
-
+  async resolveUserAiPolicy(
+    userId: string,
+  ): Promise<"FULL" | "RESTRICTED" | "UNAVAILABLE"> {
     const cacheKey = `user:ai_policy:${userId}`;
     try {
       const cached = await this.redis.get(cacheKey);
       if (cached === "FULL" || cached === "RESTRICTED") {
-        this.policyConsecutiveFailures = 0;
         return cached;
       }
+    } catch (error) {
+      this.logger.warn(`AI policy cache read failed for ${userId}: ${error}`);
+    }
 
+    if (Date.now() < this.policyCircuitOpenUntil) {
+      this.logger.warn(`AI policy RPC circuit breaker open for ${userId}`);
+      return "UNAVAILABLE";
+    }
+
+    let policy: unknown;
+    try {
       const user = await firstValueFrom(
         this.userClient
-          .send<any>("findOneUser", { userId, targetId: userId })
+          .send<{ privacySettings?: { aiPolicy?: unknown } }>("findOneUser", {
+            userId,
+            targetId: userId,
+          })
           .pipe(timeout(1000)),
       );
+      policy = user?.privacySettings?.aiPolicy;
       this.policyConsecutiveFailures = 0;
-      const policy = user?.privacySettings?.aiPolicy;
-      if (policy === "FULL" || policy === "RESTRICTED") {
-        await this.redis.set(
-          cacheKey,
-          policy,
-          "EX",
-          ChatbotService.AI_POLICY_CACHE_TTL_SECONDS,
-        );
-        return policy;
-      }
-
-      this.logger.warn(
-        `Missing or invalid aiPolicy for ${userId}; failing closed to RESTRICTED`,
-      );
-      return "RESTRICTED";
-    } catch (err) {
+    } catch (error) {
       this.policyConsecutiveFailures += 1;
       if (
         this.policyConsecutiveFailures >=
@@ -105,11 +98,26 @@ export class ChatbotService {
         this.policyCircuitOpenUntil =
           Date.now() + ChatbotService.POLICY_CIRCUIT_BREAKER_MS;
       }
-      this.logger.warn(
-        `Failed to resolve user aiPolicy for ${userId}, failing closed to RESTRICTED: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      return "RESTRICTED";
+      this.logger.warn(`AI policy RPC failed for ${userId}: ${error}`);
+      return "UNAVAILABLE";
     }
+
+    if (policy !== "FULL" && policy !== "RESTRICTED") {
+      this.logger.warn(`Missing or invalid AI policy for ${userId}`);
+      return "UNAVAILABLE";
+    }
+
+    try {
+      await this.redis.set(
+        cacheKey,
+        policy,
+        "EX",
+        ChatbotService.AI_POLICY_CACHE_TTL_SECONDS,
+      );
+    } catch (error) {
+      this.logger.warn(`AI policy cache write failed for ${userId}: ${error}`);
+    }
+    return policy;
   }
 
   async respond(userId: string, dto: AssistantMessageDto, authHeader?: string) {
@@ -119,7 +127,7 @@ export class ChatbotService {
     try {
       const effectivePolicy = await this.resolveUserAiPolicy(userId);
       const contexts =
-        effectivePolicy === "RESTRICTED"
+        effectivePolicy !== "FULL"
           ? []
           : await this.resolveContextsWithinBudget(
               userId,
@@ -150,7 +158,8 @@ export class ChatbotService {
             contexts,
             surface: dto.surface,
             conversationId: dto.conversationId,
-            aiPolicy: effectivePolicy,
+            aiPolicy: effectivePolicy === "FULL" ? "FULL" : "RESTRICTED",
+            aiPolicyUnavailable: effectivePolicy === "UNAVAILABLE",
           },
           {
             headers,
@@ -179,7 +188,7 @@ export class ChatbotService {
         try {
           const effectivePolicy = await this.resolveUserAiPolicy(userId);
           const contexts =
-            effectivePolicy === "RESTRICTED"
+            effectivePolicy !== "FULL"
               ? []
               : await this.resolveContextsWithinBudget(
                   userId,
@@ -213,7 +222,8 @@ export class ChatbotService {
                 contexts,
                 surface: dto.surface,
                 conversationId: dto.conversationId,
-                aiPolicy: effectivePolicy,
+                aiPolicy: effectivePolicy === "FULL" ? "FULL" : "RESTRICTED",
+                aiPolicyUnavailable: effectivePolicy === "UNAVAILABLE",
               },
               {
                 headers,
@@ -704,6 +714,16 @@ export class ChatbotService {
 
     try {
       const effectivePolicy = await this.resolveUserAiPolicy(userId);
+      if (effectivePolicy === "UNAVAILABLE") {
+        throw new ServiceUnavailableException(
+          this.createStableErrorBody(
+            503,
+            "ASSISTANT_AI_POLICY_UNAVAILABLE",
+            "Hiện chưa xác minh được quyền thao tác. Bạn thử lại sau nhé.",
+            true,
+          ),
+        );
+      }
       const res = await firstValueFrom(
         this.httpService.post(
           `${baseUrl}/assistant/actions/execute`,
@@ -725,6 +745,7 @@ export class ChatbotService {
       );
       return res.data;
     } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
       this.logger.warn(`Failed to execute action for ${userId}: ${error}`);
       throw this.mapGatewayError(
         error,

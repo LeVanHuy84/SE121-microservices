@@ -16,6 +16,8 @@ export class GroupMapper {
     dto.avatarUrl = entity.avatar?.url || "";
     dto.coverImageUrl = entity.coverImage?.url || "";
     dto.privacy = entity.privacy as any;
+    dto.category = (entity.category as any) ?? undefined;
+    dto.tags = Array.isArray(entity.tags) ? entity.tags : [];
     dto.rules = entity.rules ?? undefined;
     dto.members = entity.members;
     dto.status = entity.status as any;

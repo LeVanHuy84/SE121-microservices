@@ -541,14 +541,34 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
       return [];
     }
 
+    const candidateSqlList = sql.join(
+      dedupedCandidateIds.map((id) => sql`${id}`),
+      sql`, `,
+    );
+
     const rows = await this.db.execute<{
       id: string;
       mutualFriends: number;
       mutualFriendIds: string[];
+      commonGroups: number;
     }>(
       sql`
       WITH requested_candidates AS (
-        SELECT UNNEST(${dedupedCandidateIds}::varchar[]) AS candidate_id
+        SELECT UNNEST(ARRAY[${candidateSqlList}]::varchar[]) AS candidate_id
+      ),
+      common_group_counts AS (
+        SELECT
+          cm.user_id AS candidate_id,
+          COUNT(DISTINCT cm.group_id)::int AS common_groups
+        FROM group_members cm
+        INNER JOIN group_members vm
+          ON vm.group_id = cm.group_id
+        INNER JOIN requested_candidates rc
+          ON rc.candidate_id = cm.user_id
+        WHERE vm.user_id = ${userId}
+          AND vm.status = 'ACTIVE'
+          AND cm.status = 'ACTIVE'
+        GROUP BY cm.user_id
       )
       SELECT
         rc.candidate_id AS id,
@@ -557,13 +577,16 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
           ARRAY_AGG(DISTINCT candidate_friend.friend_id ORDER BY candidate_friend.friend_id)
             FILTER (WHERE candidate_friend.friend_id IS NOT NULL),
           '{}'
-        ) AS "mutualFriendIds"
+        ) AS "mutualFriendIds",
+        COALESCE(MAX(cgc.common_groups), 0)::int AS "commonGroups"
       FROM requested_candidates rc
       LEFT JOIN friendships viewer_friend
         ON viewer_friend.user_id = ${userId}
       LEFT JOIN friendships candidate_friend
         ON candidate_friend.user_id = rc.candidate_id
        AND candidate_friend.friend_id = viewer_friend.friend_id
+      LEFT JOIN common_group_counts cgc
+        ON cgc.candidate_id = rc.candidate_id
       GROUP BY rc.candidate_id
       ORDER BY rc.candidate_id ASC
       `,
@@ -575,6 +598,7 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
       mutualFriendIds: (row.mutualFriendIds ?? []).map((value: unknown) =>
         String(value),
       ),
+      commonGroups: Number(row.commonGroups) || 0,
     }));
   }
 

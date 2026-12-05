@@ -116,6 +116,9 @@ def init_otel(app: FastAPI, service_name: str = "ai-chatbot-service"):
 
         trace.set_tracer_provider(provider)
 
-        FastAPIInstrumentor.instrument_app(app)
+        FastAPIInstrumentor.instrument_app(
+            app,
+            excluded_urls=r"/(metrics|health|ready|favicon\.ico)(\?.*)?$",
+        )
     except Exception as exc:
         print(f"[OTel] Failed to initialize OpenTelemetry: {exc}")

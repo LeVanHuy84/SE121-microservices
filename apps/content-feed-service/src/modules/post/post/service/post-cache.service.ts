@@ -12,8 +12,8 @@ import { MICROSERVICES_CLIENT } from "src/constant";
 
 @Injectable()
 export class PostCacheService {
-  private readonly POST_TTL = 3600;
-  private readonly POST_STAT_TTL = 3;
+  private readonly POST_TTL = 900;
+  private readonly POST_STAT_TTL = 30;
   private readonly RELATION_TTL = 300;
 
   constructor(

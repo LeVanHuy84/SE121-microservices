@@ -126,11 +126,40 @@ describe("ChatGateway", () => {
     );
   });
 
-  it("disconnects and emits auth.expired when token session is expired", async () => {
+  it("marks user online immediately on handleConnection", async () => {
+    const gateway = createGateway();
+    const client = createClient();
+
+    await gateway.handleConnection(client);
+
+    expect(client.join).toHaveBeenCalledWith("user:user-1");
+    expect(presenceTracker.handleHeartbeat).toHaveBeenCalledWith(
+      client,
+      expect.any(Function),
+    );
+  });
+
+  it("keeps socket connected on heartbeat when handshake tokenExp passed but session age is valid", async () => {
     const gateway = createGateway();
     const client = createClient();
     client.disconnect = jest.fn();
-    client.data.tokenExp = Date.now() - 1000; // expired
+    client.data.tokenExp = Date.now() - 1000;
+    client.data.lastVerifiedAt = Date.now() - 5 * 60 * 1000;
+
+    await gateway.handleHeartbeat(client);
+
+    expect(client.disconnect).not.toHaveBeenCalled();
+    expect(presenceTracker.handleHeartbeat).toHaveBeenCalledWith(
+      client,
+      expect.any(Function),
+    );
+  });
+
+  it("disconnects and emits auth.expired when session age exceeds max limit", async () => {
+    const gateway = createGateway();
+    const client = createClient();
+    client.disconnect = jest.fn();
+    client.data.lastVerifiedAt = Date.now() - 61 * 60 * 1000; // > 60m
 
     await gateway.handleHeartbeat(client);
 

@@ -3,7 +3,7 @@
 import asyncio
 import os
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
 os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
@@ -23,6 +23,9 @@ from app.modules.chatbot.schemas import (
     AssistantRespondRequest,
 )
 from app.modules.chatbot.services.assistant import RespondCommand
+from app.modules.chatbot.services.assistant_support.stream_filter import ToolMarkupFilter
+from app.modules.chatbot.tools.dispatcher import ToolDispatcher
+from app.modules.chatbot.tools.handlers import MicroserviceToolHandlers
 from app.providers.base import LlmGeneration
 from tests.unit.test_chat_history_actions import FakeDb
 
@@ -315,3 +318,44 @@ class HowToNavigationTest(_TelemetryPatched):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FriendsLookupRegressionTest(unittest.TestCase):
+    def test_reads_profiles_in_friendship_order_for_both_respond_paths(self):
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                provider = FakeProvider()
+                command = _command(provider)
+                client = MagicMock()
+                client.get = AsyncMock(side_effect=[
+                    {"data": ["newest", "older"], "hasNextPage": False},
+                    {"firstName": "An", "id": "newest", "email": "private"},
+                    {"firstName": "Bình", "id": "older"},
+                ])
+                command.dispatcher = ToolDispatcher()
+                command.dispatcher.register_handler(
+                    "get_my_friends", MicroserviceToolHandlers(client).get_my_friends
+                )
+                message = "Cho tôi xem danh sách bạn bè của tôi"
+                if not stream:
+                    message += ", ai là người bạn mới nhất"
+                req = _request("viewer", message)
+                result = _stream(command, req)[0] if stream else _execute(command, req)
+                self.assertEqual(provider.calls, 0)
+                self.assertIn("- An\n- Bình", result.reply)
+                if not stream:
+                    self.assertIn("Bạn mới nhất của bạn là An.", result.reply)
+                self.assertNotIn("private", result.reply)
+                self.assertEqual(client.get.await_count, 3)
+
+    def test_tool_markup_is_dropped_even_when_every_character_is_a_chunk(self):
+        value = (
+            "Trước <tool_call><function=get_user_profile>"
+            "<parameter=user_id>private</parameter></function></tool_call>"
+            "Sau <tool_call>unclosed"
+        )
+        stream_filter = ToolMarkupFilter()
+        self.assertEqual(
+            "".join(stream_filter.process_chunk(char) for char in value), "Trước Sau "
+        )
+        self.assertEqual(ToolMarkupFilter().process_chunk(value), "Trước Sau ")

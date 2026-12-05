@@ -92,22 +92,29 @@ describe("ChatbotService", () => {
       );
     });
 
-    it("fails closed to RESTRICTED on RPC error", async () => {
+    it("reports policy unavailable on RPC error", async () => {
       redisGet.mockResolvedValue(null);
       userSend.mockReturnValue(throwError(() => new Error("RPC timeout")));
 
       const policy = await service.resolveUserAiPolicy("user-3");
 
-      expect(policy).toBe("RESTRICTED");
+      expect(policy).toBe("UNAVAILABLE");
     });
 
-    it("fails closed to RESTRICTED on Redis error", async () => {
+    it("falls back to RPC when the cache read fails", async () => {
       redisGet.mockRejectedValue(new Error("Redis down"));
 
-      const policy = await service.resolveUserAiPolicy("user-4");
+      userSend.mockReturnValue(of({ privacySettings: { aiPolicy: "FULL" } }));
 
-      expect(policy).toBe("RESTRICTED");
-      expect(userSend).not.toHaveBeenCalled();
+      await expect(service.resolveUserAiPolicy("user-4")).resolves.toBe("FULL");
+    });
+
+    it("keeps the resolved policy when the cache write fails", async () => {
+      redisGet.mockResolvedValue(null);
+      redisSet.mockRejectedValue(new Error("Redis down"));
+      userSend.mockReturnValue(of({ privacySettings: { aiPolicy: "FULL" } }));
+
+      await expect(service.resolveUserAiPolicy("user-4")).resolves.toBe("FULL");
     });
 
     it("opens circuit breaker only after 3 consecutive failures", async () => {
@@ -115,23 +122,25 @@ describe("ChatbotService", () => {
       userSend.mockReturnValue(throwError(() => new Error("RPC timeout")));
 
       await expect(service.resolveUserAiPolicy("u-cb-1")).resolves.toBe(
-        "RESTRICTED",
+        "UNAVAILABLE",
       );
       await expect(service.resolveUserAiPolicy("u-cb-2")).resolves.toBe(
-        "RESTRICTED",
+        "UNAVAILABLE",
       );
       expect(userSend).toHaveBeenCalledTimes(2);
 
       // 3rd failure trips the circuit breaker
       await expect(service.resolveUserAiPolicy("u-cb-3")).resolves.toBe(
-        "RESTRICTED",
+        "UNAVAILABLE",
       );
       expect(userSend).toHaveBeenCalledTimes(3);
 
-      // 4th call short-circuits without hitting Redis or RPC
+      // A cache miss while the circuit is open skips RPC.
       await expect(service.resolveUserAiPolicy("u-cb-4")).resolves.toBe(
-        "RESTRICTED",
+        "UNAVAILABLE",
       );
+      redisGet.mockResolvedValue("FULL");
+      await expect(service.resolveUserAiPolicy("u-cb-5")).resolves.toBe("FULL");
       expect(userSend).toHaveBeenCalledTimes(3);
     });
   });

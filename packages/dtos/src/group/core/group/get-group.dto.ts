@@ -1,5 +1,6 @@
 import { Expose, Type } from 'class-transformer';
 import {
+  GroupCategory,
   GroupPrivacy,
   GroupRole,
   GroupStatus,
@@ -33,6 +34,10 @@ export class GroupResponseDTO {
   @Expose()
   rules?: string;
   @Expose()
+  category?: GroupCategory;
+  @Expose()
+  tags?: string[];
+  @Expose()
   members: number;
   @Expose()
   status: GroupStatus;
@@ -44,4 +49,6 @@ export class GroupResponseDTO {
 
   userRole?: GroupRole;
   membershipStatus?: MembershipStatus;
+  recommendationReasons?: string[];
+  friendMemberCount?: number;
 }

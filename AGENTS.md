@@ -46,7 +46,7 @@ SE121-microservices/
 - **Python Framework**: FastAPI (Uvicorn, Pydantic v2, PyTorch CPU, Hugging Face Transformers, ONNX Runtime)
 - **Monorepo Build Orchestration**: Turborepo 2.x
 - **Databases & Storage**:
-  - **PostgreSQL**: Managed via Drizzle ORM in `user-social-service` and TypeORM in `search-recommendation-service` (Music)
+  - **PostgreSQL**: Managed via Drizzle ORM in `user-social-service` and TypeORM in `content-feed-service` (Posts/Media ledger/Outbox) and `search-recommendation-service` (Music)
   - **MongoDB**: Managed via Mongoose in `content-feed-service`, `chat-service`, and `emotion-intelligence-service` (and Motor in `ai-chatbot-service`)
   - **Elasticsearch 9.x**: Full-text search, user/post search indexing, and RAG document vector search
   - **Redis 7**: Caching, feed fanout/caching, Socket.io Redis adapter, Bull queues, and chatbot session memory
@@ -65,7 +65,7 @@ SE121-microservices/
 | --------------------------------- | --------------------- | ------------------ | ------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **api-gateway**                   | NestJS 11             | `4000` (HTTP/WS)   | `5000`       | Redis                              | API Gateway BFF, Clerk Auth, Socket.io Gateway, Rate Limiting, Stream Video Webhooks                                    |
 | **user-social-service**           | NestJS 11             | `4001` (TCP)       | `5001`       | PostgreSQL (Drizzle), Redis        | User profiles, Clerk sync, Social graph (friends, follows, blocks), Community Groups & Events                           |
-| **content-feed-service**          | NestJS 11             | `4002` (TCP)       | `5002`       | MongoDB (Mongoose), Redis          | Post CRUD & interactions, Feed ranking/fan-out, Media upload handling, In-app/Push Notifications, Activity logging      |
+| **content-feed-service**          | NestJS 11             | `4002` (TCP)       | `5002`       | PostgreSQL (TypeORM), MongoDB (Mongoose), Redis | Post CRUD & interactions, Feed ranking/fan-out, Media ledger & signed uploads, In-app/Push Notifications, Activity logging |
 | **search-recommendation-service** | NestJS 11             | `4003` (TCP)       | `5003`       | Elasticsearch 9, PostgreSQL, Redis | Full-text search, Recommendation algorithms (friends, posts, groups), Music recommendation & catalog                    |
 | **chat-service**                  | NestJS 11             | `4004` (TCP)       | `5004`       | MongoDB (Mongoose), Redis          | 1-1 & Group Chats, Message persistence, Outbox pattern, User presence, Stream Video / Audio calls                       |
 | **emotion-intelligence-service**  | NestJS 11             | `4005` (TCP)       | `5005`       | MongoDB (Mongoose), Redis          | Emotion profile tracking (EMA), Daily snapshots, Timeline analytics, Distress warnings, Admin insight dashboards        |

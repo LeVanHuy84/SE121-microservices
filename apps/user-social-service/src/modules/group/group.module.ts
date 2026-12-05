@@ -40,6 +40,7 @@ import { GroupBufferService } from "./services/group-buffer.service";
 
 import { UserModule } from "../user/user.module";
 import { FriendshipModule } from "../social/friendship/friendship.module";
+import { RecommendationClientModule } from "../social/services/recommendation-client.module";
 
 // Drizzle
 import { DrizzleModule } from "src/drizzle/drizzle.module";
@@ -48,6 +49,7 @@ import { DrizzleModule } from "src/drizzle/drizzle.module";
   imports: [
     UserModule,
     FriendshipModule,
+    RecommendationClientModule,
     DrizzleModule,
     {
       module: class CustomIdempotencyModule {},

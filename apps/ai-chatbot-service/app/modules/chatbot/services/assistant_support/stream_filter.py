@@ -77,3 +77,47 @@ class ActionFenceStreamFilter:
             return res
         self.buffer = ""
         return ""
+
+
+class ToolMarkupFilter:
+    """Drop provider tool markup without exposing partial tags or their payloads."""
+
+    _OPEN = ("<tool_call>", "<function=", "<parameter=")
+    _CLOSE = ("</tool_call>", "</function>", "</parameter>")
+
+    def __init__(self) -> None:
+        self._pending = ""
+        self._end = ""
+
+    def process_chunk(self, chunk: str) -> str:
+        self._pending += chunk
+        output: list[str] = []
+        while self._pending:
+            lower = self._pending.lower()
+            if self._end:
+                end = lower.find(self._end)
+                if end == -1:
+                    self._pending = self._pending[-(len(self._end) - 1) :]
+                    break
+                self._pending = self._pending[end + len(self._end) :]
+                self._end = ""
+                continue
+            start = lower.find("<")
+            if start == -1:
+                output.append(self._pending)
+                self._pending = ""
+                break
+            output.append(self._pending[:start])
+            self._pending = self._pending[start:]
+            lower = lower[start:]
+            for opening, closing in zip(self._OPEN, self._CLOSE):
+                if lower.startswith(opening):
+                    self._pending = self._pending[len(opening) :]
+                    self._end = closing
+                    break
+            else:
+                if any(tag.startswith(lower) for tag in self._OPEN):
+                    break
+                output.append(self._pending[0])
+                self._pending = self._pending[1:]
+        return "".join(output)

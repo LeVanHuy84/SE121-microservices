@@ -1,4 +1,8 @@
-import { NotiTargetType } from '../notification';
+import {
+  NotificationCategory,
+  NotificationSeverity,
+  NotiTargetType,
+} from '../notification';
 
 export class NotiOutboxPayload {
   requestId?: string;
@@ -8,4 +12,9 @@ export class NotiOutboxPayload {
   actorName?: string;
   actorAvatar?: string; // hiển thị thông tin user hoặc group
   content: string;
+  category?: NotificationCategory;
+  severity?: NotificationSeverity;
+  title?: string;
+  actionUrl?: string;
+  metadata?: Record<string, any>;
 }

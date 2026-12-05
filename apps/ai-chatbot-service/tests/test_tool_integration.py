@@ -148,8 +148,9 @@ class ToolIntegrationTest(unittest.TestCase):
         res = asyncio.run(handlers.get_my_groups({}, ctx))
         self.assertEqual(res, [{"id": "grp-99", "name": "Nhóm thử nghiệm"}])
 
-    def test_handlers_fallback_when_downstream_fails(self):
-        """When the gateway is down or returns error, handlers must return safe baseline fallback."""
+    def test_handlers_return_error_when_downstream_fails(self):
+        """When the gateway is down or returns error, handlers must return error instead of fake mock data."""
+        from app.modules.chatbot.tools.dispatcher import ToolDispatcher
 
         def failing_handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(500, text="Internal Server Error", request=request)
@@ -161,32 +162,19 @@ class ToolIntegrationTest(unittest.TestCase):
         client = GatewayHttpClient(client=mock_client)
         handlers = MicroserviceToolHandlers(http_client=client)
 
-        ctx = ToolExecutionContext(user_id="user-1", auth_token="token-abc")
+        ctx = ToolExecutionContext(
+            user_id="user-1", auth_token="token-abc", ai_policy="FULL"
+        )
         res = asyncio.run(handlers.get_my_friend_requests({}, ctx))
-        # Must return valid baseline data in mock mode, NOT crash
-        self.assertIn("requests", res)
-        self.assertGreater(len(res["requests"]), 0)
+        self.assertIn("_error", res)
+        self.assertIn("error", res)
+        self.assertNotIn("requests", res)
 
-    def test_handlers_fallback_when_mock_disabled(self):
-        """When mock fallbacks are disabled (e.g. in prod), personal data handlers return safe error without fake names."""
-        from unittest.mock import patch
-
-        def failing_handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(500, text="Internal Server Error", request=request)
-
-        transport = httpx.MockTransport(failing_handler)
-        mock_client = httpx.AsyncClient(
-            transport=transport, base_url="http://mock-gateway:4000"
-        )
-        client = GatewayHttpClient(client=mock_client)
-        handlers = MicroserviceToolHandlers(http_client=client)
-
-        ctx = ToolExecutionContext(user_id="user-1", auth_token="token-abc")
-        with patch("app.core.settings.settings.TOOL_ENABLE_MOCK_FALLBACKS", False):
-            res = asyncio.run(handlers.get_my_friend_requests({}, ctx))
-            self.assertEqual(res["total"], 0)
-            self.assertEqual(res["requests"], [])
-            self.assertIn("error", res)
+        dispatcher = ToolDispatcher()
+        dispatcher.register_handler("get_my_friends", handlers.get_my_friends)
+        dispatch_res = asyncio.run(dispatcher.dispatch("get_my_friends", {}, ctx))
+        self.assertFalse(dispatch_res.success)
+        self.assertIsNotNone(dispatch_res.error)
 
 
 if __name__ == "__main__":

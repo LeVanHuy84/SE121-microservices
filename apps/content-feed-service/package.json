@@ -22,7 +22,11 @@
     "test:integration": "jest --config ./test/integration/jest-integration.json",
     "test:e2e:plumbing": "jest --config ./test/e2e/jest-e2e.json --runInBand feed-plumbing",
     "test:e2e:personal": "jest --config ./test/e2e/jest-e2e.json --runInBand personal-feed",
-    "test:e2e:trending": "jest --config ./test/e2e/jest-e2e.json --runInBand trending-feed"
+    "test:e2e:trending": "jest --config ./test/e2e/jest-e2e.json --runInBand trending-feed",
+    "typeorm": "typeorm-ts-node-commonjs -d src/config/data-source.ts",
+    "migration:run": "npm run typeorm -- migration:run",
+    "migration:revert": "npm run typeorm -- migration:revert",
+    "migration:show": "npm run typeorm -- migration:show"
   },
   "dependencies": {
     "@nestjs-modules/ioredis": "^2.0.2",

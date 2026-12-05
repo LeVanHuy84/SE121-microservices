@@ -21,6 +21,7 @@ export interface FirebasePushOptions {
   apnsPriority?: number;
   apnsPushType?: string;
   contentAvailable?: boolean;
+  webpushLink?: string;
 }
 
 type MessagingErrorLike = Error & {
@@ -181,6 +182,23 @@ export class FirebaseService implements OnModuleInit, OnModuleDestroy {
                 "summary-arg-count": options?.apnsSummaryArgCount,
               },
             },
+          },
+          webpush: {
+            headers: {
+              Urgency: "high",
+            },
+            notification: {
+              title,
+              body,
+              tag: options?.androidTag || options?.collapseKey,
+            },
+            ...(options?.webpushLink
+              ? {
+                  fcmOptions: {
+                    link: options.webpushLink,
+                  },
+                }
+              : {}),
           },
         }),
       );

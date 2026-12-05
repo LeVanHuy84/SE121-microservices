@@ -39,7 +39,12 @@ export class KafkaConsumerController {
             this.logger.log(
               `Media delete requested: ${payload.items.length} items`,
             );
-            await this.mediaConsumer.deleteMedia(payload.items, manager);
+            await this.mediaConsumer.deleteMedia(
+              payload.items,
+              payload.ownerId,
+              payload.isAdminOverride ?? false,
+              manager,
+            );
             break;
 
           case dtos.MediaEventType.CONTENT_ID_ASSIGNED:
@@ -48,8 +53,9 @@ export class KafkaConsumerController {
             );
             await this.mediaConsumer.assignContentId(
               payload.contentId,
+              payload.ownerId,
               payload.items,
-              manager, // 👈 truyền manager nếu service hỗ trợ
+              manager,
             );
             break;
 

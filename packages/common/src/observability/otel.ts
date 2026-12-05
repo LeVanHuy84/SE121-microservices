@@ -331,9 +331,24 @@ export function initOTel(serviceName: string, options?: OTelOptions) {
     }),
     instrumentations: [
       getNodeAutoInstrumentations({
-        // Turn off fs and net instrumentation to improve performance and prevent too many spans
+        // Turn off noisy low-level instrumentations (fs, net, dns)
         '@opentelemetry/instrumentation-fs': { enabled: false },
         '@opentelemetry/instrumentation-net': { enabled: false },
+        '@opentelemetry/instrumentation-dns': { enabled: false },
+        // Ignore internal metrics, healthcheck, and readiness endpoints
+        '@opentelemetry/instrumentation-http': {
+          ignoreIncomingRequestHook: (request) => {
+            const path = request.url?.split('?')[0] || '';
+            return (
+              path === '/metrics' ||
+              path === '/health' ||
+              path === '/ready' ||
+              path === '/api/v1/health' ||
+              path === '/api/v1/ready' ||
+              path === '/favicon.ico'
+            );
+          },
+        },
       }),
     ],
   });

@@ -66,6 +66,7 @@ export class CommentService {
         | null =
         comment.media && comment.media.publicId
           ? {
+              ownerId: userId,
               contentId: entity.id,
               items: [
                 {
@@ -163,17 +164,6 @@ export class CommentService {
     });
 
     // 🧠 5. Các thao tác async nhẹ sau transaction (không cần rollback)
-    this.recentActivityBuffer
-      .addRecentActivity({
-        idempotentKey: savedComment.id,
-        actorId: userId,
-        type: "comment",
-        targetId: dto.rootId,
-        targetType:
-          dto.rootType === RootType.POST ? TargetType.POST : TargetType.SHARE,
-      })
-      .catch(console.error);
-
     this.statsBuffer
       .updateStat(
         dto.rootType === RootType.POST ? TargetType.POST : TargetType.SHARE,
@@ -304,7 +294,11 @@ export class CommentService {
             comment.media.type === MediaType.IMAGE ? "image" : "video",
         };
 
-        mediaPayload = { items: [item] };
+        mediaPayload = {
+          ownerId: comment.userId,
+          items: [item],
+          ...(comment.userId !== userId ? { isAdminOverride: true } : {}),
+        };
       }
 
       await manager.delete(Reaction, {

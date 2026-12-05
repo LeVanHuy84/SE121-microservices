@@ -6,7 +6,8 @@ import {
   CursorPaginationDTO,
   Emotion,
   EventTopic,
-  MEDIA_UPLOAD_MAX_BYTES,
+  MEDIA_PURPOSE_LIMITS,
+  MediaPurpose,
   MediaType,
   MediaEventType,
   MessageResponseDTO,
@@ -355,11 +356,32 @@ export class MessageService {
       }
 
       const type = this.resolveAttachmentType(attachment);
-      const maxSize = MEDIA_UPLOAD_MAX_BYTES[type];
+      const chatRule = MEDIA_PURPOSE_LIMITS[MediaPurpose.CHAT_MEDIA];
+      const maxSize = chatRule.maxBytesByType?.[type] ?? chatRule.maxBytes;
 
       if (attachment.size > maxSize) {
         throw new RpcException(
           `File exceeds the ${type} upload limit of ${maxSize} bytes`,
+        );
+      }
+
+      if (
+        attachment.mimeType &&
+        !chatRule.allowedMimeTypes.includes(attachment.mimeType.toLowerCase())
+      ) {
+        throw new RpcException(
+          `Unsupported attachment MIME type: ${attachment.mimeType}`,
+        );
+      }
+
+      if (
+        type === MediaType.VIDEO &&
+        chatRule.maxDurationSeconds !== undefined &&
+        typeof attachment.duration === 'number' &&
+        attachment.duration > chatRule.maxDurationSeconds
+      ) {
+        throw new RpcException(
+          `Video exceeds duration limit of ${chatRule.maxDurationSeconds} seconds`,
         );
       }
     }
@@ -508,6 +530,7 @@ export class MessageService {
       EventTopic.MEDIA,
       MediaEventType.DELETE_REQUESTED,
       {
+        ownerId: msg.senderId,
         items: items as {
           publicId: string;
           resourceType?: 'image' | 'video' | 'raw';
@@ -543,6 +566,7 @@ export class MessageService {
       EventTopic.MEDIA,
       MediaEventType.CONTENT_ID_ASSIGNED,
       {
+        ownerId: msg.senderId,
         contentId: messageId,
         items: items as {
           publicId: string;

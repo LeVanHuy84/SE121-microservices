@@ -28,8 +28,6 @@ export class UsersController {
   constructor(
     @Inject(MICROSERVICES_CLIENTS.USER_SOCIAL_SERVICE)
     private client: ClientProxy,
-    @Inject(MICROSERVICES_CLIENTS.CONTENT_FEED_SERVICE)
-    private readonly mediaClient: ClientProxy,
     @Inject("ClerkClient")
     private readonly clerkClient: ClerkClient,
     @InjectRedis() private readonly redis: Redis,
@@ -56,24 +54,17 @@ export class UsersController {
 
   @Patch()
   @UseInterceptors(
-    FileFieldsInterceptor(
-      [
-        { name: "avatarUrl", maxCount: 1 },
-        { name: "coverImageUrl", maxCount: 1 },
-      ],
-      {
-        limits: {
-          fileSize: 2 * 1024 * 1024, // 2MB
-        },
+    FileFieldsInterceptor([{ name: "avatarUrl", maxCount: 1 }], {
+      limits: {
+        fileSize: 2 * 1024 * 1024, // 2MB
       },
-    ),
+    }),
   )
   async update(
     @CurrentUserId() id: string,
     @UploadedFiles()
     files: {
       avatarUrl?: Express.Multer.File[];
-      coverImageUrl?: Express.Multer.File[];
     },
     @Body() updateUserDto: UpdateUserDTO,
   ) {
@@ -97,20 +88,6 @@ export class UsersController {
         .then((user) => user.imageUrl);
 
       updateUserDto.avatarUrl = avatarUrl;
-    }
-    if (files?.coverImageUrl?.[0]) {
-      const uploaded = await lastValueFrom(
-        this.mediaClient.send("upload", {
-          file: files.coverImageUrl[0].buffer,
-          userId: id,
-          folder: "cover-image",
-          type: "image",
-        }),
-      );
-      updateUserDto.coverImage = {
-        url: uploaded.url,
-        publicId: uploaded.publicId,
-      };
     }
     const user = await lastValueFrom(
       this.client.send("updateUser", {

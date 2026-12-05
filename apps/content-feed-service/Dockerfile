@@ -30,7 +30,7 @@ COPY --from=builder /app/apps/content-feed-service/package.json ./package.json
 COPY --from=builder /app/apps/content-feed-service/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/apps/content-feed-service/firebase-service-account.json* ./firebase-service-account.json
+COPY --from=pruner /app/apps/content-feed-service/firebase-service-account.json* ./firebase-service-account.json
 
 EXPOSE 4002
 EXPOSE 4200

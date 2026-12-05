@@ -132,8 +132,75 @@ describe('RankingService', () => {
       const result = await service.rankCandidates('v1', null, candidates);
 
       expect(result[0].emotionScore).toBeDefined();
-      // High risk (0.8 + 0.8)/2 = 0.8 > 0.7 triggers risk penalty
+      // High risk (0.8 + 0.8)/2 = 0.8 triggers co-rumination penalty
       expect(result[0].emotionScore).toBeLessThan(0.5);
+    });
+
+    it('should boost homophily when viewer is normal and 7D emotion vectors align', async () => {
+      const now = new Date();
+      repository.getEmotionProfiles.mockResolvedValueOnce({
+        v1: {
+          recentNegativityScore: 0.1,
+          riskScore: 0.1,
+          emotionScores: { joy: 0.8, neutral: 0.2 },
+          updatedAt: now,
+        },
+        c1: {
+          recentNegativityScore: 0.1,
+          riskScore: 0.1,
+          emotionScores: { joy: 0.85, neutral: 0.15 },
+          updatedAt: now,
+        },
+        c2: {
+          recentNegativityScore: 0.1,
+          riskScore: 0.1,
+          emotionScores: { sadness: 0.9, neutral: 0.1 },
+          updatedAt: now,
+        },
+      });
+
+      const result = await service.rankCandidates('v1', null, [
+        { candidateId: 'c1', retrievalScore: 0.5 },
+        { candidateId: 'c2', retrievalScore: 0.5 },
+      ]);
+
+      expect(result[0].candidateId).toBe('c1');
+      expect(result[0].emotionScore).toBeGreaterThan(result[1].emotionScore);
+      expect(result[0].reasonCodes).toContain('emotion_affinity');
+    });
+
+    it('should prefer supportive stable candidates over co-rumination when viewer distress is high', async () => {
+      const now = new Date();
+      repository.getEmotionProfiles.mockResolvedValueOnce({
+        v1: {
+          recentNegativityScore: 0.7,
+          riskScore: 0.6,
+          emotionScores: { sadness: 0.8, neutral: 0.2 },
+          updatedAt: now,
+        },
+        c1: {
+          recentNegativityScore: 0.05,
+          riskScore: 0.1,
+          emotionScores: { joy: 0.6, neutral: 0.4 },
+          updatedAt: now,
+        },
+        c2: {
+          recentNegativityScore: 0.8,
+          riskScore: 0.7,
+          emotionScores: { sadness: 0.85, neutral: 0.15 },
+          updatedAt: now,
+        },
+      });
+
+      const result = await service.rankCandidates('v1', null, [
+        { candidateId: 'c1', retrievalScore: 0.5 },
+        { candidateId: 'c2', retrievalScore: 0.5 },
+      ]);
+
+      expect(result[0].candidateId).toBe('c1');
+      expect(result[0].emotionScore).toBeGreaterThan(0.6);
+      expect(result[0].reasonCodes).toContain('emotion_supportive_match');
+      expect(result[1].emotionScore).toBeLessThan(0.3);
     });
   });
 

@@ -8,6 +8,11 @@ import {
   ModerationAction,
   ModerationEventPayload,
   ModerationLabel,
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
+  NotiOutboxPayload,
+  NotiTargetType,
   PostEventType,
   Severity,
   TargetType,
@@ -296,18 +301,57 @@ export class ConsumerService {
 
       const message = payload.displayMessage || defaultMessage;
 
+      let eventType: NotificationType;
+      let category: NotificationCategory;
+      let severity: NotificationSeverity;
+
+      if (action === ModerationAction.HARD_BLOCK) {
+        eventType = NotificationType.CONTENT_BLOCKED;
+        category = NotificationCategory.MODERATION;
+        severity = NotificationSeverity.CRITICAL;
+      } else if (action === ModerationAction.ALLOW_WITH_WARNING) {
+        eventType = NotificationType.CONTENT_WARNING;
+        category = NotificationCategory.MODERATION;
+        severity = NotificationSeverity.WARNING;
+      } else if (action === ModerationAction.ALLOW_WITH_SUPPORT) {
+        eventType = NotificationType.CONTENT_SUPPORT;
+        category = NotificationCategory.WELLNESS;
+        severity = NotificationSeverity.INFO;
+      } else if (payload.mentalHealthSupport) {
+        eventType = NotificationType.CONTENT_SUPPORT;
+        category = NotificationCategory.WELLNESS;
+        severity = NotificationSeverity.INFO;
+      } else {
+        eventType = NotificationType.CONTENT_WARNING;
+        category = NotificationCategory.MODERATION;
+        severity = NotificationSeverity.WARNING;
+      }
+
+      const notiPayload: NotiOutboxPayload = {
+        targetId: payload.targetId,
+        targetType: targetType as unknown as NotiTargetType,
+        actorName: "SentiMeta System",
+        content: message,
+        receivers: [entity.userId],
+        category,
+        severity,
+        metadata: {
+          moderationAction: action,
+          moderationLabel: moderation.label,
+          maxSeverity: moderation.maxSeverity,
+          isViolation: moderation.isViolation,
+          mentalHealthSupport: moderation.mentalHealthSupport,
+          reason: message,
+          targetId: payload.targetId,
+          targetType,
+        },
+      };
+
       const notiOutbox = txManager.create(OutboxEvent, {
         topic: "notification",
         destination: EventDestination.RABBITMQ,
-        eventType: "base_noti",
-        payload: {
-          targetId: payload.targetId,
-          targetType: targetType,
-          actorName: "SentiMeta System",
-          actorAvatar: "https://sentimeta.vercel.app/logo.svg",
-          content: message,
-          receivers: [entity.userId],
-        },
+        eventType,
+        payload: notiPayload,
       });
 
       await txManager.save(notiOutbox);

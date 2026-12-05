@@ -1,4 +1,10 @@
 import {
+  MediaPurpose,
+  MediaResourceType,
+  MediaStatus,
+  MediaVisibility,
+} from "@repo/dtos";
+import {
   Column,
   CreateDateColumn,
   Entity,
@@ -8,9 +14,11 @@ import {
 } from "typeorm";
 
 export type MediaType = "image" | "video" | "audio" | "file";
-export type MediaStatus = "UPLOADED" | "READY" | "FAILED";
+export { MediaStatus };
 
 @Entity("media")
+@Index("IDX_media_status_expires_at", ["status", "expiresAt"])
+@Index("IDX_media_owner_status", ["ownerId", "status"])
 export class Media {
   @PrimaryGeneratedColumn("uuid")
   id: string;
@@ -18,6 +26,27 @@ export class Media {
   @Index({ unique: true })
   @Column()
   publicId: string;
+
+  @Index("IDX_media_owner_id")
+  @Column({ type: "varchar", nullable: true })
+  ownerId?: string;
+
+  @Column({ type: "enum", enum: MediaPurpose, nullable: true })
+  purpose?: MediaPurpose;
+
+  @Column({
+    type: "enum",
+    enum: MediaVisibility,
+    default: MediaVisibility.PUBLIC,
+  })
+  visibility: MediaVisibility;
+
+  @Column({
+    type: "enum",
+    enum: MediaResourceType,
+    default: MediaResourceType.IMAGE,
+  })
+  resourceType: MediaResourceType;
 
   @Column({ nullable: true })
   url?: string;
@@ -36,8 +65,8 @@ export class Media {
 
   @Column({
     type: "enum",
-    enum: ["UPLOADED", "READY", "FAILED"],
-    default: "UPLOADED",
+    enum: MediaStatus,
+    default: MediaStatus.PENDING,
   })
   status: MediaStatus;
 
@@ -48,10 +77,19 @@ export class Media {
   size?: number;
 
   @Column({ nullable: true, type: "int" })
+  width?: number;
+
+  @Column({ nullable: true, type: "int" })
+  height?: number;
+
+  @Column({ nullable: true, type: "int" })
   duration?: number;
 
   @Column({ nullable: true })
   thumbnailUrl?: string;
+
+  @Column({ nullable: true, type: "timestamptz" })
+  expiresAt?: Date;
 
   @CreateDateColumn()
   createdAt: Date;

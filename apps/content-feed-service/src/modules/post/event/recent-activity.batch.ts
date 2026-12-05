@@ -5,7 +5,9 @@ import { UserClientService } from "../client/user-client.service";
 import { DataSource } from "typeorm";
 import {
   CreateNotificationDto,
+  NotificationCategory,
   NotificationPayload,
+  NotificationSeverity,
   NotiTargetType,
   TargetType,
 } from "@repo/dtos";
@@ -71,12 +73,16 @@ export class RecentActivityBatch {
               `${actor.lastName ?? ""} ${actor.firstName ?? ""}`.trim(),
             actorAvatar: actor.avatarUrl,
             content: target.content?.slice(0, 50) ?? "",
+            category: NotificationCategory.INTERACTION,
+            severity: NotificationSeverity.INFO,
           };
 
           const createNotificationDto: CreateNotificationDto = {
             requestId: idempotentKey,
             userId: target.userId,
             type,
+            category: NotificationCategory.INTERACTION,
+            severity: NotificationSeverity.INFO,
             payload: notiPayload,
             sendAt: new Date(),
             meta: {

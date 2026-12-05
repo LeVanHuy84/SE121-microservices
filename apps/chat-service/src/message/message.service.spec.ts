@@ -1,5 +1,10 @@
 import { MessageService } from './message.service';
-import { Emotion } from '@repo/dtos';
+import {
+  Emotion,
+  MEDIA_PURPOSE_LIMITS,
+  MediaPurpose,
+  MediaType,
+} from '@repo/dtos';
 
 describe('MessageService', () => {
   const session = {
@@ -183,6 +188,9 @@ describe('MessageService', () => {
 
   it('rejects attachments larger than the configured upload limit', async () => {
     const service = createService();
+    const chatRule = MEDIA_PURPOSE_LIMITS[MediaPurpose.CHAT_MEDIA];
+    const maxFileSize =
+      chatRule.maxBytesByType?.[MediaType.FILE] ?? chatRule.maxBytes;
 
     await expect(
       service.sendMessage('user-1', {
@@ -192,11 +200,11 @@ describe('MessageService', () => {
           {
             type: 'file',
             url: 'https://cdn.example.com/big.zip',
-            size: 11 * 1024 * 1024,
+            size: maxFileSize + 1,
           },
         ],
       } as any),
-    ).rejects.toThrow('File exceeds the file upload limit of 10485760 bytes');
+    ).rejects.toThrow(`File exceeds the file upload limit of ${maxFileSize} bytes`);
 
     expect(conversationModel.findById).not.toHaveBeenCalled();
   });

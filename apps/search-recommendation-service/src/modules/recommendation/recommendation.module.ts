@@ -9,6 +9,7 @@ import { RecommendationGraphEventJournal } from './entities/recommendation-graph
 import { RecommendationPairFeature } from './entities/recommendation-pair-feature.entity';
 import { RecommendationGlobalFallbackCandidate } from './entities/recommendation-global-fallback-candidate.entity';
 import { RecommendationEmotionProfile } from './entities/recommendation-emotion-profile.entity';
+import { GroupEmbedding } from './entities/group-embedding.entity';
 import { RecommendationController } from './recommendation.controller';
 import { QueryService } from './services/query.service';
 import { QueryCacheService } from './services/query-cache.service';
@@ -17,6 +18,7 @@ import { GlobalFallbackService } from './services/global-fallback.service';
 import { RankingService } from './services/ranking.service';
 import { EmbeddingService } from './services/embedding.service';
 import { RecommendationStateRepository } from './services/recommendation-state.repository';
+import { GroupRecommendationService } from './services/group-recommendation.service';
 
 @Module({
   imports: [
@@ -30,6 +32,7 @@ import { RecommendationStateRepository } from './services/recommendation-state.r
       RecommendationPairFeature,
       RecommendationGlobalFallbackCandidate,
       RecommendationEmotionProfile,
+      GroupEmbedding,
     ]),
   ],
   controllers: [RecommendationController],
@@ -41,7 +44,13 @@ import { RecommendationStateRepository } from './services/recommendation-state.r
     GlobalFallbackService,
     RankingService,
     QueryService,
+    GroupRecommendationService,
   ],
-  exports: [RecommendationStateRepository, EmbeddingService, QueryCacheService],
+  exports: [
+    RecommendationStateRepository,
+    EmbeddingService,
+    QueryCacheService,
+    GroupRecommendationService,
+  ],
 })
 export class RecommendationModule {}

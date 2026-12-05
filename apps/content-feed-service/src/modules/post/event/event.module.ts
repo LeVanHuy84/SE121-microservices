@@ -9,11 +9,13 @@ import { UserSocialClientModule } from "../client/user-social-client.module";
 import { KafkaProducerModule, NotificationModule } from "@repo/common";
 import { ConfigService } from "@nestjs/config";
 import { OutboxService } from "./outbox.service";
+import { CloudinaryModule } from "../../media/cloudinary/cloudinary.module";
 
 @Global()
 @Module({
   imports: [
     TypeOrmModule.forFeature([OutboxEvent]),
+    CloudinaryModule,
     KafkaProducerModule.registerAsync(),
     NotificationModule.registerAsync({
       useFactory: async (config: ConfigService) => ({

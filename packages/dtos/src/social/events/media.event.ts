@@ -13,11 +13,14 @@ export type MediaDeleteItem = {
 
 export interface MediaEventPayloads {
   [MediaEventType.DELETE_REQUESTED]: {
+    ownerId: string;
     items: MediaDeleteItem[];
+    isAdminOverride?: boolean;
     source?: string;
     reason?: string;
   };
   [MediaEventType.CONTENT_ID_ASSIGNED]: {
+    ownerId: string;
     contentId: string;
     items: { publicId: string; url?: string; type?: MediaType }[];
     source?: string;

@@ -1,8 +1,7 @@
-import { createRequire } from 'node:module';
 import { promises as fs } from 'node:fs';
 import { resolve } from 'node:path';
 
-const require = createRequire(import.meta.url);
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createClerkClientFromEnv } = require('../clerk/lib/clerk-session-pool');
 
 type GroupOwner = {

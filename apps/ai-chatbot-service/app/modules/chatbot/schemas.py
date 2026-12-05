@@ -67,6 +67,7 @@ class AssistantRespondRequest(BaseModel):
     surface: Optional[SurfaceContext] = None
     authToken: Optional[str] = None
     aiPolicy: Literal["FULL", "RESTRICTED"] = "RESTRICTED"
+    aiPolicyUnavailable: bool = False
 
 
 class AssistantSource(BaseModel):

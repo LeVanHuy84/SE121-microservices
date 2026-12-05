@@ -57,6 +57,7 @@ export class PostCommandService {
         | null =
         post.media && post.media.length > 0
           ? {
+              ownerId: userId,
               contentId: entity.id,
               items: post.media
                 .filter(
@@ -237,7 +238,11 @@ export class PostCommandService {
         }));
 
       if (items.length > 0) {
-        mediaPayload = { items };
+        mediaPayload = {
+          ownerId: post.userId,
+          items,
+          ...(post.userId !== userId ? { isAdminOverride: true } : {}),
+        };
       }
     }
 

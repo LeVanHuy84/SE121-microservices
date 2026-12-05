@@ -25,7 +25,7 @@ import { PresenceTrackerService } from "./services/presence-tracker.service";
   cors: {
     origin: "*",
   },
-  transports: ["websocket"],
+  transports: ["websocket", "polling"],
 })
 export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
@@ -56,6 +56,10 @@ export class ChatGateway
     }
 
     client.join(`user:${userId}`);
+    await this.presenceTracker.handleHeartbeat(
+      client,
+      this.refreshActiveConversation.bind(this),
+    );
 
     this.logger.log(`✅ Client connected: ${userId}`);
   }
@@ -135,11 +139,10 @@ export class ChatGateway
     }
 
     client.data = client.data || {};
-    const tokenExp = client.data.tokenExp as number | undefined;
-    if (tokenExp && now > tokenExp) {
-      return false;
-    }
 
+    // Clerk session JWTs have a short (~60s) default TTL; do not disconnect
+    // an already-authenticated socket just because handshake tokenExp passed.
+    // Only enforce MAX_SESSION_AGE_MS since lastVerifiedAt unless a freshToken is provided.
     const lastVerifiedAt =
       (client.data.lastVerifiedAt as number | undefined) || now;
     if (now - lastVerifiedAt > MAX_SESSION_AGE_MS) {

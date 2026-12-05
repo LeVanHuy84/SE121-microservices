@@ -19,15 +19,11 @@ _COMMAND_PREFIXES = (
     "chuyen toi ",
     "chuyen den ",
     "den ",
-    "xem ",
-    "cho toi xem ",
     "dua toi toi ",
     "dua toi den ",
     "truy cap ",
     "open ",
     "go to ",
-    "show ",
-    "view ",
     "ve ",
     "quay ve ",
 )
@@ -35,9 +31,17 @@ _COMMAND_PREFIXES = (
 _VIEW_DATA_PREFIXES = (
     "xem ",
     "cho toi xem ",
+    "toi muon xem ",
+    "minh muon xem ",
+    "em muon xem ",
     "show ",
     "view ",
 )
+
+
+def is_view_data_request(normalized: str) -> bool:
+    return normalized.startswith(_VIEW_DATA_PREFIXES)
+
 
 READ_TOOL_BACKED_DESTINATIONS: frozenset[str] = frozenset(
     {
@@ -188,10 +192,8 @@ class NavResolver:
         if is_data_retrieval:
             return NavDecision(path="none")
 
-        is_command = any(normalized.startswith(prefix) for prefix in _COMMAND_PREFIXES)
-        is_view_data_prefix = any(
-            normalized.startswith(prefix) for prefix in _VIEW_DATA_PREFIXES
-        )
+        is_view_data_prefix = is_view_data_request(normalized)
+        is_command = is_view_data_prefix or normalized.startswith(_COMMAND_PREFIXES)
         is_full_policy = str(ai_policy or "").strip().upper() == "FULL"
 
         # 2. Score all destinations against normalized text

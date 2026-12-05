@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
-from app.core.settings import settings
 from app.modules.chatbot.tools.dispatcher import ToolExecutionContext
 from app.modules.chatbot.tools.http_client import GatewayHttpClient, gateway_http_client
 
@@ -16,15 +16,27 @@ class MicroserviceToolHandlers:
     Every handler:
     1. Forwards user auth token if available.
     2. Enforces circuit-breaker / timeout.
-    3. Has graceful fallback to baseline data if downstream service is unavailable or in mock test mode.
+    3. Propagates downstream errors explicitly instead of fabricating mock data.
     """
 
     def __init__(self, http_client: GatewayHttpClient | None = None):
         self.http_client = http_client or gateway_http_client
 
-    @property
-    def mock_fallbacks_enabled(self) -> bool:
-        return settings.TOOL_ENABLE_MOCK_FALLBACKS
+    @staticmethod
+    def _error_result(
+        tool_name: str, res: dict[str, Any], default_message: str
+    ) -> dict[str, Any]:
+        message = res.get("message") or default_message
+        logger.warning(
+            "Tool %s failed (%s): %s",
+            tool_name,
+            res.get("_error", "unknown_error"),
+            message,
+        )
+        return {
+            "_error": res.get("_error", "downstream_error"),
+            "error": message,
+        }
 
     # ==========================================================================
     # Social Domain Handlers
@@ -39,40 +51,54 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            logger.info(
-                "Using baseline fallback for get_my_friends: %s", res.get("message")
+            return self._error_result(
+                "get_my_friends",
+                res,
+                "Không thể lấy danh sách bạn bè lúc này.",
             )
-            if self.mock_fallbacks_enabled:
-                return {
-                    "total": 3,
-                    "friends": [
-                        {
-                            "id": "user-1",
-                            "name": "Nguyễn Văn A",
-                            "username": "vana",
-                            "avatarUrl": None,
-                        },
-                        {
-                            "id": "user-2",
-                            "name": "Trần Thị B",
-                            "username": "thib",
-                            "avatarUrl": None,
-                        },
-                    ],
-                }
-            return {
-                "total": 0,
-                "friends": [],
-                "error": res.get("message", "Không thể lấy danh sách bạn bè lúc này."),
+        page = res if isinstance(res, dict) else {}
+        items = page.get("data", page.get("friends", res))
+        if not isinstance(items, list):
+            return self._error_result(
+                "get_my_friends",
+                {"_error": "invalid_response"},
+                "Không thể đọc danh sách bạn bè lúc này.",
+            )
+
+        async def load_friend(item: Any) -> dict[str, Any]:
+            if isinstance(item, str):
+                profile = await self.http_client.get(
+                    f"/users/{item}", auth_token=ctx.auth_token
+                )
+                return (
+                    profile
+                    if isinstance(profile, dict) and "_error" not in profile
+                    else {}
+                )
+            return item if isinstance(item, dict) else {}
+
+        profiles = await asyncio.gather(*(load_friend(item) for item in items[:limit]))
+        friends = [
+            {
+                key: profile[key]
+                for key in (
+                    "id",
+                    "name",
+                    "firstName",
+                    "lastName",
+                    "displayName",
+                    "fullName",
+                    "avatarUrl",
+                )
+                if key in profile
             }
-        # Normalize if microservice returns list or paginated dict
-        if isinstance(res, dict):
-            items = res.get("data") or res.get("friends") or []
-            total = res.get("total") or len(items)
-            return {"total": total, "friends": items[:limit]}
-        if isinstance(res, list):
-            return {"total": len(res), "friends": res[:limit]}
-        return res
+            for profile in profiles
+        ]
+        return {
+            "total": page.get("total", None if page.get("hasNextPage") else len(items)),
+            "friends": friends,
+            "hasNextPage": bool(page.get("hasNextPage")) or len(items) > limit,
+        }
 
     async def search_users(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -86,26 +112,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            logger.info(
-                "Using baseline fallback for search_users: %s", res.get("message")
+            return self._error_result(
+                "search_users",
+                res,
+                "Không thể tìm kiếm người dùng lúc này.",
             )
-            if self.mock_fallbacks_enabled:
-                return {
-                    "total": 1,
-                    "users": [
-                        {
-                            "id": "user-found-1",
-                            "name": query,
-                            "username": query.lower().replace(" ", ""),
-                            "avatarUrl": None,
-                        }
-                    ],
-                }
-            return {
-                "total": 0,
-                "users": [],
-                "error": res.get("message", "Không thể tìm kiếm người dùng lúc này."),
-            }
         if isinstance(res, dict):
             users = res.get("data") or res.get("users") or []
             return {"total": len(users), "users": users[:3]}
@@ -123,29 +134,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            logger.info(
-                "Using baseline fallback for get_my_friend_requests: %s",
-                res.get("message"),
+            return self._error_result(
+                "get_my_friend_requests",
+                res,
+                "Không thể lấy danh sách lời mời kết bạn lúc này.",
             )
-            if self.mock_fallbacks_enabled:
-                return {
-                    "total": 1,
-                    "requests": [
-                        {
-                            "id": "req-1",
-                            "senderName": "Nguyễn Văn A",
-                            "mutualFriends": 3,
-                            "createdAt": "2026-10-30",
-                        }
-                    ],
-                }
-            return {
-                "total": 0,
-                "requests": [],
-                "error": res.get(
-                    "message", "Không thể lấy danh sách lời mời kết bạn lúc này."
-                ),
-            }
         return res
 
     async def get_friend_recommendations(
@@ -158,27 +151,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "recommendations": [
-                        {
-                            "id": "user-2",
-                            "name": "Trần Thị B",
-                            "mutualFriends": 5,
-                            "commonInterest": "Âm nhạc",
-                        },
-                        {
-                            "id": "user-3",
-                            "name": "Lê Hoàng C",
-                            "mutualFriends": 2,
-                            "commonInterest": "Công nghệ",
-                        },
-                    ]
-                }
-            return {
-                "recommendations": [],
-                "error": res.get("message", "Không thể lấy gợi ý bạn bè lúc này."),
-            }
+            return self._error_result(
+                "get_friend_recommendations",
+                res,
+                "Không thể lấy gợi ý bạn bè lúc này.",
+            )
         return res
 
     async def get_user_relationship(
@@ -192,17 +169,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "targetUserId": target_id,
-                    "status": "friends",
-                    "since": "2025-01-15",
-                }
-            return {
-                "targetUserId": target_id,
-                "status": "unknown",
-                "error": res.get("message"),
-            }
+            return self._error_result(
+                "get_user_relationship",
+                res,
+                "Không thể kiểm tra mối quan hệ người dùng lúc này.",
+            )
         return res
 
     async def get_my_blocked_list(
@@ -215,7 +186,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {"total": 0, "blockedUsers": []}
+            return self._error_result(
+                "get_my_blocked_list",
+                res,
+                "Không thể lấy danh sách người dùng đã chặn lúc này.",
+            )
         return res
 
     # ==========================================================================
@@ -232,22 +207,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "groupId": group_id,
-                    "name": "Cộng đồng Chia sẻ Cảm xúc Sentimeta",
-                    "membersCount": 1250,
-                    "userRole": "member",
-                    "rules": [
-                        "Tôn trọng lẫn nhau",
-                        "Không công kích cá nhân",
-                        "Lắng nghe chân thành",
-                    ],
-                }
-            return {
-                "groupId": group_id,
-                "error": res.get("message", "Không thể lấy thông tin nhóm lúc này."),
-            }
+            return self._error_result(
+                "get_group_context",
+                res,
+                "Không thể lấy thông tin nhóm lúc này.",
+            )
         return res
 
     async def get_my_groups(
@@ -260,29 +224,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "total": 2,
-                    "groups": [
-                        {
-                            "id": "grp-1",
-                            "name": "Cộng đồng Chia sẻ Cảm xúc",
-                            "role": "member",
-                            "unreadCount": 3,
-                        },
-                        {
-                            "id": "grp-2",
-                            "name": "Góc Thư Giãn & Âm Nhạc",
-                            "role": "admin",
-                            "unreadCount": 0,
-                        },
-                    ],
-                }
-            return {
-                "total": 0,
-                "groups": [],
-                "error": res.get("message", "Không thể lấy danh sách nhóm."),
-            }
+            return self._error_result(
+                "get_my_groups",
+                res,
+                "Không thể lấy danh sách nhóm.",
+            )
         return res
 
     async def get_group_invitations(
@@ -295,7 +241,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {"total": 0, "invitations": []}
+            return self._error_result(
+                "get_group_invitations",
+                res,
+                "Không thể lấy lời mời vào nhóm lúc này.",
+            )
         return res
 
     async def get_group_recommendations(
@@ -308,16 +258,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "recommendations": [
-                    {
-                        "id": "grp-rec-1",
-                        "name": "Sống Tích Cực Mỗi Ngày",
-                        "members": 3400,
-                        "topic": "Tâm lý & Lối sống",
-                    }
-                ]
-            }
+            return self._error_result(
+                "get_group_recommendations",
+                res,
+                "Không thể lấy gợi ý nhóm lúc này.",
+            )
         return res
 
     # ==========================================================================
@@ -333,32 +278,38 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "days": days,
-                "dominantEmotion": "bình yên",
-                "positiveRatio": 0.72,
-                "summary": "Tâm trạng trong 7 ngày qua nhìn chung ổn định và tích cực, thỉnh thoảng có chút áp lực nhẹ vào giữa tuần.",
-            }
+            return self._error_result(
+                "get_my_emotion_summary",
+                res,
+                "Không thể lấy tóm tắt cảm xúc lúc này.",
+            )
         return res
 
     async def get_my_emotion_trends(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        period = args.get("period", "week")
+        period = str(args.get("period", "week")).strip().lower()
+        window_map = {
+            "day": "1d",
+            "1d": "1d",
+            "today": "1d",
+            "week": "7d",
+            "7d": "7d",
+            "month": "30d",
+            "30d": "30d",
+        }
+        window = window_map.get(period, "7d")
         res = await self.http_client.get(
             "/emotions/trend",
-            params={"period": period},
+            params={"window": window},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "period": period,
-                "trend": "improving",
-                "insights": [
-                    "Cảm xúc tích cực tăng dần về cuối tuần",
-                    "Âm nhạc giúp cải thiện tâm trạng nhanh chóng",
-                ],
-            }
+            return self._error_result(
+                "get_my_emotion_trends",
+                res,
+                "Không thể lấy xu hướng cảm xúc lúc này.",
+            )
         return res
 
     async def get_recommended_music_for_mood(
@@ -371,21 +322,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "mood": mood,
-                "tracks": [
-                    {
-                        "title": "Gió Nhẹ Mùa Thu",
-                        "artist": "Sentimeta Chill",
-                        "duration": "3:45",
-                    },
-                    {
-                        "title": "Bình Yên Nơi Đây",
-                        "artist": "Acoustic Vibes",
-                        "duration": "4:12",
-                    },
-                ],
-            }
+            return self._error_result(
+                "get_recommended_music_for_mood",
+                res,
+                "Không thể lấy gợi ý âm nhạc lúc này.",
+            )
         return res
 
     async def get_mindfulness_exercises(
@@ -398,17 +339,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "emotionType": emotion,
-                "exerciseName": "Kỹ thuật thở 4-7-8 giúp thư giãn thần kinh",
-                "durationMinutes": 5,
-                "steps": [
-                    "Hít vào sâu bằng mũi trong 4 giây",
-                    "Giữ hơi thở trong 7 giây",
-                    "Thở ra từ từ bằng miệng trong 8 giây",
-                    "Lặp lại chu kỳ 4 lần",
-                ],
-            }
+            return self._error_result(
+                "get_mindfulness_exercises",
+                res,
+                "Không thể lấy bài tập thư giãn lúc này.",
+            )
         return res
 
     # ==========================================================================
@@ -424,27 +359,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            logger.info(
-                "Using baseline fallback for get_trending_posts: %s", res.get("message")
+            return self._error_result(
+                "get_trending_posts",
+                res,
+                "Không thể lấy bài viết thịnh hành lúc này.",
             )
-            if self.mock_fallbacks_enabled:
-                return {
-                    "posts": [
-                        {
-                            "id": "post-trend-1",
-                            "authorName": "Sentimeta Community",
-                            "content": "Chào mừng tính năng Trợ lý AI thế hệ mới trên Sentimeta! Cùng trải nghiệm trao đổi và chia sẻ tâm trạng ngay hôm nay.",
-                            "likeCount": 128,
-                            "commentCount": 34,
-                        }
-                    ]
-                }
-            return {
-                "posts": [],
-                "error": res.get(
-                    "message", "Không thể lấy bài viết thịnh hành lúc này."
-                ),
-            }
 
         posts_data = []
         raw_items = (
@@ -484,19 +403,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "totalPosts": 8,
-                    "recentPost": {
-                        "title": "Một ngày thảnh thơi tại quán cà phê",
-                        "reactions": 24,
-                        "comments": 5,
-                    },
-                }
-            return {
-                "totalPosts": 0,
-                "error": res.get("message", "Không thể lấy thông tin bài viết."),
-            }
+            return self._error_result(
+                "get_my_posts_overview",
+                res,
+                "Không thể lấy thông tin bài viết.",
+            )
         return res
 
     async def get_post_comments_summary(
@@ -511,14 +422,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "postId": post_id,
-                    "totalComments": 5,
-                    "sentiment": "positive",
-                    "summary": "Các bình luận chủ yếu gửi lời chúc và khen ngợi năng lượng tích cực của bài viết.",
-                }
-            return {"postId": post_id, "totalComments": 0, "error": res.get("message")}
+            return self._error_result(
+                "get_post_comments_summary",
+                res,
+                "Không thể lấy bình luận bài viết lúc này.",
+            )
         return res
 
     async def get_my_saved_posts(
@@ -531,18 +439,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "total": 3,
-                    "savedPosts": [
-                        {
-                            "id": "post-saved-1",
-                            "title": "5 thói quen chăm sóc sức khỏe tinh thần",
-                            "author": "Dr. Minh",
-                        }
-                    ],
-                }
-            return {"total": 0, "savedPosts": [], "error": res.get("message")}
+            return self._error_result(
+                "get_my_saved_posts",
+                res,
+                "Không thể lấy danh sách bài viết đã lưu lúc này.",
+            )
         return res
 
     # ==========================================================================
@@ -558,23 +459,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "unreadCount": 2,
-                    "latest": [
-                        {
-                            "id": "notif-1",
-                            "title": "Lời mời kết bạn mới từ Nguyễn Văn A",
-                            "time": "15 phút trước",
-                        },
-                        {
-                            "id": "notif-2",
-                            "title": "Bài viết của bạn nhận được 10 lượt thích",
-                            "time": "1 giờ trước",
-                        },
-                    ],
-                }
-            return {"unreadCount": 0, "latest": [], "error": res.get("message")}
+            return self._error_result(
+                "get_my_unread_notifications",
+                res,
+                "Không thể lấy thông báo chưa đọc lúc này.",
+            )
         return res
 
     async def get_my_privacy_settings(
@@ -585,17 +474,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            if self.mock_fallbacks_enabled:
-                return {
-                    "profileVisibility": "friends",
-                    "allowFriendRequestsFrom": "everyone",
-                    "showOnlineStatus": True,
-                }
-            return {
-                "error": res.get(
-                    "message", "Không thể lấy cài đặt quyền riêng tư vào lúc này."
-                )
-            }
+            return self._error_result(
+                "get_my_privacy_settings",
+                res,
+                "Không thể lấy cài đặt quyền riêng tư vào lúc này.",
+            )
         return res
 
     async def get_my_moderation_history(
@@ -608,11 +491,11 @@ class MicroserviceToolHandlers:
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
-            return {
-                "totalRecords": 0,
-                "status": "clean",
-                "records": [],
-            }
+            return self._error_result(
+                "get_my_moderation_history",
+                res,
+                "Không thể lấy lịch sử kiểm duyệt lúc này.",
+            )
         return res
 
 
