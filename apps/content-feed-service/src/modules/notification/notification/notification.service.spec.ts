@@ -1,7 +1,12 @@
 import { ValidationPipe } from "@nestjs/common";
 import { getModelToken } from "@nestjs/mongoose";
 import { Test, TestingModule } from "@nestjs/testing";
-import { CreateNotificationDto, GetNotificationQueryDto } from "@repo/dtos";
+import {
+  CreateNotificationDto,
+  GetNotificationQueryDto,
+  NotificationType,
+  NotiTargetType,
+} from "@repo/dtos";
 import { Notification } from "../mongo/schema/notification.schema";
 import { UserPreferenceService } from "../user-preference/user-preference.service";
 import { NotificationService } from "./notification.service";
@@ -15,12 +20,16 @@ import { NotificationDispatcherService } from "./services/notification-dispatche
 describe("NotificationService (unit)", () => {
   let service: NotificationService;
   const find = jest.fn();
+  const findOne = jest.fn();
   let notificationQueue: { add: jest.Mock };
   let policyService: any;
   let dispatcherService: any;
 
   beforeEach(async () => {
     find.mockReset();
+    findOne.mockReset().mockReturnValue({
+      lean: jest.fn().mockResolvedValue(null),
+    });
     notificationQueue = { add: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -30,9 +39,7 @@ describe("NotificationService (unit)", () => {
           provide: getModelToken(Notification.name),
           useValue: {
             find,
-            findOne: jest.fn().mockReturnValue({
-              lean: jest.fn().mockResolvedValue(null),
-            }),
+            findOne,
             create: jest
               .fn()
               .mockImplementation((dto) =>
@@ -149,6 +156,31 @@ describe("NotificationService (unit)", () => {
 
     expect(dispatcherService.dispatchToQueue).toHaveBeenCalled();
     expect(result._id).toBeDefined();
+    expect(findOne).toHaveBeenCalledWith({
+      requestId: "req-1",
+      userId: "user1",
+    });
+  });
+
+  const friendshipRequest: CreateNotificationDto = {
+    requestId: "same-stable-request-id",
+    userId: "recipient",
+    type: NotificationType.FRIENDSHIP_REQUEST,
+    payload: {
+      targetType: NotiTargetType.USER,
+      targetId: "sender",
+      content: "",
+    },
+    channels: [],
+  };
+
+  it.each([
+    NotificationType.FRIENDSHIP_REQUEST,
+    NotificationType.FRIENDSHIP_ACCEPT,
+  ])("does not query Mongo for duplicate %s notifications", async (type) => {
+    await service.createAndEnqueue({ ...friendshipRequest, type });
+    expect(findOne).not.toHaveBeenCalled();
+    expect(dispatcherService.dispatchToQueue).toHaveBeenCalledTimes(1);
   });
 
   it("should persist a rate-limited notification when burst limit is exceeded", async () => {

@@ -27,7 +27,11 @@ export class NotificationService {
   ) {}
 
   async createAndEnqueue(dto: CreateNotificationDto) {
-    if (dto.requestId) {
+    if (
+      dto.requestId &&
+      dto.type !== NotificationType.FRIENDSHIP_REQUEST &&
+      dto.type !== NotificationType.FRIENDSHIP_ACCEPT
+    ) {
       const exists = await this.notificationModel
         .findOne({ requestId: dto.requestId, userId: dto.userId })
         .lean();

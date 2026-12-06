@@ -72,6 +72,13 @@ export class ShareCommandService {
           });
         }
 
+        if (post.userId === userId) {
+          throw new RpcException({
+            statusCode: 400,
+            message: "Cannot share your own post",
+          });
+        }
+
         // ✅ Tạo entity Share và ShareStat
         const share = manager.create(Share, {
           ...dto,

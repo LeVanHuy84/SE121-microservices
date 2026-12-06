@@ -93,7 +93,7 @@ class Settings:
             "PHOBERT_MODERATION_ONNX_PATH", ""
         ).strip()
         self.MODERATION_HARD_BLOCK_THRESHOLD: float = float(
-            os.getenv("MODERATION_HARD_BLOCK_THRESHOLD", 0.8)
+            os.getenv("MODERATION_HARD_BLOCK_THRESHOLD", 0.5)
         )
         self.MERT_MUSIC_MODEL_PATH: str = os.getenv(
             "MERT_MUSIC_MODEL_PATH", "huyleit/mert-v1-95m-music-emotion-int8"
