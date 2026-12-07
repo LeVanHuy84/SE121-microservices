@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Inject,
+  Logger,
   Param,
   Patch,
   Post,
@@ -11,23 +12,77 @@ import {
 import { ClientProxy } from "@nestjs/microservices";
 import {
   CreateSystemUserDTO,
+  PageResponse,
   SystemRole,
+  SystemUserDTO,
   SystemUserQueryDTO,
+  UserTrustStatsDTO,
 } from "@repo/dtos";
+import { catchError, lastValueFrom, of } from "rxjs";
 import { MICROSERVICES_CLIENTS } from "src/common/constants";
 import { CurrentUserId } from "src/common/decorators/current-user-id.decorator";
 import { RequireRole } from "src/common/decorators/require-role.decorator";
 @Controller("users/admin")
 export class AdminUserController {
+  private readonly logger = new Logger(AdminUserController.name);
+
   constructor(
     @Inject(MICROSERVICES_CLIENTS.USER_SOCIAL_SERVICE)
     private client: ClientProxy,
+    @Inject(MICROSERVICES_CLIENTS.CONTENT_FEED_SERVICE)
+    private contentFeedClient: ClientProxy,
   ) {}
 
   @Get("system-users")
   @RequireRole(SystemRole.ADMIN, SystemRole.MODERATOR)
-  getSystemUsers(@Query() filter: SystemUserQueryDTO) {
-    return this.client.send("get-system-users", filter);
+  async getSystemUsers(
+    @Query() filter: SystemUserQueryDTO,
+  ): Promise<PageResponse<SystemUserDTO>> {
+    const pageResult = await lastValueFrom(
+      this.client.send<PageResponse<SystemUserDTO>>("get-system-users", filter),
+    );
+
+    const userIds = (pageResult?.data || []).map((u) => u.id).filter(Boolean);
+    if (userIds.length === 0) {
+      return pageResult;
+    }
+
+    const statsMap = await lastValueFrom(
+      this.contentFeedClient
+        .send<
+          Record<string, UserTrustStatsDTO>
+        >("moderation.admin.get-user-trust-stats", userIds)
+        .pipe(
+          catchError((err) => {
+            this.logger.warn(
+              `Failed to fetch user trust stats: ${err?.message || err}`,
+            );
+            return of({} as Record<string, UserTrustStatsDTO>);
+          }),
+        ),
+    );
+
+    return {
+      ...pageResult,
+      data: pageResult.data.map((user) => ({
+        ...user,
+        trustStats: statsMap[user.id],
+      })),
+    };
+  }
+
+  @Get(":userId/trust-stats")
+  @RequireRole(SystemRole.ADMIN, SystemRole.MODERATOR)
+  async getUserTrustStats(
+    @Param("userId") userId: string,
+  ): Promise<UserTrustStatsDTO | null> {
+    const statsMap = await lastValueFrom(
+      this.contentFeedClient.send<Record<string, UserTrustStatsDTO>>(
+        "moderation.admin.get-user-trust-stats",
+        [userId],
+      ),
+    );
+    return statsMap[userId] ?? null;
   }
 
   @Post("system-users")

@@ -106,6 +106,22 @@ _DATA_RETRIEVAL_INDICATORS = (
     "how many",
     "who are",
     "who is",
+    "thong ke",
+    "da luu",
+    "chi tiet",
+    "gan day",
+    "tom tat",
+    "binh luan",
+    "co id",
+    "ma id",
+    "danh sach",
+    "chua doc",
+    "bang tin",
+    "moi khong",
+    "dang la gi",
+    "hien tai cua",
+    "kiem tra",
+    "tra cuu",
 )
 
 _ADMIN_KEYWORDS = (
@@ -184,10 +200,22 @@ class NavResolver:
                 suggested_reply="Mình mở trang tìm kiếm cho bạn với từ khóa này nhé:",
             )
 
-        # Data retrieval inquiry check: "cho tôi biết...", "liệt kê...", "có bao nhiêu..." are data queries, not navigation commands
+        # Data retrieval inquiry check: "cho tôi biết...", "liệt kê...", "có bao nhiêu..." or entity ID queries are data queries, not navigation commands
         padded_norm = f" {normalized} "
-        is_data_retrieval = (not is_howto) and any(
-            f" {indicator} " in padded_norm for indicator in _DATA_RETRIEVAL_INDICATORS
+        has_entity_id = bool(
+            re.search(
+                r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+                text,
+                re.IGNORECASE,
+            )
+            or re.search(r"\buser_[a-zA-Z0-9]+\b", text)
+        )
+        is_data_retrieval = (not is_howto) and (
+            has_entity_id
+            or any(
+                f" {indicator} " in padded_norm
+                for indicator in _DATA_RETRIEVAL_INDICATORS
+            )
         )
         if is_data_retrieval:
             return NavDecision(path="none")
@@ -280,7 +308,7 @@ class NavResolver:
 
         # e.g. "tim kiem nhom yoga", "tim ban nam", "tim bai viet ve cam xuc", "tim cho toi nhom yoga nhe"
         search_pattern = re.compile(
-            r"^(?:tim kiem|tim|tra cuu)\s+(?:cho toi|giup toi|gium toi|ho toi)?\s*(bai viet|nguoi dung|ban be|ban|nhom|group)?\s*(?:ve|ten)?\s*(.+)$",
+            r"^(?:tim kiem|tim|tra cuu)\s+(?:cho toi|giup toi|gium toi|ho toi)?\s*(?:cac|nhung|mot so|vai)?\s*(bai viet|nguoi dung|ban be|ban|nhom|group)?\s*(?:ve|ten)?\s*(.+)$",
             re.IGNORECASE,
         )
         match = search_pattern.match(normalized)
@@ -288,6 +316,16 @@ class NavResolver:
             return None
 
         target_type_raw = match.group(1) or ""
+        # Let dedicated search_users / search_groups / search_posts tools handle typed searches
+        if target_type_raw in {
+            "nguoi dung",
+            "ban be",
+            "ban",
+            "nhom",
+            "group",
+            "bai viet",
+        }:
+            return None
         raw_query_norm = match.group(2).strip()
 
         # Sanitize conversational suffixes ("nhé", "đi", "với", "ạ") and surrounding quotes
@@ -327,10 +365,13 @@ class NavResolver:
 
         search_entry = self._catalog.get("search")
         label = search_entry.label_vi if search_entry else "Tìm kiếm"
+        full_label = f'{label}: "{safe_query}"'
+        if len(full_label) > 40:
+            full_label = full_label[:37] + "..."
 
         return NavMatch(
             destination_id="search",
-            label_vi=f'{label}: "{safe_query}"',
+            label_vi=full_label,
             score=0.95,
             params={"q": safe_query, "type": search_type},
         )

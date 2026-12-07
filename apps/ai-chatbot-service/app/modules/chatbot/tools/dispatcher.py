@@ -393,7 +393,6 @@ class ToolDispatcher:
         self.register_handler("get_my_friend_requests", stub_friend_requests)
         self.register_handler("get_friend_recommendations", stub_friend_recommendations)
         self.register_handler("get_user_relationship", stub_user_relationship)
-        self.register_handler("get_my_blocked_list", stub_blocked_list)
         self.register_handler("get_group_context", stub_group_context)
         self.register_handler("get_my_groups", stub_my_groups)
         self.register_handler("get_group_invitations", stub_group_invitations)
@@ -407,7 +406,6 @@ class ToolDispatcher:
         self.register_handler("get_my_saved_posts", stub_saved_posts)
         self.register_handler("get_my_unread_notifications", stub_unread_notifications)
         self.register_handler("get_my_privacy_settings", stub_privacy_settings)
-        self.register_handler("get_my_moderation_history", stub_moderation_history)
 
 
 tool_dispatcher = ToolDispatcher(use_stubs=False)

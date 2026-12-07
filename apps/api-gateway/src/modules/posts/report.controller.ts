@@ -53,6 +53,14 @@ export class ReportController {
     });
   }
 
+  @Get("me")
+  getMyReports(
+    @CurrentUserId() userId: string,
+    @Query() filter: ReportFilterDTO,
+  ) {
+    return this.client.send("get_reports", { ...filter, reporterId: userId });
+  }
+
   @Get()
   @RequireRole(SystemRole.ADMIN, SystemRole.MODERATOR)
   getReports(@Query() filter: ReportFilterDTO) {

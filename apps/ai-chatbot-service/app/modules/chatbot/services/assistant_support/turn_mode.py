@@ -136,10 +136,28 @@ def is_user_data_query(
     norm = normalize_for_guard(message)
     if not norm:
         return False
+    is_howto = any(ind in norm for ind in _HOWTO_INDICATORS)
     padded_norm = f" {norm} "
-    has_retrieval_phrasing = any(
-        f" {ind} " in padded_norm for ind in _DATA_RETRIEVAL_INDICATORS
-    ) or any(norm.startswith(p) for p in _VIEW_DATA_PREFIXES)
+    has_retrieval_phrasing = (
+        any(f" {ind} " in padded_norm for ind in _DATA_RETRIEVAL_INDICATORS)
+        or any(norm.startswith(p) for p in _VIEW_DATA_PREFIXES)
+        or (
+            not is_howto
+            and any(
+                cue in norm
+                for cue in (
+                    "cua toi",
+                    "cua minh",
+                    "chua doc",
+                    "bang tin",
+                    "kiem tra",
+                    "tra cuu",
+                    "tim kiem",
+                    "goi y",
+                )
+            )
+        )
+    )
     if not has_retrieval_phrasing:
         return False
     return bool(
@@ -179,7 +197,7 @@ def resolve_turn_mode(signals: TurnModeSignals) -> TurnMode:
         return TurnMode.MIXED_SUPPORT_APP
 
     # 3. Live user data retrieval or global account action
-    if data_query and signals.scope_in_scope:
+    if data_query and (signals.scope_in_scope or has_sys_domain):
         return TurnMode.USER_DATA
 
     # 4. Mental health / emotional support (mild CBT, venting, or active session anchor)
@@ -212,11 +230,12 @@ def rag_tier_filter_for_mode(mode: TurnMode) -> tuple[str, ...] | None:
         TurnMode.POLICY_RESTRICTED,
         TurnMode.NAVIGATION,
         TurnMode.GENERAL_FALLBACK,
+        TurnMode.USER_DATA,
     }:
         return ()
     if mode in {TurnMode.MENTAL_HEALTH_PFA, TurnMode.MENTAL_HEALTH_CBT}:
         return MENTAL_HEALTH_RAG_TIERS
-    if mode in {TurnMode.APP_GUIDE, TurnMode.USER_DATA}:
+    if mode == TurnMode.APP_GUIDE:
         return APP_GUIDE_RAG_TIERS
     return None
 
@@ -244,6 +263,13 @@ def mode_prompt_directive(mode: TurnMode) -> str | None:
             "không thực hiện tác vụ đó; từ chối khéo trong 1-2 câu và hướng nhẹ về Sentimeta hoặc chăm sóc sức khỏe tinh thần.\n"
             "- Nếu câu nói vừa nhắc chủ đề ngoài lề vừa bộc lộ cảm xúc (vd: áp lực học lập trình, lo lắng tài chính): "
             "hãy đồng cảm với cảm xúc của người dùng nhưng tuyệt đối không tư vấn chuyên môn ngoài phạm vi."
+        )
+    if mode == TurnMode.USER_DATA:
+        return (
+            "TURN ROUTING (USER_DATA): Người dùng đang yêu cầu tra cứu dữ liệu thực tế của tài khoản trên Sentimeta. "
+            "BẮT BUỘC ưu tiên gọi tool phù hợp để lấy dữ liệu thật trước khi trả lời; "
+            "KHÔNG trả lời bằng hướng dẫn tự bấm menu/giao diện hoặc nói 'không thể truy cập' khi đã có tool tương ứng. "
+            "Nếu tool trả về danh sách rỗng (total = 0), hãy thông báo rõ ràng là hiện chưa có dữ liệu (chưa có bài viết/thông báo/tin nhắn mới)."
         )
     if mode == TurnMode.MIXED_SUPPORT_APP:
         return (

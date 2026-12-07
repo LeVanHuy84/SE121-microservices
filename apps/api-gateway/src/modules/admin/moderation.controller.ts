@@ -18,7 +18,9 @@ import {
   CreateAppealRequestDTO,
   GetMyModerationQuery,
   SystemRole,
+  UserTrustStatsDTO,
 } from "@repo/dtos";
+import { catchError, lastValueFrom, of } from "rxjs";
 
 import { MICROSERVICES_CLIENTS } from "src/common/constants";
 import { CurrentUserId } from "src/common/decorators/current-user-id.decorator";
@@ -46,6 +48,27 @@ export class ModerationController {
       userId,
       query,
     });
+  }
+
+  @Get("me/trust-stats")
+  async getMyTrustStats(
+    @CurrentUserId() userId: string,
+  ): Promise<UserTrustStatsDTO | null> {
+    const statsMap = await lastValueFrom(
+      this.postClient
+        .send<
+          Record<string, UserTrustStatsDTO>
+        >("moderation.admin.get-user-trust-stats", [userId])
+        .pipe(
+          catchError((err) => {
+            this.logger.warn(
+              `Failed to fetch my trust stats for ${userId}: ${err?.message || err}`,
+            );
+            return of({} as Record<string, UserTrustStatsDTO>);
+          }),
+        ),
+    );
+    return statsMap[userId] ?? null;
   }
 
   @Get("records/:id")

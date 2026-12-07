@@ -39,11 +39,6 @@ class AssistantScopeGuard:
                 True, "farewell", normalized_text, "in_scope", 1.0, ("system",)
             )
 
-        if request.contexts:
-            return ScopeDecision(
-                True, "has_contexts", normalized_text, "in_scope", 0.95, ("system",)
-            )
-
         if self._looks_like_identity_or_capability_question(normalized_text):
             return ScopeDecision(
                 True,
@@ -106,6 +101,15 @@ class AssistantScopeGuard:
                 "in_scope",
                 round(final_score, 4),
                 matched_domains,
+            )
+        if request.contexts:
+            return ScopeDecision(
+                True,
+                "has_contexts",
+                normalized_text,
+                "in_scope",
+                0.95,
+                matched_domains or ("system",),
             )
         if in_domain_signal:
             return ScopeDecision(

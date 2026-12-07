@@ -9,8 +9,8 @@ from app.modules.chatbot.tools.router import (
 
 
 class ToolCatalogAndRouterTest(unittest.TestCase):
-    def test_catalog_contains_all_21_tools(self):
-        self.assertEqual(len(ALL_TOOLS), 21)
+    def test_catalog_contains_all_22_tools(self):
+        self.assertEqual(len(ALL_TOOLS), 22)
         expected_domains = {"social", "groups", "emotions", "content", "account"}
         self.assertEqual(set(DOMAIN_TOOLS.keys()), expected_domains)
         self.assertIn("get_my_friends", ALL_TOOLS)
@@ -86,7 +86,7 @@ class ToolCatalogAndRouterTest(unittest.TestCase):
         self.assertLessEqual(len(tools), MAX_ACTIVE_TOOLS)
         tool_names = [t.name for t in tools]
         self.assertIn("get_my_privacy_settings", tool_names)
-        self.assertIn("get_my_moderation_history", tool_names)
+        self.assertIn("get_unread_messages_summary", tool_names)
         self.assertIn("get_my_unread_notifications", tool_names)
 
     def test_router_for_posts_feed_surface(self):
@@ -96,7 +96,13 @@ class ToolCatalogAndRouterTest(unittest.TestCase):
         tool_names = [t.name for t in tools]
         self.assertIn("get_post_comments_summary", tool_names)
         self.assertIn("get_my_posts_overview", tool_names)
-        self.assertIn("get_my_saved_posts", tool_names)
+        saved_tools = [
+            t.name
+            for t in tool_router.route(
+                surface, ai_policy="FULL", message="Cho xem bài viết đã lưu"
+            )
+        ]
+        self.assertIn("get_my_saved_posts", saved_tools)
 
     def test_get_openai_tools_formatting(self):
         surface = SurfaceContext(screen="friends")

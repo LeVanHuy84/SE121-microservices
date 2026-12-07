@@ -111,7 +111,7 @@ class MicroserviceToolHandlers:
             return {"total": 0, "users": []}
         res = await self.http_client.get(
             "/search/users",
-            params={"q": query, "limit": 3},
+            params={"query": query, "limit": 3},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
@@ -164,9 +164,36 @@ class MicroserviceToolHandlers:
     async def get_user_relationship(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        target_id = args.get("target_user_id", "")
+        target_id = str(args.get("target_user_id") or "").strip()
+        target_name = str(args.get("target_name") or "").strip()
+
+        if not target_id and ctx.surface and ctx.surface.screen.startswith("profile") and ctx.surface.entityId:
+            target_id = ctx.surface.entityId
+
+        if not target_id and target_name:
+            search_res = await self.http_client.get(
+                "/search/users",
+                params={"query": target_name, "limit": 1},
+                auth_token=ctx.auth_token,
+            )
+            users = (
+                search_res.get("data") or search_res.get("users") or []
+                if isinstance(search_res, dict)
+                else (search_res if isinstance(search_res, list) else [])
+            )
+            if users and isinstance(users[0], dict):
+                target_id = str(users[0].get("id") or users[0].get("userId") or "").strip()
+
         if not target_id:
-            return {"error": "Thiếu mã target_user_id cần kiểm tra"}
+            return {
+                "found": False,
+                "message": (
+                    f"Không tìm thấy người dùng '{target_name}' để kiểm tra quan hệ."
+                    if target_name
+                    else "Vui lòng cho biết tên người dùng cần kiểm tra mối quan hệ."
+                ),
+            }
+
         res = await self.http_client.get(
             f"/social/relationship/{target_id}",
             auth_token=ctx.auth_token,
@@ -179,32 +206,66 @@ class MicroserviceToolHandlers:
             )
         return res
 
-    async def get_my_blocked_list(
+    # ==========================================================================
+    # Groups Domain Handlers
+    # ==========================================================================
+    async def search_groups(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        limit = args.get("limit", 10)
+        query = str(args.get("query", "")).strip()
+        if not query:
+            return {"total": 0, "groups": []}
         res = await self.http_client.get(
-            "/social/blocked",
-            params={"limit": limit},
+            "/search/groups",
+            params={"query": query, "limit": 5},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
             return self._error_result(
-                "get_my_blocked_list",
+                "search_groups",
                 res,
-                "Không thể lấy danh sách người dùng đã chặn lúc này.",
+                "Không thể tìm kiếm nhóm lúc này.",
             )
-        return res
+        groups = (
+            res.get("data") or res.get("groups") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"total": len(groups), "groups": groups[:5]}
 
-    # ==========================================================================
-    # Groups Domain Handlers
-    # ==========================================================================
     async def get_group_context(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        group_id = args.get("group_id") or (ctx.surface.entityId if ctx.surface else "")
+        group_id = str(args.get("group_id") or "").strip()
+        group_name = str(args.get("group_name") or "").strip()
+
+        if not group_id and ctx.surface and ctx.surface.screen.startswith("groups") and ctx.surface.entityId:
+            group_id = ctx.surface.entityId
+
+        if not group_id and group_name:
+            search_res = await self.http_client.get(
+                "/search/groups",
+                params={"query": group_name, "limit": 1},
+                auth_token=ctx.auth_token,
+            )
+            groups = (
+                search_res.get("data") or search_res.get("groups") or []
+                if isinstance(search_res, dict)
+                else (search_res if isinstance(search_res, list) else [])
+            )
+            if groups and isinstance(groups[0], dict):
+                group_id = str(groups[0].get("id") or groups[0].get("_id") or "").strip()
+
         if not group_id:
-            return {"error": "Không tìm thấy mã nhóm cần tra cứu thông tin."}
+            return {
+                "found": False,
+                "message": (
+                    f"Không tìm thấy nhóm nào phù hợp với tên '{group_name}'."
+                    if group_name
+                    else "Vui lòng cho biết tên nhóm cần tra cứu thông tin."
+                ),
+            }
+
         res = await self.http_client.get(
             f"/groups/{group_id}",
             auth_token=ctx.auth_token,
@@ -321,7 +382,7 @@ class MicroserviceToolHandlers:
         mood = args.get("mood", "thư giãn")
         res = await self.http_client.get(
             "/musics/recommendations",
-            params={"mood": mood},
+            params={"limit": 5},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
@@ -330,6 +391,8 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy gợi ý âm nhạc lúc này.",
             )
+        if isinstance(res, dict) and mood and "requestedMood" not in res:
+            return {**res, "requestedMood": mood}
         return res
 
     async def get_mindfulness_exercises(
@@ -374,18 +437,32 @@ class MicroserviceToolHandlers:
             if isinstance(res, dict)
             else (res if isinstance(res, list) else [])
         )
-        for item in raw_items[:limit]:
-            if isinstance(item, dict):
-                content = str(item.get("content", ""))
+        for raw in raw_items[:limit]:
+            if isinstance(raw, dict):
+                item = raw.get("item") if isinstance(raw.get("item"), dict) else raw
+                content = str(item.get("content") or "")
                 snippet = (content[:120] + "...") if len(content) > 120 else content
-                author = item.get("author") or {}
+                author = item.get("author") or item.get("user") or {}
+                full_name = " ".join(
+                    part.strip()
+                    for part in (author.get("firstName"), author.get("lastName"))
+                    if isinstance(part, str) and part.strip()
+                )
+                media = item.get("mediaPreviews") or []
+                thumb = (
+                    media[0].get("url")
+                    if isinstance(media, list) and media and isinstance(media[0], dict)
+                    else item.get("thumbnailUrl")
+                )
                 posts_data.append(
                     {
-                        "id": item.get("id") or item.get("_id"),
+                        "id": item.get("postId") or item.get("id") or raw.get("id") or raw.get("_id"),
                         "authorName": author.get("name")
                         or author.get("username")
+                        or full_name
                         or "Người dùng Sentimeta",
                         "content": snippet,
+                        "thumbnailUrl": thumb,
                         "likeCount": item.get("reactionCount")
                         or item.get("reactions")
                         or 0,
@@ -395,6 +472,30 @@ class MicroserviceToolHandlers:
                     }
                 )
         return {"posts": posts_data}
+
+    async def search_posts(
+        self, args: dict[str, Any], ctx: ToolExecutionContext
+    ) -> Any:
+        query = str(args.get("query", "")).strip()
+        if not query:
+            return {"total": 0, "posts": []}
+        res = await self.http_client.get(
+            "/search/posts",
+            params={"query": query, "limit": 5},
+            auth_token=ctx.auth_token,
+        )
+        if isinstance(res, dict) and "_error" in res:
+            return self._error_result(
+                "search_posts",
+                res,
+                "Không thể tìm kiếm bài viết lúc này.",
+            )
+        items = (
+            res.get("data") or res.get("posts") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"total": len(items), "posts": items[:5]}
 
     async def get_my_posts_overview(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -411,17 +512,44 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy thông tin bài viết.",
             )
-        return res
+        items = (
+            res.get("data") or res.get("posts") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"total": len(items), "posts": items[:limit]}
 
     async def get_post_comments_summary(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        post_id = args.get("post_id") or (ctx.surface.entityId if ctx.surface else "")
+        post_id = str(args.get("post_id") or "").strip()
+        if not post_id and ctx.surface and ctx.surface.screen.startswith("posts") and ctx.surface.entityId:
+            post_id = ctx.surface.entityId
+
         if not post_id:
-            return {"error": "Không có mã post_id để xem bình luận."}
+            my_posts = await self.http_client.get(
+                "/posts/me",
+                params={"limit": 1},
+                auth_token=ctx.auth_token,
+            )
+            items = (
+                my_posts.get("data") or my_posts.get("posts") or []
+                if isinstance(my_posts, dict)
+                else (my_posts if isinstance(my_posts, list) else [])
+            )
+            if items and isinstance(items[0], dict):
+                post_id = str(items[0].get("id") or items[0].get("_id") or "").strip()
+
+        if not post_id:
+            return {
+                "total": 0,
+                "comments": [],
+                "message": "Bạn chưa có bài viết nào để tóm tắt bình luận.",
+            }
+
         res = await self.http_client.get(
             "/comments",
-            params={"postId": post_id, "limit": 5},
+            params={"rootId": post_id, "rootType": "POST", "limit": 5},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
@@ -430,7 +558,12 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy bình luận bài viết lúc này.",
             )
-        return res
+        items = (
+            res.get("data") or res.get("comments") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"postId": post_id, "total": len(items), "comments": items[:5]}
 
     async def get_my_saved_posts(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -447,7 +580,12 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy danh sách bài viết đã lưu lúc này.",
             )
-        return res
+        items = (
+            res.get("data") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"total": len(items), "savedPosts": items[:limit]}
 
     # ==========================================================================
     # Account & Safety Domain Handlers
@@ -467,7 +605,53 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy thông báo chưa đọc lúc này.",
             )
-        return res
+        items = (
+            res.get("data") or res.get("notifications") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        return {"total": len(items), "notifications": items[:limit]}
+
+    async def get_unread_messages_summary(
+        self, args: dict[str, Any], ctx: ToolExecutionContext
+    ) -> Any:
+        limit = min(args.get("limit", 10), 20)
+        res = await self.http_client.get(
+            "/chats/conversations",
+            params={"limit": limit},
+            auth_token=ctx.auth_token,
+        )
+        if isinstance(res, dict) and "_error" in res:
+            return self._error_result(
+                "get_unread_messages_summary",
+                res,
+                "Không thể kiểm tra tin nhắn chưa đọc lúc này.",
+            )
+        items = (
+            res.get("data") or res.get("conversations") or []
+            if isinstance(res, dict)
+            else (res if isinstance(res, list) else [])
+        )
+        unread_convs = []
+        total_unread = 0
+        for conv in items:
+            if not isinstance(conv, dict):
+                continue
+            unread = int(conv.get("unreadCount") or 0)
+            if unread > 0:
+                total_unread += unread
+                unread_convs.append(
+                    {
+                        "id": conv.get("id") or conv.get("_id"),
+                        "name": conv.get("name") or conv.get("title") or "Cuộc trò chuyện",
+                        "unreadCount": unread,
+                    }
+                )
+        return {
+            "totalConversations": len(items),
+            "totalUnreadMessages": total_unread,
+            "unreadConversations": unread_convs[:5],
+        }
 
     async def get_my_privacy_settings(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -481,23 +665,6 @@ class MicroserviceToolHandlers:
                 "get_my_privacy_settings",
                 res,
                 "Không thể lấy cài đặt quyền riêng tư vào lúc này.",
-            )
-        return res
-
-    async def get_my_moderation_history(
-        self, args: dict[str, Any], ctx: ToolExecutionContext
-    ) -> Any:
-        limit = args.get("limit", 5)
-        res = await self.http_client.get(
-            "/reports",
-            params={"limit": limit},
-            auth_token=ctx.auth_token,
-        )
-        if isinstance(res, dict) and "_error" in res:
-            return self._error_result(
-                "get_my_moderation_history",
-                res,
-                "Không thể lấy lịch sử kiểm duyệt lúc này.",
             )
         return res
 
@@ -515,7 +682,7 @@ def register_production_handlers(
         "get_friend_recommendations", handlers.get_friend_recommendations
     )
     dispatcher.register_handler("get_user_relationship", handlers.get_user_relationship)
-    dispatcher.register_handler("get_my_blocked_list", handlers.get_my_blocked_list)
+    dispatcher.register_handler("search_groups", handlers.search_groups)
     dispatcher.register_handler("get_group_context", handlers.get_group_context)
     dispatcher.register_handler("get_my_groups", handlers.get_my_groups)
     dispatcher.register_handler("get_group_invitations", handlers.get_group_invitations)
@@ -533,6 +700,7 @@ def register_production_handlers(
         "get_mindfulness_exercises", handlers.get_mindfulness_exercises
     )
     dispatcher.register_handler("get_trending_posts", handlers.get_trending_posts)
+    dispatcher.register_handler("search_posts", handlers.search_posts)
     dispatcher.register_handler("get_my_posts_overview", handlers.get_my_posts_overview)
     dispatcher.register_handler(
         "get_post_comments_summary", handlers.get_post_comments_summary
@@ -542,8 +710,8 @@ def register_production_handlers(
         "get_my_unread_notifications", handlers.get_my_unread_notifications
     )
     dispatcher.register_handler(
-        "get_my_privacy_settings", handlers.get_my_privacy_settings
+        "get_unread_messages_summary", handlers.get_unread_messages_summary
     )
     dispatcher.register_handler(
-        "get_my_moderation_history", handlers.get_my_moderation_history
+        "get_my_privacy_settings", handlers.get_my_privacy_settings
     )
