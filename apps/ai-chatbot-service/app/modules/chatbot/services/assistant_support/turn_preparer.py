@@ -810,7 +810,13 @@ class TurnPreparer:
         # invent product details when retrieval found no trusted evidence.
         if (
             not final_contexts
-            and not has_tools
+            and (
+                not has_tools
+                or (
+                    scope_decision.state == "in_domain_unknown"
+                    and turn_mode != TurnMode.USER_DATA
+                )
+            )
             and not is_mental_health_turn
             and not is_memory_recall_turn
         ):

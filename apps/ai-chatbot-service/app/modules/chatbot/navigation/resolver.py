@@ -114,9 +114,7 @@ _DATA_RETRIEVAL_INDICATORS = (
     "binh luan",
     "co id",
     "ma id",
-    "danh sach",
     "chua doc",
-    "bang tin",
     "moi khong",
     "dang la gi",
     "hien tai cua",
@@ -200,6 +198,10 @@ class NavResolver:
                 suggested_reply="Mình mở trang tìm kiếm cho bạn với từ khóa này nhé:",
             )
 
+        is_view_data_prefix = is_view_data_request(normalized)
+        is_explicit_command = normalized.startswith(_COMMAND_PREFIXES)
+        is_command = is_view_data_prefix or is_explicit_command
+
         # Data retrieval inquiry check: "cho tôi biết...", "liệt kê...", "có bao nhiêu..." or entity ID queries are data queries, not navigation commands
         padded_norm = f" {normalized} "
         has_entity_id = bool(
@@ -212,16 +214,17 @@ class NavResolver:
         )
         is_data_retrieval = (not is_howto) and (
             has_entity_id
-            or any(
-                f" {indicator} " in padded_norm
-                for indicator in _DATA_RETRIEVAL_INDICATORS
+            or (
+                not is_explicit_command
+                and any(
+                    f" {indicator} " in padded_norm
+                    for indicator in _DATA_RETRIEVAL_INDICATORS
+                )
             )
         )
         if is_data_retrieval:
             return NavDecision(path="none")
 
-        is_view_data_prefix = is_view_data_request(normalized)
-        is_command = is_view_data_prefix or normalized.startswith(_COMMAND_PREFIXES)
         is_full_policy = str(ai_policy or "").strip().upper() == "FULL"
 
         # 2. Score all destinations against normalized text
@@ -316,16 +319,6 @@ class NavResolver:
             return None
 
         target_type_raw = match.group(1) or ""
-        # Let dedicated search_users / search_groups / search_posts tools handle typed searches
-        if target_type_raw in {
-            "nguoi dung",
-            "ban be",
-            "ban",
-            "nhom",
-            "group",
-            "bai viet",
-        }:
-            return None
         raw_query_norm = match.group(2).strip()
 
         # Sanitize conversational suffixes ("nhé", "đi", "với", "ạ") and surrounding quotes

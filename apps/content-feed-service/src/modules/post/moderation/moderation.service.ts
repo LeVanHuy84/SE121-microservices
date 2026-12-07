@@ -442,12 +442,7 @@ export class ModerationService {
 
     const rows = await this.contentModerationRepository
       .createQueryBuilder("m")
-      .select([
-        "m.userId",
-        "m.action",
-        "m.label",
-        "m.createdAt",
-      ])
+      .select(["m.userId", "m.action", "m.label", "m.createdAt"])
       .where("m.userId IN (:...userIds)", { userIds: uniqueIds })
       .andWhere("m.action IN (:...actions)", {
         actions: [
