@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 
 from app.modules.chatbot.navigation.telemetry import (
     IntentTelemetryService,

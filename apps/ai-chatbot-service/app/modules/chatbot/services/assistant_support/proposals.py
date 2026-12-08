@@ -188,35 +188,58 @@ def extract_cards(
                     or data.get("users")
                     or data.get("recommendations")
                     or data.get("requests")
+                    or data.get("data")
                     or []
                 )
             elif isinstance(data, list):
                 user_list = data
             for u in user_list[:2]:
                 if isinstance(u, dict):
+                    nested = (
+                        u.get("user")
+                        or u.get("sender")
+                        or u.get("requester")
+                        or u.get("profile")
+                    )
+                    profile = nested if isinstance(nested, dict) else u
+                    profile_name = " ".join(
+                        part.strip()
+                        for part in (
+                            profile.get("firstName"),
+                            profile.get("lastName"),
+                        )
+                        if isinstance(part, str) and part.strip()
+                    )
                     u_name = (
-                        u.get("name")
+                        profile.get("name")
+                        or profile.get("displayName")
+                        or profile.get("fullName")
                         or u.get("senderName")
-                        or u.get("username")
+                        or profile_name
+                        or profile.get("username")
                         or "Người dùng"
                     )
+                    username = profile.get("username") or u.get("username")
+                    mutual_count = u.get("mutualFriends") or profile.get("mutualFriends") or 0
                     u_sub = (
-                        f"@{u['username']}"
-                        if u.get("username")
+                        f"@{username}"
+                        if username
                         else (
-                            f"{u.get('mutualFriends', 0)} bạn chung"
-                            if u.get("mutualFriends")
+                            f"{mutual_count} bạn chung"
+                            if mutual_count
                             else "Thành viên Sentimeta"
                         )
                     )
                     canonical_user_id = (
-                        u.get("id")
+                        profile.get("id")
+                        or u.get("id")
                         or u.get("userId")
                         or u.get("requesterId")
                         or u.get("senderId")
                         or u.get("targetUserId")
                     )
-                    username_or_id = u.get("username") or canonical_user_id or ""
+                    username_or_id = username or canonical_user_id or ""
+                    avatar_url = profile.get("avatarUrl") or u.get("avatarUrl")
                     inline_action = (
                         None
                         if is_tier_b_request
@@ -237,14 +260,14 @@ def extract_cards(
                                 cardType="profile",
                                 title=u_name,
                                 subtitle=u_sub,
-                                imageUrl=u.get("avatarUrl"),
+                                imageUrl=avatar_url,
                                 actionUrl=f"/profile/{username_or_id}"
                                 if username_or_id
                                 else "/friends",
                                 actionLabel="Xem trang cá nhân",
                                 metadata={
                                     "userId": canonical_user_id,
-                                    "username": u.get("username"),
+                                    "username": username,
                                     "destinationId": "profile",
                                     "entityId": canonical_user_id,
                                     "interactionMode": (
@@ -260,6 +283,7 @@ def extract_cards(
 
         # 2. Group cards
         elif name in (
+            "search_groups",
             "get_group_context",
             "get_my_groups",
             "get_group_recommendations",
@@ -271,13 +295,15 @@ def extract_cards(
                     data.get("groups")
                     or data.get("recommendations")
                     or data.get("invitations")
+                    or data.get("data")
                     or [data]
                 )
             elif isinstance(data, list):
                 group_list = data
-            for g in group_list[:2]:
-                if isinstance(g, dict) and (g.get("id") or g.get("name")):
-                    g_name = g.get("name") or "Nhóm cộng đồng"
+            for raw_g in group_list[:2]:
+                g = raw_g.get("group") if isinstance(raw_g, dict) and isinstance(raw_g.get("group"), dict) else raw_g
+                if isinstance(g, dict) and (g.get("id") or g.get("groupId") or g.get("name")):
+                    g_name = g.get("name") or g.get("groupName") or "Nhóm cộng đồng"
                     m_count = g.get("memberCount") or g.get("membersCount") or 0
                     g_sub = (
                         f"{m_count} thành viên" if m_count else "Cộng đồng Sentimeta"
@@ -334,6 +360,18 @@ def extract_cards(
                 if isinstance(t, dict):
                     t_title = t.get("title") or t.get("name") or "Bài hát thư giãn"
                     t_artist = t.get("artist") or "Nghệ sĩ Sentimeta"
+                    cover_obj = t.get("coverImage")
+                    image_url = (
+                        (cover_obj.get("url") if isinstance(cover_obj, dict) else None)
+                        or t.get("coverUrl")
+                        or t.get("thumbnailUrl")
+                    )
+                    audio_obj = t.get("audio")
+                    preview_url = (
+                        (audio_obj.get("url") if isinstance(audio_obj, dict) else None)
+                        or t.get("previewUrl")
+                        or t.get("streamUrl")
+                    )
                     cards.append(
                         ShowCardAction(
                             label="Nghe thử",
@@ -341,14 +379,13 @@ def extract_cards(
                                 cardType="music",
                                 title=t_title,
                                 subtitle=t_artist,
-                                imageUrl=t.get("coverUrl") or t.get("thumbnailUrl"),
-                                actionUrl=t.get("previewUrl")
-                                or t.get("streamUrl")
-                                or f"/music/{t.get('id', '')}",
+                                imageUrl=image_url,
+                                actionUrl=preview_url or "/emotions",
                                 actionLabel="Nghe thử",
                                 metadata={
                                     "trackId": t.get("id"),
-                                    "previewUrl": t.get("previewUrl"),
+                                    "previewUrl": preview_url,
+                                    "genre": t.get("genre"),
                                 },
                             ),
                         )
@@ -357,6 +394,7 @@ def extract_cards(
         # 4. Post cards
         elif name in (
             "get_trending_posts",
+            "search_posts",
             "get_my_posts_overview",
             "get_my_saved_posts",
         ):
@@ -365,14 +403,31 @@ def extract_cards(
                 post_list = data.get("posts") or data.get("data") or [data]
             elif isinstance(data, list):
                 post_list = data
-            for p in post_list[:2]:
-                if isinstance(p, dict) and (p.get("id") or p.get("content")):
-                    p_author = p.get("authorName") or "Bài viết nổi bật"
-                    p_content = str(p.get("content", ""))
+            for raw_p in post_list[:2]:
+                p = raw_p.get("item") if isinstance(raw_p, dict) and isinstance(raw_p.get("item"), dict) else raw_p
+                if isinstance(p, dict) and (p.get("id") or p.get("postId") or p.get("content")):
+                    author = p.get("author") or p.get("user") or {}
+                    author_full_name = " ".join(
+                        part.strip()
+                        for part in (author.get("firstName"), author.get("lastName"))
+                        if isinstance(part, str) and part.strip()
+                    ) if isinstance(author, dict) else ""
+                    p_author = (
+                        p.get("authorName")
+                        or (author.get("name") or author.get("username") if isinstance(author, dict) else None)
+                        or author_full_name
+                        or "Bài viết nổi bật"
+                    )
+                    p_content = str(p.get("content") or "")
                     p_sub = (
                         (p_content[:75] + "...") if len(p_content) > 75 else p_content
                     )
-                    p_id = p.get("id") or ""
+                    p_id = p.get("postId") or p.get("id") or ""
+                    media = p.get("mediaPreviews") or []
+                    p_img = (
+                        p.get("thumbnailUrl")
+                        or (media[0].get("url") if isinstance(media, list) and media and isinstance(media[0], dict) else None)
+                    )
                     cards.append(
                         ShowCardAction(
                             label="Xem bài viết",
@@ -380,7 +435,7 @@ def extract_cards(
                                 cardType="post",
                                 title=p_author,
                                 subtitle=p_sub,
-                                imageUrl=p.get("thumbnailUrl"),
+                                imageUrl=p_img,
                                 actionUrl=f"/posts/{p_id}" if p_id else "/feed",
                                 actionLabel="Xem bài viết",
                                 metadata={"postId": p_id},

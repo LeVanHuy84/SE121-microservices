@@ -204,7 +204,9 @@ describe('MessageService', () => {
           },
         ],
       } as any),
-    ).rejects.toThrow(`File exceeds the file upload limit of ${maxFileSize} bytes`);
+    ).rejects.toThrow(
+      `File exceeds the file upload limit of ${maxFileSize} bytes`,
+    );
 
     expect(conversationModel.findById).not.toHaveBeenCalled();
   });

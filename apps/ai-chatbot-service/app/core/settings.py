@@ -1,5 +1,6 @@
 import os
 from math import isfinite
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -92,7 +93,7 @@ class Settings:
             "PHOBERT_MODERATION_ONNX_PATH", ""
         ).strip()
         self.MODERATION_HARD_BLOCK_THRESHOLD: float = float(
-            os.getenv("MODERATION_HARD_BLOCK_THRESHOLD", 0.8)
+            os.getenv("MODERATION_HARD_BLOCK_THRESHOLD", 0.5)
         )
         self.MERT_MUSIC_MODEL_PATH: str = os.getenv(
             "MERT_MUSIC_MODEL_PATH", "huyleit/mert-v1-95m-music-emotion-int8"
@@ -294,48 +295,24 @@ class Settings:
         )
         self.ES_NODE: str = os.getenv("ES_NODE", "http://localhost:9200").strip()
 
-        self.GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
-        self.CHATBOT_LLM_PROVIDER: str = (
-            os.getenv("CHATBOT_LLM_PROVIDER", "groq").strip().lower()
-        )
-        self.GROQ_MODEL: str = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b").strip()
-        self.GROQ_FAST_MODEL: str = os.getenv(
-            "GROQ_FAST_MODEL", "qwen/qwen3.8-27b"
-        ).strip()
-        os.environ.pop("GROQ_BASE_URL", None)
-        self.GROQ_TIMEOUT_SECONDS: float = float(os.getenv("GROQ_TIMEOUT_SECONDS", 5.0))
+        self.LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
+        self.LLM_BASE_URL = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
+        self.LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "").strip()
         self.CHATBOT_LLM_TIMEOUT_MS: int = int(
             os.getenv("CHATBOT_LLM_TIMEOUT_MS", 12000)
         )
         self.CHATBOT_MAX_CONCURRENT_LLM: int = int(
             os.getenv("CHATBOT_MAX_CONCURRENT_LLM", 32)
         )
-        self.GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", 1024))
-        self.GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", 0.2))
-        self.GROQ_TEMPERATURE_TASK: float = float(
-            os.getenv("GROQ_TEMPERATURE_TASK", 0.05)
-        )
-        self.OLLAMA_BASE_URL: str = (
-            os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-            .strip()
-            .rstrip("/")
-        )
-        self.OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen3:8b").strip()
-
-        # Multi-Provider Fallback & Circuit Breaker Settings
-        self.LLM_FALLBACK_ENABLED: bool = os.getenv(
-            "LLM_FALLBACK_ENABLED", "true"
+        self.LLM_FALLBACK_ENABLED = os.getenv(
+            "LLM_FALLBACK_ENABLED", "false"
         ).lower() in ("true", "1", "yes")
-        self.LLM_FALLBACK_PROVIDER: str = (
-            os.getenv("LLM_FALLBACK_PROVIDER", "gemini").strip().lower()
-        )
-        self.LLM_FALLBACK_API_KEY: str = os.getenv("LLM_FALLBACK_API_KEY", "").strip()
-        self.LLM_FALLBACK_BASE_URL: str = os.getenv(
-            "LLM_FALLBACK_BASE_URL",
-            "https://generativelanguage.googleapis.com/v1beta/openai/",
-        ).strip()
-        self.LLM_FALLBACK_MODEL: str = os.getenv(
-            "LLM_FALLBACK_MODEL", "gemini-2.5-flash"
+        self.LLM_FALLBACK_API_KEY = os.getenv("LLM_FALLBACK_API_KEY", "").strip()
+        self.LLM_FALLBACK_BASE_URL = os.getenv(
+            "LLM_FALLBACK_BASE_URL", ""
+        ).strip().rstrip("/")
+        self.LLM_FALLBACK_MODEL_NAME = os.getenv(
+            "LLM_FALLBACK_MODEL_NAME", ""
         ).strip()
         self.LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD: int = int(
             os.getenv("LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD", 3)
@@ -379,10 +356,31 @@ class Settings:
 
         self._validate()
 
-    def _validate(self):
-        if self.CHATBOT_LLM_PROVIDER not in {"groq", "ollama"}:
-            raise RuntimeError("CHATBOT_LLM_PROVIDER must be either 'groq' or 'ollama'")
+    def llm_configuration_error(self) -> str | None:
+        if self.CHATBOT_LLM_STUB_MODE:
+            return None
+        prefixes = ["LLM"]
+        if self.LLM_FALLBACK_ENABLED:
+            prefixes.append("LLM_FALLBACK")
+        for prefix in prefixes:
+            for suffix in ("API_KEY", "BASE_URL", "MODEL_NAME"):
+                name = f"{prefix}_{suffix}"
+                value = getattr(self, name)
+                if not value:
+                    return f"{name} is not set"
+                if suffix == "BASE_URL":
+                    try:
+                        url = urlsplit(value)
+                        if url.scheme in ("http", "https") and url.hostname and not (
+                            url.username or url.password or url.query or url.fragment
+                        ):
+                            continue
+                    except ValueError:
+                        pass
+                    return f"{name} must be an HTTP(S) API base URL"
+        return None
 
+    def _validate(self):
         if not (1 <= self.PORT <= 65535):
             raise RuntimeError("PORT must be between 1 and 65535")
 
@@ -609,36 +607,11 @@ class Settings:
         if not self.ES_NODE:
             raise RuntimeError("ES_NODE must not be empty")
 
-        if not self.GROQ_MODEL:
-            raise RuntimeError("GROQ_MODEL must not be empty")
-
-        if not self.GROQ_FAST_MODEL:
-            raise RuntimeError("GROQ_FAST_MODEL must not be empty")
-
-        if self.GROQ_TIMEOUT_SECONDS <= 0:
-            raise RuntimeError("GROQ_TIMEOUT_SECONDS must be positive")
-
         if self.CHATBOT_LLM_TIMEOUT_MS <= 0:
             raise RuntimeError("CHATBOT_LLM_TIMEOUT_MS must be positive")
 
         if self.CHATBOT_MAX_CONCURRENT_LLM <= 0:
             raise RuntimeError("CHATBOT_MAX_CONCURRENT_LLM must be positive")
-
-        if self.GROQ_MAX_TOKENS <= 0:
-            raise RuntimeError("GROQ_MAX_TOKENS must be positive")
-
-        if not isfinite(self.GROQ_TEMPERATURE):
-            raise RuntimeError("GROQ_TEMPERATURE must be finite")
-        if not (0 <= self.GROQ_TEMPERATURE <= 2):
-            raise RuntimeError("GROQ_TEMPERATURE must be between 0 and 2")
-
-        if not isfinite(self.GROQ_TEMPERATURE_TASK):
-            raise RuntimeError("GROQ_TEMPERATURE_TASK must be finite")
-        if not (0 <= self.GROQ_TEMPERATURE_TASK <= 2):
-            raise RuntimeError("GROQ_TEMPERATURE_TASK must be between 0 and 2")
-
-        if not (0 <= self.GROQ_TEMPERATURE <= 2):
-            raise RuntimeError("GROQ_TEMPERATURE must be between 0 and 2")
 
         if not self.PHOBERT_EMOTION_MODEL_PATH:
             raise RuntimeError("PHOBERT_EMOTION_MODEL_PATH must not be empty")

@@ -70,12 +70,12 @@ class StubProviderTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn('"occupation"', fact_gen.content)
 
-    def test_ready_endpoint_allows_stub_mode_without_groq_key(self) -> None:
+    def test_ready_endpoint_allows_stub_mode_without_llm_key(self) -> None:
         from app.main import app, settings as main_settings
 
         with (
             patch.object(main_settings, "CHATBOT_LLM_STUB_MODE", True),
-            patch.object(main_settings, "GROQ_API_KEY", ""),
+            patch.object(main_settings, "LLM_API_KEY", ""),
         ):
             client = TestClient(app)
             resp = client.get("/ready")
@@ -83,6 +83,28 @@ class StubProviderTests(unittest.IsolatedAsyncioTestCase):
             body = resp.json()
             self.assertEqual(body["status"], "ready")
             self.assertEqual(body["provider"], "stub")
+
+    def test_readiness_checks_primary_and_enabled_fallback_config(self) -> None:
+        from app.main import app, settings as main_settings
+
+        client = TestClient(app)
+        with (
+            patch.object(main_settings, "CHATBOT_LLM_STUB_MODE", False),
+            patch.object(main_settings, "LLM_API_KEY", "fake-key"),
+            patch.object(main_settings, "LLM_BASE_URL", "https://primary.example/v1"),
+            patch.object(main_settings, "LLM_MODEL_NAME", "primary-model"),
+            patch.object(main_settings, "LLM_FALLBACK_ENABLED", True),
+            patch.object(main_settings, "LLM_FALLBACK_API_KEY", ""),
+        ):
+            resp = client.get("/ready")
+            self.assertEqual(resp.status_code, 503)
+            self.assertEqual(
+                resp.json()["detail"]["reason"], "LLM_FALLBACK_API_KEY is not set"
+            )
+            with patch.object(main_settings, "LLM_FALLBACK_ENABLED", False):
+                resp = client.get("/ready")
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.json()["model"], "primary-model")
 
 
 if __name__ == "__main__":

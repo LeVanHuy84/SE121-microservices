@@ -71,6 +71,8 @@ _INTENT_DOMAIN_MAP: dict[str, str] = {
     "social": "social",
     "privacy": "account",
     "settings_support": "account",
+    "notification": "account",
+    "chat": "account",
     "auth": "account",
     "post": "content",
     "search": "content",
@@ -142,18 +144,44 @@ class ToolRouter:
             if is_howto_faq and not has_data_cue:
                 return []
 
+        norm_for_priority = normalize_for_guard(message) if message else ""
+        padded_msg = f" {norm_for_priority} " if norm_for_priority else ""
+
         mapped_intent_domains: list[str] = []
         for domain in matched_domains or ():
-            mapped_key = _INTENT_DOMAIN_MAP.get(str(domain).lower())
+            raw_domain = str(domain).lower()
+            if raw_domain == "search" and padded_msg:
+                if any(
+                    kw in padded_msg
+                    for kw in (" nguoi dung ", " nguoi ", " tai khoan ", " ban be ", " username ")
+                ):
+                    if "social" not in mapped_intent_domains:
+                        mapped_intent_domains.append("social")
+                elif any(kw in padded_msg for kw in (" nhom ", " group ", " cong dong ")):
+                    if "groups" not in mapped_intent_domains:
+                        mapped_intent_domains.append("groups")
+                elif any(kw in padded_msg for kw in (" bai viet ", " bai ", " post ")):
+                    if "content" not in mapped_intent_domains:
+                        mapped_intent_domains.append("content")
+                else:
+                    for fallback_domain in ("groups", "social", "content"):
+                        if fallback_domain not in mapped_intent_domains:
+                            mapped_intent_domains.append(fallback_domain)
+                continue
+            mapped_key = _INTENT_DOMAIN_MAP.get(raw_domain)
             if mapped_key and mapped_key not in mapped_intent_domains:
                 mapped_intent_domains.append(mapped_key)
 
-        # In mixed_support_app turns (e.g. "stress quá, gợi ý nhóm thiền"), prioritize
-        # explicit app domains ahead of emotions so the requested app tools are never truncated.
-        if turn_mode == "mixed_support_app" and "emotions" in mapped_intent_domains:
-            mapped_intent_domains = [
-                d for d in mapped_intent_domains if d != "emotions"
-            ] + ["emotions"]
+        # When search/app domains co-occur with 'emotions' (e.g. "tìm kiếm bài viết về cảm xúc"),
+        # keep explicit app domains ahead of emotions unless the user specifically asked for emotion tools.
+        if "emotions" in mapped_intent_domains and len(mapped_intent_domains) > 1:
+            if turn_mode == "mixed_support_app" or not any(
+                cue in padded_msg
+                for cue in (" tom tat cam xuc ", " xu huong ", " nhac ", " bai hat ", " hit tho ", " chanh niem ")
+            ):
+                mapped_intent_domains = [
+                    d for d in mapped_intent_domains if d != "emotions"
+                ] + ["emotions"]
 
         tier1_tools: list[ToolDefinition] = []
         for mapped_key in mapped_intent_domains:
@@ -178,8 +206,39 @@ class ToolRouter:
                 out = [t for t in out if t.policy_scope == "public"]
             return out
 
-        tier1_allowed = _filter_allowed(tier1_tools)
-        tier2_allowed = _filter_allowed(tier2_tools)
+        def _prioritize_by_message(tools: list[ToolDefinition]) -> list[ToolDefinition]:
+            if not norm_for_priority or len(tools) <= 1:
+                return tools
+            padded = f" {norm_for_priority} "
+            keyword_map: dict[str, tuple[str, ...]] = {
+                "search_users": (" tim nguoi ", " tim kiem nguoi ", " tim ban ", " username "),
+                "get_user_relationship": (" moi quan he ", " quan he "),
+                "search_groups": (" tim nhom ", " tim kiem nhom ", " nhom ve "),
+                "get_group_context": (
+                    " chi tiet nhom ",
+                    " quy tac nhom ",
+                    " thong tin nhom ",
+                    " thong tin chi tiet ",
+                    " quy tac ",
+                    " nhom ten ",
+                ),
+                "search_posts": (" tim bai viet ", " tim kiem bai viet ", " bai viet ve ", " bai viet noi ve ", " tim kiem cac bai viet "),
+                "get_post_comments_summary": (" binh luan ", " comment "),
+                "get_my_saved_posts": (" da luu ", " luu lai "),
+                "get_unread_messages_summary": (" tin nhan ", " chua doc "),
+            }
+            prioritized: list[ToolDefinition] = []
+            rest: list[ToolDefinition] = []
+            for tool in tools:
+                cues = keyword_map.get(tool.name)
+                if cues and any(kw in padded for kw in cues):
+                    prioritized.append(tool)
+                else:
+                    rest.append(tool)
+            return prioritized + rest
+
+        tier1_allowed = _prioritize_by_message(_filter_allowed(tier1_tools))
+        tier2_allowed = _prioritize_by_message(_filter_allowed(tier2_tools))
         global_allowed = _filter_allowed(global_tools)
 
         should_attach_action_tool = policy == "FULL" and bool(
@@ -238,7 +297,9 @@ class ToolRouter:
         if (
             screen.startswith("settings")
             or screen.startswith("privacy")
-            or screen.startswith("moderation")
+            or screen.startswith("notifications")
+            or screen.startswith("chat")
+            or screen.startswith("messages")
         ):
             return "account"
         if (

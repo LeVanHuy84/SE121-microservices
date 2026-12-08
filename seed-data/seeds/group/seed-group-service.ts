@@ -1,9 +1,14 @@
 import 'reflect-metadata';
 
 import * as dotenv from 'dotenv';
+import { Client as ElasticClient } from '@elastic/elasticsearch';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Client } from 'pg';
+import {
+  GROUP_INDEX,
+  GroupIndexMapping,
+} from '../../../apps/search-recommendation-service/src/modules/search/group/group.mapping';
 
 type RawMediaItem = {
   type: string;
@@ -223,6 +228,11 @@ const ENV_CANDIDATES = [
   resolve(ROOT_DIR, 'apps/user-social-service/.env.local'),
   resolve(ROOT_DIR, 'apps/user-social-service/.env'),
 ];
+const SEARCH_ENV_CANDIDATES = [
+  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env.production.local'),
+  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env.local'),
+  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env'),
+];
 const REQUIRED_TABLES = [
   'groups',
   'group_settings',
@@ -251,6 +261,22 @@ function loadGroupServiceEnv(): string {
   throw new Error(
     'Unable to find DATABASE_URL. Expected apps/user-social-service/.env.production.local, .env.local, or .env',
   );
+}
+
+function loadSearchServiceEnv(): string | null {
+  for (const envFile of SEARCH_ENV_CANDIDATES) {
+    if (!existsSync(envFile)) {
+      continue;
+    }
+
+    dotenv.config({ path: envFile });
+
+    if (process.env.ES_NODE) {
+      return envFile;
+    }
+  }
+
+  return process.env.ES_NODE ? 'process.env' : null;
 }
 
 function loadRawGroups(): RawGroupSeed[] {
@@ -567,6 +593,93 @@ function buildPgClient(): Client {
   return new Client({ connectionString: databaseUrl });
 }
 
+function buildElasticClient(): ElasticClient {
+  const node = process.env.ES_NODE;
+
+  if (!node) {
+    throw new Error(
+      'Unable to find ES_NODE. Expected apps/search-recommendation-service/.env.production.local, .env.local, or .env',
+    );
+  }
+
+  const username = process.env.ES_USER?.trim();
+  const password = process.env.ES_PASS?.trim();
+
+  return new ElasticClient({
+    node,
+    ...(username && password ? { auth: { username, password } } : {}),
+  });
+}
+
+type GroupElasticDoc = {
+  id: string;
+  name: string;
+  description: string | null;
+  avatarUrl: string | null;
+  privacy: string;
+  category: string;
+  tags: string[];
+  members: number;
+  createdAt: Date;
+};
+
+function buildGroupElasticDocuments(
+  groups: GroupSeedBundle['groups'],
+): GroupElasticDoc[] {
+  return groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    description: group.description,
+    avatarUrl: group.avatar?.url ?? group.owner?.avatarUrl ?? null,
+    privacy: group.privacy,
+    category: group.category,
+    tags: group.tags,
+    members: group.members,
+    createdAt: group.createdAt,
+  }));
+}
+
+async function seedGroupsToElastic(
+  elasticClient: ElasticClient,
+  documents: GroupElasticDoc[],
+): Promise<void> {
+  const exists = await elasticClient.indices.exists({ index: GROUP_INDEX });
+
+  if (exists) {
+    await elasticClient.indices.delete({ index: GROUP_INDEX });
+  }
+
+  await elasticClient.indices.create({
+    index: GROUP_INDEX,
+    mappings: GroupIndexMapping.mappings as Record<string, any>,
+  });
+
+  for (const chunk of chunkArray(documents, 200)) {
+    const operations = chunk.flatMap((document) => [
+      { index: { _index: GROUP_INDEX, _id: document.id } },
+      document,
+    ]);
+
+    const result = await elasticClient.bulk({
+      operations,
+      refresh: true,
+    });
+
+    if (!result.errors) {
+      continue;
+    }
+
+    const failedItems = result.items.filter((item) => {
+      const actionType = Object.keys(item)[0] as keyof typeof item;
+      return Boolean(item[actionType]?.error);
+    });
+
+    throw new Error(
+      `Bulk index failed for ${GROUP_INDEX} with ${failedItems.length} document(s)`,
+    );
+  }
+}
+
 function quoteIdent(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
@@ -665,13 +778,16 @@ async function insertRows(
 
 async function main(): Promise<void> {
   const envFile = loadGroupServiceEnv();
+  const searchEnvFile = loadSearchServiceEnv();
   const rawGroups = loadRawGroups();
   const generatedUserIds = loadGeneratedUserIds();
   const resolveUserId = createUserIdResolver(generatedUserIds);
   const seedBundle = buildSeedBundle(rawGroups, resolveUserId);
   const client = buildPgClient();
+  const elasticClient = buildElasticClient();
 
   await client.connect();
+  let committed = false;
 
   try {
     await client.query('BEGIN');
@@ -883,15 +999,22 @@ async function main(): Promise<void> {
     );
 
     await client.query('COMMIT');
+    committed = true;
+
+    const groupElasticDocs = buildGroupElasticDocuments(seedBundle.groups);
+    await seedGroupsToElastic(elasticClient, groupElasticDocs);
 
     console.log(
-      `Seeded group-service from ${DATA_FILE} using ${envFile}: ${seedBundle.groups.length} groups`,
+      `Seeded group-service from ${DATA_FILE} using ${envFile} and Elasticsearch (${GROUP_INDEX}) using ${searchEnvFile ?? 'env'}: ${seedBundle.groups.length} groups`,
     );
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (!committed) {
+      await client.query('ROLLBACK');
+    }
     throw error;
   } finally {
     await client.end();
+    await elasticClient.close();
   }
 }
 

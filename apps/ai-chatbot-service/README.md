@@ -5,7 +5,7 @@
 FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Responsible for multimodal emotion analysis (PhoBERT text emotion, FER image sentiment, MERT audio features), content moderation, and orchestrating the Dual-Domain AI Chatbot Assistant:
 
 1. **Sentimeta System Guidance & In-App Actions:** Guiding users through application features (`topic: huong-dan`), tracking active screen context (`SurfaceContext`), providing direct navigation (`NavigateAction`), interactive mini cards (`ShowCardAction` with Tier A inline actions & Tier B view-only safety downgrade), and zero-ambiguity global write action proposals guarded by **Zero Silent Mutation** (`ProposeAction`).
-2. **Stepped Mental Health Companion (Tiers 1–3) & Canonical `TurnMode` Orchestration:** Single-source-of-truth routing across 9 `TurnMode`s (`CRISIS`, `POLICY_RESTRICTED`, `NAVIGATION`, `MENTAL_HEALTH_PFA`, `MIXED_SUPPORT_APP`, `USER_DATA`, `APP_GUIDE`, `MENTAL_HEALTH_CBT`, `GENERAL_FALLBACK`) isolating RAG tiers, tool schemas, and clinical tone — delivering stepped psychological care from sub-50ms crisis intervention (Tier 1), acute psychological first aid (Tier 2 PFA Mode: Look - Listen - Link), to empathetic cognitive reframing (Tier 3 Socratic / CBT Mode) via a Cross-Lingual Hybrid RAG engine (Elasticsearch vector + BM25 with normalized RRF `(0.0, 1.0]` and bounded lexical scores `[0.0, 0.30]`), multi-session MongoDB memory v2, and true token-by-token Groq LLM streaming (TTFT < 800ms).
+2. **Stepped Mental Health Companion (Tiers 1–3) & Canonical `TurnMode` Orchestration:** Single-source-of-truth routing across 9 `TurnMode`s (`CRISIS`, `POLICY_RESTRICTED`, `NAVIGATION`, `MENTAL_HEALTH_PFA`, `MIXED_SUPPORT_APP`, `USER_DATA`, `APP_GUIDE`, `MENTAL_HEALTH_CBT`, `GENERAL_FALLBACK`) isolating RAG tiers, tool schemas, and clinical tone — delivering stepped psychological care from sub-50ms crisis intervention (Tier 1), acute psychological first aid (Tier 2 PFA Mode: Look - Listen - Link), to empathetic cognitive reframing (Tier 3 Socratic / CBT Mode) via a Cross-Lingual Hybrid RAG engine (Elasticsearch vector + BM25 with normalized RRF `(0.0, 1.0]` and bounded lexical scores `[0.0, 0.30]`), multi-session MongoDB memory v2, and true token-by-token LLM streaming (TTFT < 800ms).
 
 ## Interface
 
@@ -66,7 +66,7 @@ FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Re
   - Decoupled Queries: Dense vector search (`_search_vector`) uses the unexpanded `dense_query` (reusing Stage 2's `_query_cache` hit), while `_expand_mental_health_query()` keyword expansion is applied exclusively to `_search_bm25()`.
   - Normalized RRF & Bounded Lexical Tie-Breaker: Scores bounded in `(0.0, 1.0]` with lexical tie-breaker capped at `[0.0, 0.30]`.
 - **Isolated ML Executors & Lock-Free ONNX Inference**: `CHATBOT_ML_EXECUTOR` (`max_workers=4`) isolates interactive turn embeddings and Stage 2 `PhoBERTModerator` calls from background Kafka analysis and RAG batch indexing on `ANALYSIS_ML_EXECUTOR` (`max_workers=1`). `InferenceSession.run()` runs lock-free with `intra_op_num_threads=1` and `inter_op_num_threads=1`, while `AutoTokenizer` calls use `_tokenizer_lock`.
-- **Multi-Provider Circuit Breaker & Background Quota Isolation**: `ResilientLlmProvider` wraps `GroqProvider` (primary) and `OpenAICompatibleFallbackProvider` (Gemini/OpenAI via pooled `httpx.AsyncClient`, `UVICORN_WORKERS=1` in-memory circuit breaker). Pre-first-token SSE failures fail over transparently to fallback; mid-stream drops trip the breaker, emit a truncation notice, and `RespondCommand._finalize_streamed_response()` strips the footer and skips `FactExtractorService`. Background `FactExtractorService` is gated by `_SlidingWindowRateLimiter` (`FACT_EXTRACTOR_RPM_LIMIT`, `allow_paid_fallback=False`).
+- **Multi-Provider Circuit Breaker & Background Quota Isolation**: `ResilientLlmProvider` wraps the primary and optional fallback OpenAI-compatible endpoints (pooled `httpx.AsyncClient`, per-worker in-memory circuit breaker). Transient SSE failures before the first chunk fail over transparently to fallback; mid-stream drops trip the breaker, emit a truncation notice, and `RespondCommand._finalize_streamed_response()` strips the footer and skips `FactExtractorService`. Background `FactExtractorService` is gated by `_SlidingWindowRateLimiter` (`FACT_EXTRACTOR_RPM_LIMIT`, `allow_paid_fallback=False`).
 - **Zero Cross-Conversation Context Leakage**: Every conversation is strictly isolated by its resolved UUID; `"default"` is never returned or reused across distinct threads.
 - **Token-Budgeted Context Continuity**: Turns with $\le 1,500$ estimated tokens load full history; turns with $> 1,500$ tokens load the substantive anchor exchange, a system gap marker (`GAP_MARKER_TEXT`), and up to 3 recent turns within a 2,000-token hard ceiling.
 - **Multi-Session Quota & LRA Eviction**: Maximum 20 active conversations per user. Creating the 21st session synchronously marks the oldest active session as `status: "tombstoned"` and schedules an asynchronous cascade delete.
@@ -80,7 +80,7 @@ FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Re
 - Deletes all user records across MongoDB collections (`chat_conversations`, `chat_messages`, `user_memory_profiles`, `chatbot_action_audit_logs`) on `DELETE /history/me` / Kafka `user.removed` and deletes Redis emotion cache on Kafka `user.removed`.
 - Executes periodic batch deletion sweeps for tombstoned and 90-day inactive conversations and messages.
 - Emits real-time emergency events to Kafka (`chatbot.crisis.alert`).
-- Makes outbound HTTPS requests to Groq Cloud API for LLM completions.
+- Makes outbound requests to the configured OpenAI-compatible endpoint for LLM completions.
 
 ## Verification
 
@@ -103,7 +103,7 @@ FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Re
   ```bash
   .venv/bin/python -m unittest discover -s tests -p "test_*.py"
   ```
-- **2-Layer Live Verification (Cross-Service Integration & Groq Smoke):**
+- **2-Layer Live Verification (Cross-Service Integration & LLM Smoke):**
   1. Start baseline infrastructure and verify `DATABASE_URL` (PostgreSQL) and `MONGO_URL` (MongoDB):
      ```bash
      docker-compose up -d redis elasticsearch kafka
@@ -116,7 +116,7 @@ FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Re
      ```bash
      npm --workspace=ai-chatbot-service run test:live:layer1
      ```
-  4. Run Layer 2 (opt-in real Groq smoke suite, requires `GROQ_API_KEY`):
+  4. Run Layer 2 (opt-in real LLM smoke suite, requires the three `LLM_*` endpoint variables):
      ```bash
      npm --workspace=ai-chatbot-service run test:live:layer2
      ```
@@ -141,7 +141,7 @@ FastAPI-based Python microservice acting as the core AI engine for Sentimeta. Re
 | Primary Database | MongoDB (`chat_conversations`, `chat_messages`, `user_memory_profiles`), Elasticsearch (RAG Vector Search)                                         |
 | Cache & Memory   | Redis (Split-field emotion hashes: `chatbot:emotion:acute:{user_id}` & read-only `emotion:longitudinal:{user_id}`; chat history in MongoDB)        |
 | Message Broker   | Kafka (emits crisis alerts to `crisis-alerts`; consumes `user-events` for account deletion purge and `analysis-result-events` for emotion updates) |
-| LLM Provider     | `ResilientLlmProvider`: Groq primary (`Llama-3`) with circuit-breaker failover to Gemini/OpenAI (`OpenAICompatibleFallbackProvider`)               |
+| LLM Provider     | `ResilientLlmProvider`: Configurable OpenAI-compatible primary endpoint with optional circuit-breaker failover               |
 
 ---
 
@@ -178,18 +178,19 @@ INTERNAL_SERVICE_KEY=chatbot-internal-secret    # Required for gateway authentic
 PROPOSAL_HMAC_KEY=                              # Required in production for signing proposalToken
 PROPOSAL_TOKEN_TTL_SECONDS=900                  # 15-minute TTL for proposalToken
 TOOL_ENABLE_MOCK_FALLBACKS=false                # Must be false when APP_ENV=production
-GROQ_API_KEY=gsk_your_real_key_here             # Primary Groq API key (Required)
+LLM_API_KEY=
+LLM_BASE_URL=
+LLM_MODEL_NAME=
 CHATBOT_DB_ENABLED=true                         # Enable database connectivity
 MONGO_URL=mongodb://localhost:27017             # Local DB URI
 CHATBOT_REDIS_URL=redis://localhost:6379/0
 ES_NODE=http://localhost:9200
 
 # Multi-Provider LLM Circuit Breaker & Fallback
-LLM_FALLBACK_ENABLED=true
-LLM_FALLBACK_PROVIDER=gemini                    # "gemini" | "openai"
-LLM_FALLBACK_API_KEY=                           # Required for fallback (disabled if blank)
-LLM_FALLBACK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_FALLBACK_MODEL=gemini-2.5-flash
+LLM_FALLBACK_ENABLED=false
+LLM_FALLBACK_API_KEY=
+LLM_FALLBACK_BASE_URL=
+LLM_FALLBACK_MODEL_NAME=
 LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD=3
 LLM_CIRCUIT_BREAKER_COOLDOWN_SECONDS=30.0
 FACT_EXTRACTOR_RPM_LIMIT=10                     # Sliding-window RPM cap for background fact extraction
@@ -199,6 +200,17 @@ UNIT_TEST_MODE=false
 CHATBOT_REDIS_ENABLED=true
 MOCK_EXTERNAL_MODELS=false
 ```
+
+Set the three primary endpoint variables and restart the AI service to switch
+models or providers. Use the API base URL, such as `https://api.groq.com/openai/v1`,
+and a model that supports streaming, tool calls and JSON object responses.
+For a local Ollama endpoint without authentication, set `LLM_API_KEY=local` and
+`LLM_BASE_URL=http://localhost:11434/v1`. Set all three fallback endpoint
+variables if you enable `LLM_FALLBACK_ENABLED`.
+
+For existing deployments, move `GROQ_API_KEY` and `GROQ_MODEL` into the
+corresponding `LLM_*` settings and supply the base URL. Rename
+`LLM_FALLBACK_MODEL` to `LLM_FALLBACK_MODEL_NAME` if using fallback.
 
 > **Operational Constraint (`workers=1`)**: `ResilientLlmProvider` maintains an in-memory circuit breaker. Run Uvicorn with a single worker (`--workers 1` / `UVICORN_WORKERS=1`) so circuit-breaker state (`CLOSED`/`OPEN`/`HALF_OPEN`) and `_SlidingWindowRateLimiter` remain consistent across requests.
 
@@ -263,11 +275,11 @@ env PYTHONPATH=. .venv/bin/python -m unittest tests/unit/test_chatbot_memory_v2.
 Automatically spins up Elasticsearch (memory-limited to 256MB), MongoDB, and Redis via Testcontainers to test real read/write operations:
 
 ```bash
-env PYTHONPATH=. INTERNAL_SERVICE_KEY=x GROQ_API_KEY=x CHATBOT_DB_ENABLED=true .venv/bin/python -m pytest tests/test_integration.py -v
+env PYTHONPATH=. INTERNAL_SERVICE_KEY=x CHATBOT_DB_ENABLED=true .venv/bin/python -m pytest tests/test_integration.py -v
 ```
 
 ### 6.3. Core AI Model Tests
 
 ```bash
-env PYTHONPATH=. INTERNAL_SERVICE_KEY=x GROQ_API_KEY=x .venv/bin/python -m pytest tests/test_emotion_aware.py tests/test_crisis_guard.py -v
+env PYTHONPATH=. INTERNAL_SERVICE_KEY=x .venv/bin/python -m pytest tests/test_emotion_aware.py tests/test_crisis_guard.py -v
 ```

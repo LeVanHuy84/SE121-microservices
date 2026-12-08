@@ -268,7 +268,6 @@ class FactExtractorService:
                     generation = await self.provider.generate(
                         prompt,
                         request,
-                        model=settings.GROQ_FAST_MODEL,
                         json_mode=True,
                         allow_paid_fallback=False,
                     )

@@ -703,10 +703,10 @@ class TurnPreparer:
             )
 
         # Step 5: Cross-Lingual Hybrid RAG & Stage 2 Grounding Gate
-        if working_request.contexts:
-            candidate_contexts = cmd._dedupe_contexts(working_request.contexts)
-        elif is_memory_recall_turn or allowed_rag_tiers == ():
+        if is_memory_recall_turn or allowed_rag_tiers == ():
             candidate_contexts = []
+        elif working_request.contexts:
+            candidate_contexts = cmd._dedupe_contexts(working_request.contexts)
         else:
             resolved_topic_anchor = (
                 prev_topic_anchor
@@ -810,6 +810,13 @@ class TurnPreparer:
         # invent product details when retrieval found no trusted evidence.
         if (
             not final_contexts
+            and (
+                not has_tools
+                or (
+                    scope_decision.state == "in_domain_unknown"
+                    and turn_mode != TurnMode.USER_DATA
+                )
+            )
             and not is_mental_health_turn
             and not is_memory_recall_turn
         ):

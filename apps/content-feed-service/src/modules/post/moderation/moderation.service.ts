@@ -8,13 +8,17 @@ import {
   ContentModerationDTO,
   FinalDecision,
   GetMyModerationQuery,
+  ModerationAction,
   ModerationAppealResponseDTO,
+  ModerationLabel,
   ModerationRecordDetailDTO,
   PageResponse,
   PostResponseDTO,
   ShareResponseDTO,
   SystemRole,
   TargetType,
+  TrustLevel,
+  UserTrustStatsDTO,
 } from "@repo/dtos";
 import { plainToInstance } from "class-transformer";
 import { Comment } from "src/entities/comment.entity";
@@ -418,6 +422,114 @@ export class ModerationService {
     }
 
     return null;
+  }
+
+  async getUserTrustStatsBatch(
+    userIds: string[],
+  ): Promise<Record<string, UserTrustStatsDTO>> {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return {};
+    }
+
+    const windowDays = 30;
+    const cutoff = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+    const severeLabels = new Set<ModerationLabel>([
+      ModerationLabel.ILLEGAL_PORN,
+      ModerationLabel.GRAPHIC_VIOLENCE,
+      ModerationLabel.WEAPON_THREAT,
+    ]);
+
+    const rows = await this.contentModerationRepository
+      .createQueryBuilder("m")
+      .select(["m.userId", "m.action", "m.label", "m.createdAt"])
+      .where("m.userId IN (:...userIds)", { userIds: uniqueIds })
+      .andWhere("m.action IN (:...actions)", {
+        actions: [
+          ModerationAction.HARD_BLOCK,
+          ModerationAction.ALLOW_WITH_WARNING,
+        ],
+      })
+      .andWhere("(m.finalDecision IS NULL OR m.finalDecision != :restored)", {
+        restored: FinalDecision.NO_VIOLATION,
+      })
+      .getMany();
+
+    const grouped = new Map<string, ContentModeration[]>();
+    for (const id of uniqueIds) {
+      grouped.set(id, []);
+    }
+    for (const row of rows) {
+      grouped.get(row.userId)?.push(row);
+    }
+
+    const result: Record<string, UserTrustStatsDTO> = {};
+
+    for (const [userId, records] of grouped.entries()) {
+      let recentHardBlockCount = 0;
+      let recentHateSpeechCount = 0;
+      let recentSevereViolationCount = 0;
+      let recentWarningCount = 0;
+
+      let totalHardBlockCount = 0;
+      let totalHateSpeechCount = 0;
+      let totalWarningCount = 0;
+
+      let hardBlockPenalty = 0;
+
+      for (const r of records) {
+        const isRecent = new Date(r.createdAt) >= cutoff;
+        const isHateSpeech = r.label === ModerationLabel.HATE_SPEECH;
+        const isSevere = r.label ? severeLabels.has(r.label) : false;
+
+        if (r.action === ModerationAction.HARD_BLOCK) {
+          totalHardBlockCount += 1;
+          if (isHateSpeech) totalHateSpeechCount += 1;
+
+          if (isRecent) {
+            recentHardBlockCount += 1;
+            if (isSevere) {
+              recentSevereViolationCount += 1;
+              hardBlockPenalty += 30;
+            } else if (isHateSpeech) {
+              recentHateSpeechCount += 1;
+              hardBlockPenalty += 15;
+            } else {
+              hardBlockPenalty += 15;
+            }
+          }
+        } else if (r.action === ModerationAction.ALLOW_WITH_WARNING) {
+          totalWarningCount += 1;
+          if (isRecent) {
+            recentWarningCount += 1;
+          }
+        }
+      }
+
+      const warningPenalty = Math.min(15, recentWarningCount * 3);
+      const trustScore = Math.max(0, 100 - hardBlockPenalty - warningPenalty);
+      const trustLevel =
+        trustScore >= 80
+          ? TrustLevel.GOOD
+          : trustScore >= 50
+            ? TrustLevel.WARNING
+            : TrustLevel.HIGH_RISK;
+
+      result[userId] = {
+        trustScore,
+        trustLevel,
+        windowDays,
+        recentHardBlockCount,
+        recentHateSpeechCount,
+        recentSevereViolationCount,
+        recentWarningCount,
+        totalHardBlockCount,
+        totalHateSpeechCount,
+        totalWarningCount,
+      };
+    }
+
+    return result;
   }
 
   private mapToContentModerationDTO(

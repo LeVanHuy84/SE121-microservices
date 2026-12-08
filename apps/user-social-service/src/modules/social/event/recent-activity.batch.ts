@@ -68,7 +68,16 @@ export class RecentActivityBatch {
             },
           };
 
-          await this.notificationService.sendNotification(message);
+          const sent = await this.buffer.sendWithNotificationCooldown(
+            activity,
+            () => this.notificationService.sendNotification(message),
+          );
+          if (!sent) {
+            this.logger.debug(
+              `Skipped ${type}:${targetId} during notification cooldown`,
+            );
+            return { status: "drop" as const, activityKey, activity };
+          }
           this.logger.debug(`Sent ${type}:${targetId}`);
           return { status: "sent" as const, activityKey, activity };
         } catch (error) {

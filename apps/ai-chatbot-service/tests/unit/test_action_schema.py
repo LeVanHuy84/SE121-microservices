@@ -2,7 +2,6 @@ import os
 import unittest
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 
 from pydantic import ValidationError
 

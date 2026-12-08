@@ -45,6 +45,11 @@ export class ModerationController {
     return this.moderationService.getModerationRecordsByAdmin(query);
   }
 
+  @TcpMessagePattern("moderation.admin.get-user-trust-stats")
+  async getUserTrustStatsBatch(@Payload() userIds: string[]) {
+    return this.moderationService.getUserTrustStatsBatch(userIds);
+  }
+
   @TcpMessagePattern("moderation.create-appeal")
   async createAppeal(
     @Payload()

@@ -15,11 +15,16 @@ export class GetNotificationQueryDto extends CursorPaginationDTO {
   category?: NotificationCategory;
 
   @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(
+    ({ obj, key }) => {
+      // Implicit conversion turns the nonempty string 'false' into true.
+      const value: unknown = obj[key];
+      if (value === 'true' || value === true) return true;
+      if (value === 'false' || value === false) return false;
+      return value;
+    },
+    { toClassOnly: true },
+  )
   @IsBoolean()
   isRead?: boolean;
 }

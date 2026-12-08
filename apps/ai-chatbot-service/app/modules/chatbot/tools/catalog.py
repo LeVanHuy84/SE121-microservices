@@ -67,16 +67,23 @@ GET_USER_RELATIONSHIP = ToolDefinition(
     name="get_user_relationship",
     domain="social",
     target_service="user-social-service",
-    description="Kiểm tra mối quan hệ giữa người dùng hiện tại và một người dùng khác (đã kết bạn, đang chờ, hoặc chưa kết bạn).",
+    description=(
+        "Kiểm tra mối quan hệ giữa người dùng hiện tại và một người dùng khác "
+        "(đã kết bạn, đang chờ, hoặc chưa kết bạn) theo tên hoặc ID."
+    ),
     parameters={
         "type": "object",
         "properties": {
+            "target_name": {
+                "type": "string",
+                "description": "Tên hiển thị hoặc username của người dùng cần kiểm tra quan hệ",
+            },
             "target_user_id": {
                 "type": "string",
-                "description": "Mã định danh (ID) của người dùng cần kiểm tra quan hệ",
-            }
+                "description": "Mã ID của người dùng nếu đã biết từ ngữ cảnh hoặc lượt tra cứu trước",
+            },
         },
-        "required": ["target_user_id"],
+        "required": [],
     },
 )
 
@@ -116,41 +123,45 @@ SEARCH_USERS = ToolDefinition(
     },
 )
 
-GET_MY_BLOCKED_LIST = ToolDefinition(
-    name="get_my_blocked_list",
-    domain="social",
-    target_service="user-social-service",
-    description="Lấy danh sách các tài khoản người dùng mà tôi đang chặn.",
+# ==============================================================================
+# Domain 2: Groups (group-service & search-recommendation-service)
+# ==============================================================================
+SEARCH_GROUPS = ToolDefinition(
+    name="search_groups",
+    domain="groups",
+    target_service="search-recommendation-service",
+    policy_scope="public",
+    description="Tìm kiếm các nhóm cộng đồng trên mạng xã hội theo tên hoặc chủ đề quan tâm.",
     parameters={
         "type": "object",
         "properties": {
-            "limit": {
-                "type": "integer",
-                "description": "Số lượng tối đa (mặc định 10)",
-                "default": 10,
+            "query": {
+                "type": "string",
+                "description": "Từ khóa tên nhóm hoặc chủ đề cần tìm",
             }
         },
-        "required": [],
+        "required": ["query"],
     },
 )
 
-# ==============================================================================
-# Domain 2: Groups (group-service)
-# ==============================================================================
 GET_GROUP_CONTEXT = ToolDefinition(
     name="get_group_context",
     domain="groups",
     target_service="group-service",
-    description="Lấy thông tin chi tiết, quy tắc, admin và trạng thái thành viên của một nhóm cụ thể.",
+    description="Lấy thông tin chi tiết, quy tắc, admin và trạng thái thành viên của một nhóm cụ thể theo tên nhóm hoặc ngữ cảnh đang xem.",
     parameters={
         "type": "object",
         "properties": {
+            "group_name": {
+                "type": "string",
+                "description": "Tên nhóm cần xem thông tin chi tiết",
+            },
             "group_id": {
                 "type": "string",
-                "description": "Mã ID của nhóm cần xem thông tin",
-            }
+                "description": "Mã ID của nhóm (tự động lấy từ màn hình hiện tại nếu có)",
+            },
         },
-        "required": ["group_id"],
+        "required": [],
     },
 )
 
@@ -309,16 +320,34 @@ GET_POST_COMMENTS_SUMMARY = ToolDefinition(
     name="get_post_comments_summary",
     domain="content",
     target_service="content-feed-service",
-    description="Lấy tóm tắt nội dung và các ý kiến chính trong bình luận của một bài viết cụ thể.",
+    description="Lấy tóm tắt nội dung và các ý kiến chính trong bình luận của bài viết đang xem hoặc bài viết gần nhất của tôi.",
     parameters={
         "type": "object",
         "properties": {
             "post_id": {
                 "type": "string",
-                "description": "Mã ID của bài viết cần tóm tắt bình luận",
+                "description": "Mã ID bài viết (không bắt buộc; mặc định lấy bài đang xem hoặc bài gần nhất)",
             }
         },
-        "required": ["post_id"],
+        "required": [],
+    },
+)
+
+SEARCH_POSTS = ToolDefinition(
+    name="search_posts",
+    domain="content",
+    target_service="search-recommendation-service",
+    policy_scope="public",
+    description="Tìm kiếm bài viết trên mạng xã hội theo từ khóa, nội dung hoặc chủ đề.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Từ khóa hoặc chủ đề bài viết cần tìm",
+            }
+        },
+        "required": ["query"],
     },
 )
 
@@ -392,25 +421,25 @@ GET_MY_PRIVACY_SETTINGS = ToolDefinition(
     },
 )
 
-GET_MY_MODERATION_HISTORY = ToolDefinition(
-    name="get_my_moderation_history",
+GET_UNREAD_MESSAGES_SUMMARY = ToolDefinition(
+    name="get_unread_messages_summary",
     domain="account",
-    target_service="moderation-service",
-    description="Lấy lịch sử các bài viết hoặc bình luận của tôi từng bị hệ thống cảnh báo hoặc kiểm duyệt.",
+    target_service="chat-service",
+    description="Lấy tổng số tin nhắn chưa đọc và tóm tắt các cuộc trò chuyện có tin nhắn mới.",
     parameters={
         "type": "object",
         "properties": {
             "limit": {
                 "type": "integer",
-                "description": "Số lượng bản ghi tối đa (mặc định 5)",
-                "default": 5,
+                "description": "Số lượng cuộc trò chuyện tối đa cần kiểm tra (mặc định 10)",
+                "default": 10,
             }
         },
         "required": [],
     },
 )
 
-# Registry of all 21 tools
+# Registry of all 22 tools
 ALL_TOOLS: dict[str, ToolDefinition] = {
     # Social
     GET_MY_FRIENDS.name: GET_MY_FRIENDS,
@@ -418,8 +447,8 @@ ALL_TOOLS: dict[str, ToolDefinition] = {
     GET_MY_FRIEND_REQUESTS.name: GET_MY_FRIEND_REQUESTS,
     GET_FRIEND_RECOMMENDATIONS.name: GET_FRIEND_RECOMMENDATIONS,
     GET_USER_RELATIONSHIP.name: GET_USER_RELATIONSHIP,
-    GET_MY_BLOCKED_LIST.name: GET_MY_BLOCKED_LIST,
     # Groups
+    SEARCH_GROUPS.name: SEARCH_GROUPS,
     GET_GROUP_CONTEXT.name: GET_GROUP_CONTEXT,
     GET_MY_GROUPS.name: GET_MY_GROUPS,
     GET_GROUP_INVITATIONS.name: GET_GROUP_INVITATIONS,
@@ -431,13 +460,14 @@ ALL_TOOLS: dict[str, ToolDefinition] = {
     GET_MINDFULNESS_EXERCISES.name: GET_MINDFULNESS_EXERCISES,
     # Content
     GET_TRENDING_POSTS.name: GET_TRENDING_POSTS,
+    SEARCH_POSTS.name: SEARCH_POSTS,
     GET_MY_POSTS_OVERVIEW.name: GET_MY_POSTS_OVERVIEW,
     GET_POST_COMMENTS_SUMMARY.name: GET_POST_COMMENTS_SUMMARY,
     GET_MY_SAVED_POSTS.name: GET_MY_SAVED_POSTS,
     # Account
     GET_MY_UNREAD_NOTIFICATIONS.name: GET_MY_UNREAD_NOTIFICATIONS,
     GET_MY_PRIVACY_SETTINGS.name: GET_MY_PRIVACY_SETTINGS,
-    GET_MY_MODERATION_HISTORY.name: GET_MY_MODERATION_HISTORY,
+    GET_UNREAD_MESSAGES_SUMMARY.name: GET_UNREAD_MESSAGES_SUMMARY,
 }
 
 DOMAIN_TOOLS: dict[str, list[ToolDefinition]] = {
@@ -447,10 +477,10 @@ DOMAIN_TOOLS: dict[str, list[ToolDefinition]] = {
         GET_MY_FRIEND_REQUESTS,
         GET_FRIEND_RECOMMENDATIONS,
         GET_USER_RELATIONSHIP,
-        GET_MY_BLOCKED_LIST,
     ],
     "groups": [
         GET_MY_GROUPS,
+        SEARCH_GROUPS,
         GET_GROUP_RECOMMENDATIONS,
         GET_GROUP_INVITATIONS,
         GET_GROUP_CONTEXT,
@@ -463,14 +493,15 @@ DOMAIN_TOOLS: dict[str, list[ToolDefinition]] = {
     ],
     "content": [
         GET_TRENDING_POSTS,
+        SEARCH_POSTS,
         GET_MY_POSTS_OVERVIEW,
         GET_POST_COMMENTS_SUMMARY,
         GET_MY_SAVED_POSTS,
     ],
     "account": [
         GET_MY_UNREAD_NOTIFICATIONS,
+        GET_UNREAD_MESSAGES_SUMMARY,
         GET_MY_PRIVACY_SETTINGS,
-        GET_MY_MODERATION_HISTORY,
     ],
 }
 

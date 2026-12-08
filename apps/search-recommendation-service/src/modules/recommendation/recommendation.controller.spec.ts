@@ -14,7 +14,9 @@ describe('RecommendationController', () => {
     queryService = { query: jest.fn().mockResolvedValue({ candidates: [] }) };
     cacheService = {};
     groupRecommendationService = {
-      queryGroupRecommendations: jest.fn().mockResolvedValue({ candidates: [] }),
+      queryGroupRecommendations: jest
+        .fn()
+        .mockResolvedValue({ candidates: [] }),
     };
 
     const module: TestingModule = await Test.createTestingModule({

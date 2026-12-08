@@ -91,10 +91,11 @@ class ToolDispatcher:
     Phase 2 Guarantee: Strictly Read-Only operations.
     """
 
-    def __init__(self, default_timeout_seconds: float = 2.0):
+    def __init__(self, default_timeout_seconds: float = 2.0, *, use_stubs: bool = True):
         self.default_timeout_seconds = default_timeout_seconds
         self._handlers: dict[str, ToolHandler] = {}
-        self._register_default_handlers()
+        if use_stubs:
+            self._register_default_handlers()
 
     def register_handler(self, tool_name: str, handler: ToolHandler) -> None:
         self._handlers[tool_name] = handler
@@ -392,7 +393,6 @@ class ToolDispatcher:
         self.register_handler("get_my_friend_requests", stub_friend_requests)
         self.register_handler("get_friend_recommendations", stub_friend_recommendations)
         self.register_handler("get_user_relationship", stub_user_relationship)
-        self.register_handler("get_my_blocked_list", stub_blocked_list)
         self.register_handler("get_group_context", stub_group_context)
         self.register_handler("get_my_groups", stub_my_groups)
         self.register_handler("get_group_invitations", stub_group_invitations)
@@ -406,10 +406,9 @@ class ToolDispatcher:
         self.register_handler("get_my_saved_posts", stub_saved_posts)
         self.register_handler("get_my_unread_notifications", stub_unread_notifications)
         self.register_handler("get_my_privacy_settings", stub_privacy_settings)
-        self.register_handler("get_my_moderation_history", stub_moderation_history)
 
 
-tool_dispatcher = ToolDispatcher()
+tool_dispatcher = ToolDispatcher(use_stubs=False)
 
 from app.modules.chatbot.tools.handlers import register_production_handlers  # noqa: E402
 

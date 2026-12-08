@@ -39,7 +39,8 @@
     "seed:sync-users": "ts-node -r tsconfig-paths/register --project apps/post-service/tsconfig.json seed-data/seeds/randomize-seed-users.ts",
     "seed:distress": "node seed-data/seeds/set-user-distressed.js",
     "seed:loadtest": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-loadtest-feed.ts",
-    "seed:prod:feed": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-prod-feed.ts"
+    "seed:prod:feed": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-prod-feed.ts",
+    "seed:prod:feed:reset": "ts-node -r tsconfig-paths/register --project apps/content-feed-service/tsconfig.json seed-data/seeds/seed-prod-feed.ts --reset"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",

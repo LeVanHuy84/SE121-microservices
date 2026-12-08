@@ -95,14 +95,14 @@ def get_health_status():
 
 @app.get("/ready")
 def get_readiness_status():
-    if not settings.CHATBOT_LLM_STUB_MODE and not settings.GROQ_API_KEY:
+    if reason := settings.llm_configuration_error():
         raise HTTPException(
             status_code=503,
             detail={
                 "status": "not_ready",
                 "service": "ai-chatbot-service",
-                "provider": "groq",
-                "reason": "GROQ_API_KEY is not set",
+                "provider": "openai-compatible",
+                "reason": reason,
             },
         )
 
@@ -122,10 +122,10 @@ def get_readiness_status():
     return {
         "status": "ready",
         "service": "ai-chatbot-service",
-        "provider": "stub" if settings.CHATBOT_LLM_STUB_MODE else "groq",
+        "provider": "stub" if settings.CHATBOT_LLM_STUB_MODE else "openai-compatible",
         "model": "stub-deterministic"
         if settings.CHATBOT_LLM_STUB_MODE
-        else settings.GROQ_MODEL,
+        else settings.LLM_MODEL_NAME,
         "navigator": {
             "status": "ready",
             "destinations_count": destinations_count,

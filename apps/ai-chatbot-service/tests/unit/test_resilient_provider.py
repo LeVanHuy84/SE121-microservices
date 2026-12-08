@@ -1,19 +1,18 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from app.modules.chatbot.schemas import AssistantRespondRequest
 from app.modules.chatbot.services.assistant_support.turn_preparer import TurnPreparer
 from app.modules.chatbot.services.emotion_context import EmotionSnapshot
 from app.modules.chatbot.services.fact_extractor import FactExtractorService
 from app.providers.base import LlmChunk, LlmGeneration
+from app.providers.openai_compatible_provider import OpenAICompatibleProvider
 from app.providers.resilient_provider import (
     STREAM_TRUNCATION_NOTICE,
     CircuitOpenSkippedError,
-    OpenAICompatibleFallbackProvider,
     ResilientLlmProvider,
-    get_default_llm_provider,
 )
 
 
@@ -22,53 +21,11 @@ class _RateLimitError(Exception):
 
 
 class TestResilientProvider(unittest.IsolatedAsyncioTestCase):
-    def test_gemini_25_flash_payload_disables_thinking_and_raises_max_tokens(
-        self,
-    ) -> None:
-        fb = OpenAICompatibleFallbackProvider(
-            api_key="test-key",
-            model="gemini-2.5-flash",
-            provider_name="gemini",
-        )
-        req = AssistantRespondRequest(userId="u1", message="Xin chào")
-        payload = fb._build_payload(
-            "Xin chào",
-            req,
-            resolved_model="gemini-2.5-flash",
-            stream=False,
-            json_mode=False,
-        )
-        self.assertEqual(payload.get("reasoning_effort"), "none")
-        self.assertGreaterEqual(payload["max_tokens"], 2048)
-
-    def test_default_primary_bypasses_retry_when_fallback_enabled(self) -> None:
-        with_fb = ResilientLlmProvider(
-            fallback=OpenAICompatibleFallbackProvider(api_key="test-key")
-        )
-        self.assertTrue(getattr(with_fb.primary, "_bypass_retry", False))
-
-        without_fb = ResilientLlmProvider(
-            fallback=OpenAICompatibleFallbackProvider(api_key="")
-        )
-        self.assertFalse(getattr(without_fb.primary, "_bypass_retry", True))
-
-    def test_ollama_is_selected_as_the_primary_provider(self) -> None:
-        from app.core.settings import settings
-
-        with patch.object(settings, "CHATBOT_LLM_PROVIDER", "ollama"):
-            provider = get_default_llm_provider()
-
-        self.assertIsInstance(provider, OpenAICompatibleFallbackProvider)
-        self.assertEqual(provider.provider_name, "ollama")
-        self.assertEqual(provider.base_url, settings.OLLAMA_BASE_URL)
-        self.assertEqual(provider.model, settings.OLLAMA_MODEL)
-
     async def test_capability_detection_uses_build_messages_for_resilient_provider(
         self,
     ) -> None:
         provider = ResilientLlmProvider(
             primary=MagicMock(),
-            fallback=OpenAICompatibleFallbackProvider(api_key=""),
         )
         self.assertTrue(getattr(provider, "supports_chat_messages", False))
 
@@ -126,8 +83,7 @@ class TestResilientProvider(unittest.IsolatedAsyncioTestCase):
 
         primary = MagicMock()
         primary.stream = _primary_stream
-        fallback = MagicMock(spec=OpenAICompatibleFallbackProvider)
-        fallback.is_enabled = True
+        fallback = MagicMock(spec=OpenAICompatibleProvider)
         fallback.stream = _fallback_stream
 
         provider = ResilientLlmProvider(
@@ -149,8 +105,7 @@ class TestResilientProvider(unittest.IsolatedAsyncioTestCase):
             yield LlmChunk(content="Phần đầu ", model="llama", provider="groq")
             raise RuntimeError("Connection dropped mid-stream")
 
-        fallback = MagicMock(spec=OpenAICompatibleFallbackProvider)
-        fallback.is_enabled = True
+        fallback = MagicMock(spec=OpenAICompatibleProvider)
         fallback.stream = MagicMock()
 
         primary = MagicMock()
@@ -178,8 +133,7 @@ class TestResilientProvider(unittest.IsolatedAsyncioTestCase):
                 content='{"set":{},"unset":[]}', model="m", provider="groq"
             )
         )
-        fallback = MagicMock(spec=OpenAICompatibleFallbackProvider)
-        fallback.is_enabled = True
+        fallback = MagicMock(spec=OpenAICompatibleProvider)
         fallback.generate = AsyncMock()
 
         provider = ResilientLlmProvider(

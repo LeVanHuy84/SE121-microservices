@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectRedis } from "@nestjs-modules/ioredis";
 import Redis from "ioredis";
+import { randomUUID } from "node:crypto";
 
 export type SocialActivityType = "friendship_request" | "friendship_accept";
 
@@ -15,6 +16,7 @@ export class RecentActivityBufferService {
   private readonly logger = new Logger(RecentActivityBufferService.name);
   private readonly ttlSeconds = 300;
   private readonly processingTtlSeconds = 300;
+  private readonly notificationCooldownSeconds = 300;
 
   constructor(@InjectRedis() private readonly redis: Redis) {}
 
@@ -56,6 +58,46 @@ export class RecentActivityBufferService {
     } while (cursor !== "0");
 
     return keys;
+  }
+
+  async sendWithNotificationCooldown(
+    activity: RecentSocialActivity,
+    send: () => Promise<void>,
+  ): Promise<boolean> {
+    // Keep cooldown keys outside the batch's pending and processing namespace.
+    const key = `social:notification:cooldown:${this.getLogicalKey(activity)}`;
+    const claim = randomUUID();
+    const acquired = await this.redis.set(
+      key,
+      claim,
+      "EX",
+      this.notificationCooldownSeconds,
+      "NX",
+    );
+    if (!acquired) {
+      return false;
+    }
+
+    try {
+      await send();
+      return true;
+    } catch (error) {
+      // Release only this attempt's claim so the batch can retry a failed send.
+      try {
+        await this.redis.eval(
+          "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
+          1,
+          key,
+          claim,
+        );
+      } catch (releaseError) {
+        this.logger.error(
+          "Failed to release notification cooldown claim",
+          releaseError,
+        );
+      }
+      throw error;
+    }
   }
 
   async addRecentActivity(activity: RecentSocialActivity) {

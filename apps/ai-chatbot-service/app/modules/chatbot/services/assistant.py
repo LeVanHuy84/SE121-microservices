@@ -219,12 +219,34 @@ class RespondCommand:
 
     async def _read_friends(self, turn: PreparedTurn) -> AssistantRespondData | None:
         request = turn.working_request
-        if request.aiPolicy != "FULL" or not any(
-            tool["function"]["name"] == "get_my_friends" for tool in turn.active_tools
-        ):
+        if request.aiPolicy != "FULL":
             return None
 
         message = normalize_for_guard(request.message)
+        wants_count = bool(
+            re.fullmatch(
+                r"(?:cho (?:toi|minh|em) biet )?(?:(?:hien tai|bay gio) )?"
+                r"(?:toi|minh|em|tao) "
+                r"(?:(?:hien|dang|hien tai) )?co (?:bao nhieu|may) (?:nguoi )?ban be"
+                r"(?: tren sentimeta)?(?: vay| roi| a)?",
+                message,
+            )
+            or re.fullmatch(r"(?:so luong|tong so) ban be cua (?:toi|minh|em)", message)
+            or re.match(
+                r"^(?:vi sao|tai sao|sao) ban (?:nghi|noi|bao) "
+                r"(?:toi|minh|em) co \d+ ban be\b",
+                message,
+            )
+        )
+        wants_requests = bool(
+            re.fullmatch(
+                r"(?:(?:kiem tra|xem)(?: (?:giup|ho|gium)(?: (?:toi|minh|em))?)?(?: xem)? )?"
+                r"(?:(?:toi|minh|em) (?:dang )?co (?:bao nhieu )?)?"
+                r"(?:loi moi|yeu cau) ket ban(?: (?:cua (?:toi|minh|em)|dang cho))?"
+                r"(?: nao)?(?: khong)?(?: vay| a)?",
+                message,
+            )
+        )
         wants_list = bool(
             re.match(
                 r"^(?:(?:cho (?:toi|minh|em)|(?:toi|minh|em) muon) )?"
@@ -238,12 +260,17 @@ class RespondCommand:
                 message,
             )
         )
-        if not (wants_list or wants_latest):
+        has_friends_tool = any(
+            tool["function"]["name"] == "get_my_friends" for tool in turn.active_tools
+        )
+        if not (
+            wants_count or wants_requests or (has_friends_tool and (wants_list or wants_latest))
+        ):
             return None
 
         result = await self.dispatcher.dispatch(
-            "get_my_friends",
-            {"limit": 5 if wants_list else 1},
+            "get_my_friend_requests" if wants_requests else "get_my_friends",
+            {"limit": 10 if wants_requests else 5 if wants_list else 1},
             ToolExecutionContext(
                 user_id=request.userId,
                 surface=request.surface,
@@ -252,8 +279,31 @@ class RespondCommand:
             ),
         )
         reply = "Mình chưa thể lấy danh sách bạn bè lúc này. Bạn thử lại sau nhé."
-        if result.success and isinstance(result.data, dict):
-            friends = result.data.get("friends", [])
+        data = result.data if result.success and isinstance(result.data, dict) else {}
+        if wants_requests:
+            reply = "Mình chưa thể xác minh lời mời kết bạn của bạn lúc này."
+            requests = data.get("data")
+            has_next = data.get("hasNextPage")
+            if (
+                isinstance(requests, list)
+                and all(isinstance(item, str) and item.strip() for item in requests)
+                and isinstance(has_next, bool)
+            ):
+                if requests:
+                    reply = (
+                        "Bạn có lời mời kết bạn đang chờ phản hồi."
+                        if has_next
+                        else f"Bạn có {len(requests)} lời mời kết bạn đang chờ phản hồi."
+                    )
+                elif not has_next:
+                    reply = "Bạn không có lời mời kết bạn nào đang chờ phản hồi."
+        elif wants_count:
+            reply = "Mình chưa thể xác minh tổng số bạn bè của bạn lúc này."
+            total = data.get("total")
+            if type(total) is int and total >= 0:
+                reply = f"Bạn hiện có {total} bạn bè."
+        elif isinstance(data.get("friends"), list):
+            friends = data["friends"]
             names = [
                 str(
                     friend.get("displayName")
@@ -362,15 +412,21 @@ class RespondCommand:
         tool_calls_tuple: tuple[Any, ...] = ()
         pending_actions = list(turn.pending_actions)
 
-        # If LLM requested tool calling, execute in parallel and synthesize in second pass
-        if hasattr(generation, "tool_calls") and generation.tool_calls:
-            tool_calls_tuple = tuple(generation.tool_calls)
+        # If LLM requested tool calling (or refused in USER_DATA despite having a zero-arg tool),
+        # execute in parallel and synthesize in second pass
+        effective_tool_calls = (
+            tuple(generation.tool_calls)
+            if hasattr(generation, "tool_calls") and generation.tool_calls
+            else self._maybe_auto_tool_call(turn, getattr(generation, "content", ""))
+        )
+        if effective_tool_calls:
+            tool_calls_tuple = effective_tool_calls
             (
                 followup_input,
                 generated_cards,
                 tool_results_list,
             ) = await self._build_tool_followup(
-                turn.messages_or_prompt, generation.tool_calls, turn.working_request
+                turn.messages_or_prompt, effective_tool_calls, turn.working_request
             )
             pending_actions.extend(generated_cards)
             try:
@@ -492,8 +548,8 @@ class RespondCommand:
             suggestedActions=pending_actions if not is_fallback_turn else [],
             cards=generated_cards if not is_fallback_turn else [],
             proposals=generated_proposals if not is_fallback_turn else [],
-            model=generation.model or settings.GROQ_MODEL,
-            provider=generation.provider or "groq",
+            model=generation.model or settings.LLM_MODEL_NAME,
+            provider=generation.provider or "openai-compatible",
             intent=resolved_intent,
             policyBlocked=is_blocked,
             requestId=request_id,
@@ -501,6 +557,39 @@ class RespondCommand:
             persisted=bool(persisted),
             conversationId=turn.conv_id,
         )
+
+    @staticmethod
+    def _maybe_auto_tool_call(
+        turn: Any, reply_text: str
+    ) -> tuple[ToolCallInfo, ...]:
+        """Fallback to the top zero-arg routed tool when LLM refuses in USER_DATA mode."""
+        if getattr(turn, "turn_mode", None) != "user_data":
+            return ()
+        active_tools = getattr(turn, "active_tools", None) or []
+        if not active_tools:
+            return ()
+        lowered = (reply_text or "").lower()
+        refusal_cues = (
+            "chưa có công cụ",
+            "không có công cụ",
+            "không thể kiểm tra trực tiếp",
+            "không thể truy cập",
+            "chưa thể truy cập",
+            "không thể xem trực tiếp",
+            "chưa thể tra cứu",
+            "chưa thể kiểm tra",
+        )
+        if not any(cue in lowered for cue in refusal_cues):
+            return ()
+        top_fn = active_tools[0].get("function") or {}
+        top_name = top_fn.get("name")
+        required = (top_fn.get("parameters") or {}).get("required") or []
+        if not top_name or required:
+            return ()
+        logger.info(
+            "Auto-invoking tool '%s' after USER_DATA refusal in LLM pass 1", top_name
+        )
+        return (ToolCallInfo(id="auto-tool-1", name=top_name, args={}),)
 
     def _supports_tools(self, active_tools: list[dict[str, Any]]) -> bool:
         return supports_tools(self.provider, active_tools)
@@ -807,6 +896,8 @@ class RespondCommand:
         stream_cards: list[ShowCardAction] = []
         stream_proposals: list[ProposeAction] = []
         full_reply_parts: list[str] = []
+        stream_model = settings.LLM_MODEL_NAME
+        stream_provider = "openai-compatible"
 
         try:
             tools_for_stream = turn.active_tools if turn.supports_tools else None
@@ -825,12 +916,17 @@ class RespondCommand:
                         return self.provider.stream(input_data, req)
                 return self.provider.stream(input_data, req)
 
+            buffer_pass1 = bool(tools_for_stream and turn.turn_mode == "user_data")
+            pass1_buffered_chunks: list[str] = []
+
             async with _LLM_SEMAPHORE:
                 async for chunk in _call_stream(
                     turn.messages_or_prompt,
                     turn.working_request,
                     tools_for_stream,
                 ):
+                    stream_model = chunk.model or stream_model
+                    stream_provider = chunk.provider or stream_provider
                     if chunk.tool_calls:
                         collected_tool_calls.extend(chunk.tool_calls)
                     if chunk.content:
@@ -838,21 +934,49 @@ class RespondCommand:
                         full_reply_parts.append(content)
                         filtered_text = filter_stream.process_chunk(content)
                         if filtered_text:
-                            yield AssistantRespondData(
-                                reply=filtered_text,
-                                sources=sources if first_yield else [],
-                                suggestedActions=pending_actions if first_yield else [],
-                                cards=stream_cards if first_yield else [],
-                                proposals=stream_proposals if first_yield else [],
-                                model=chunk.model or settings.GROQ_MODEL,
-                                provider=chunk.provider or "groq",
-                                requestId=request_id,
-                                latencyMs=round(
-                                    (time.perf_counter() - started_at) * 1000, 2
-                                ),
-                                conversationId=turn.conv_id,
-                            )
-                            first_yield = False
+                            if buffer_pass1:
+                                pass1_buffered_chunks.append(filtered_text)
+                            else:
+                                yield AssistantRespondData(
+                                    reply=filtered_text,
+                                    sources=sources if first_yield else [],
+                                    suggestedActions=pending_actions if first_yield else [],
+                                    cards=stream_cards if first_yield else [],
+                                    proposals=stream_proposals if first_yield else [],
+                                    model=stream_model,
+                                    provider=stream_provider,
+                                    requestId=request_id,
+                                    latencyMs=round(
+                                        (time.perf_counter() - started_at) * 1000, 2
+                                    ),
+                                    conversationId=turn.conv_id,
+                                )
+                                first_yield = False
+
+            if not collected_tool_calls and buffer_pass1:
+                auto_calls = self._maybe_auto_tool_call(
+                    turn, "".join(full_reply_parts)
+                )
+                if auto_calls:
+                    collected_tool_calls.extend(auto_calls)
+                    full_reply_parts.clear()
+                else:
+                    for buffered_text in pass1_buffered_chunks:
+                        yield AssistantRespondData(
+                            reply=buffered_text,
+                            sources=sources if first_yield else [],
+                            suggestedActions=pending_actions if first_yield else [],
+                            cards=stream_cards if first_yield else [],
+                            proposals=stream_proposals if first_yield else [],
+                            model=stream_model,
+                            provider=stream_provider,
+                            requestId=request_id,
+                            latencyMs=round(
+                                (time.perf_counter() - started_at) * 1000, 2
+                            ),
+                            conversationId=turn.conv_id,
+                        )
+                        first_yield = False
 
             # If tool calls were accumulated, execute second pass synthesis
             post_tool_metadata_emitted = False
@@ -889,6 +1013,8 @@ class RespondCommand:
                     async for chunk in self.provider.stream(
                         followup_input, turn.working_request
                     ):
+                        stream_model = chunk.model or stream_model
+                        stream_provider = chunk.provider or stream_provider
                         if chunk.content:
                             content = synthesis_markup.process_chunk(chunk.content)
                             full_reply_parts.append(content)
@@ -906,8 +1032,8 @@ class RespondCommand:
                                     else [],
                                     cards=stream_cards if emit_meta else [],
                                     proposals=stream_proposals if emit_meta else [],
-                                    model=chunk.model or settings.GROQ_MODEL,
-                                    provider=chunk.provider or "groq",
+                                    model=stream_model,
+                                    provider=stream_provider,
                                     requestId=request_id,
                                     latencyMs=round(
                                         (time.perf_counter() - started_at) * 1000, 2
@@ -971,8 +1097,8 @@ class RespondCommand:
                     suggestedActions=trailing_suggested if emit_meta else [],
                     cards=stream_cards if emit_meta else [],
                     proposals=stream_proposals if emit_meta else [],
-                    model=settings.GROQ_MODEL,
-                    provider="groq",
+                    model=stream_model,
+                    provider=stream_provider,
                     requestId=request_id,
                     latencyMs=round((time.perf_counter() - started_at) * 1000, 2),
                     conversationId=turn.conv_id,
@@ -994,8 +1120,8 @@ class RespondCommand:
                     ),
                     cards=stream_cards,
                     proposals=stream_proposals,
-                    model=settings.GROQ_MODEL,
-                    provider="groq",
+                    model=stream_model,
+                    provider=stream_provider,
                     requestId=request_id,
                     latencyMs=round((time.perf_counter() - started_at) * 1000, 2),
                     conversationId=turn.conv_id,
@@ -1043,7 +1169,10 @@ class RespondCommand:
             )
             return
 
-        full_reply = "".join(full_reply_parts)
+        if collected_tool_calls and post_tool_reply_parts:
+            full_reply = ToolMarkupFilter().process_chunk("".join(post_tool_reply_parts))
+        else:
+            full_reply = "".join(full_reply_parts)
         is_blocked = self._is_policy_blocked(request, full_reply)
         is_empty_fallback = False
         if (
@@ -1061,7 +1190,7 @@ class RespondCommand:
                 reply=EMPTY_REPLY_FALLBACK,
                 sources=sources if first_yield else [],
                 suggestedActions=[],
-                model=settings.GROQ_MODEL,
+                model=settings.LLM_MODEL_NAME,
                 provider="chatbot-service",
                 requestId=request_id,
                 latencyMs=round((time.perf_counter() - started_at) * 1000, 2),
@@ -1091,7 +1220,7 @@ class RespondCommand:
                 reply="",
                 sources=[],
                 suggestedActions=[],
-                model=settings.GROQ_MODEL,
+                model=settings.LLM_MODEL_NAME,
                 provider="chatbot-service",
                 requestId=request_id,
                 latencyMs=round((time.perf_counter() - started_at) * 1000, 2),

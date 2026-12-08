@@ -4,7 +4,6 @@ import unittest
 from datetime import datetime, timezone
 
 os.environ.setdefault("INTERNAL_SERVICE_KEY", "test-internal-key")
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 
 from app.modules.chatbot.repositories.chat_history import (
     ChatHistoryRepository,

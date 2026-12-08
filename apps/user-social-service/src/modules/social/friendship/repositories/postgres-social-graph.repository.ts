@@ -486,7 +486,14 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
 
     cachedFriends = cachedFriends.filter((id) => id !== this.EMPTY_FLAG);
 
-    return this.buildStringPage(cachedFriends, limit);
+    const page = this.buildStringPage(cachedFriends, limit);
+    if (!query.cursor && page.hasNextPage) {
+      page.total = await this.db.$count(
+        friendships,
+        eq(friendships.userId, userId),
+      );
+    }
+    return page;
   }
 
   private async rebuildFriendsCache(userId: string): Promise<void> {

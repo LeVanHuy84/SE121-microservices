@@ -1,9 +1,18 @@
 import * as fs from 'node:fs';
 import { resolve } from 'node:path';
+import { Client as ElasticClient } from '@elastic/elasticsearch';
 import * as dotenv from 'dotenv';
 import * as mongoose from 'mongoose';
 import Redis from 'ioredis';
 import { Client as PgClient } from 'pg';
+import {
+  POST_INDEX,
+  PostMapping,
+} from '../../apps/search-recommendation-service/src/modules/search/post/post.mapping';
+import {
+  USER_INDEX,
+  UserIndexMapping,
+} from '../../apps/search-recommendation-service/src/modules/search/user/user.mapping';
 
 const ROOT_DIR = resolve(__dirname, '../..');
 const GENERATED_USERS_FILE = resolve(__dirname, '../data/generated-users.json');
@@ -65,6 +74,31 @@ function parseNumericArg(flagName: string, fallback: number): number {
   }
   const parsed = Number(arg.slice(prefix.length));
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+async function deleteRedisKeysByPattern(
+  redis: Redis,
+  pattern: string,
+): Promise<number> {
+  let cursor = '0';
+  let deleted = 0;
+
+  do {
+    const [nextCursor, keys] = await redis.scan(
+      cursor,
+      'MATCH',
+      pattern,
+      'COUNT',
+      500,
+    );
+    cursor = nextCursor;
+
+    if (keys.length > 0) {
+      deleted += await redis.del(...keys);
+    }
+  } while (cursor !== '0');
+
+  return deleted;
 }
 
 function loadEnvFileMap(filePath: string): Record<string, string> {
@@ -174,6 +208,7 @@ function normalizePgEmotion(label?: string): string {
 }
 
 async function main() {
+  const reset = process.argv.includes('--reset');
   const numPosts = parseNumericArg('posts', DEFAULT_POST_COUNT);
   const feedItemsPerUser = parseNumericArg(
     'feed-items',
@@ -191,11 +226,11 @@ async function main() {
   const userSocialPgUrl = userSocialCfg.env.DATABASE_URL;
   const searchRecPgUrl = searchRecCfg.env.DATABASE_URL;
   const esNode = resolveHostForRunner(
-    searchRecCfg.env.ES_NODE || 'http://127.0.0.1:9200',
+    searchRecCfg.env.ES_NODE || process.env.ES_NODE || 'http://127.0.0.1:9200',
     'elasticsearch',
   );
-  const esUser = searchRecCfg.env.ES_USER;
-  const esPass = searchRecCfg.env.ES_PASS;
+  const esUser = searchRecCfg.env.ES_USER?.trim();
+  const esPass = searchRecCfg.env.ES_PASS?.trim();
   const redisCfg = buildRedisConfig(contentFeedCfg.env);
 
   if (!feedMongoUri) {
@@ -234,6 +269,7 @@ async function main() {
   console.log(`Generated users:     ${userIds.length}`);
   console.log(`Posts to seed:       ${numPosts}`);
   console.log(`Feed items / user:   ${effectiveFeedItemsPerUser}`);
+  console.log(`Reset mode:          ${reset ? 'ON' : 'OFF'}`);
   console.log(`Redis:               ${redisCfg.host}:${redisCfg.port}`);
   console.log(`Elasticsearch:       ${esNode}`);
 
@@ -292,11 +328,65 @@ async function main() {
   await searchRecPg.connect();
   console.log('Connected to PostgreSQL [search-recommendation-service].');
 
+  const elasticClient = new ElasticClient({
+    node: esNode,
+    ...(esUser && esPass ? { auth: { username: esUser, password: esPass } } : {}),
+  });
+
   try {
     const postSnapshotCol = feedConn.collection('post_snapshots');
     const feedItemCol = feedConn.collection('feed_items');
     const emotionProfileCol = emotionConn.collection('user_emotion_profiles');
     const emotionSnapshotCol = emotionConn.collection('user_emotion_snapshots');
+
+    if (reset) {
+      console.log('\n[--reset] Clearing existing posts, feeds, and trending Redis...');
+      const resetCandidates = [
+        'posts',
+        'post_stats',
+        'comments',
+        'comment_stats',
+        'reactions',
+        'shares',
+        'share_stats',
+        'edit_histories',
+        'post_group_info',
+        'reports',
+      ];
+      const existingTablesRes = await feedPg.query<{ table_name: string }>(
+        `
+          SELECT table_name
+          FROM information_schema.tables
+          WHERE table_schema = current_schema()
+            AND table_name = ANY($1::text[])
+        `,
+        [resetCandidates],
+      );
+      const tableNames = existingTablesRes.rows.map((row) => row.table_name);
+      if (tableNames.length > 0) {
+        const quotedTables = tableNames
+          .map((t) => `"${t.replaceAll('"', '""')}"`)
+          .join(', ');
+        await feedPg.query(
+          `TRUNCATE TABLE ${quotedTables} RESTART IDENTITY CASCADE`,
+        );
+        console.log(`[--reset] Truncated PostgreSQL tables: ${tableNames.join(', ')}`);
+      }
+
+      const deletedSnapshots = await postSnapshotCol.deleteMany({});
+      const deletedFeedItems = await feedItemCol.deleteMany({});
+      console.log(
+        `[--reset] Deleted MongoDB docs: ${deletedSnapshots.deletedCount} post_snapshots, ${deletedFeedItems.deletedCount} feed_items.`,
+      );
+
+      await redis.del('post:score');
+      const deletedRedis =
+        (await deleteRedisKeysByPattern(redis, 'post:rank:*')) +
+        (await deleteRedisKeysByPattern(redis, 'post:meta:*')) +
+        (await deleteRedisKeysByPattern(redis, 'post:engagement:*')) +
+        (await deleteRedisKeysByPattern(redis, 'post:emotion:*:score'));
+      console.log(`[--reset] Cleared Redis trending keys (post:score + ${deletedRedis} keys).`);
+    }
 
     // 1. Ensure users, profiles & friendships for generated users in user-social-service
     console.log('\nEnsuring generated users & friendships in user-social-service...');
@@ -361,15 +451,18 @@ async function main() {
       const rank = idx + 1;
       const viralFactor = Math.floor(12000 / Math.pow(rank, 0.42));
       const noise = (idx * 37) % 73;
-      const reactions = Math.max(10, viralFactor + noise);
-      const comments = Math.floor(reactions * 0.2);
-      const shares = Math.floor(reactions * 0.08);
-      const likes = Math.floor(reactions * 0.65);
-      const loves = Math.floor(reactions * 0.2);
-      const hahas = Math.floor(reactions * 0.08);
-      const wows = Math.floor(reactions * 0.04);
-      const sads = dominant === 'sadness' ? Math.floor(reactions * 0.25) : idx % 3;
-      const angrys = dominant === 'anger' ? Math.floor(reactions * 0.2) : idx % 2;
+      const baseReactions = Math.max(10, viralFactor + noise);
+      const comments = 0;
+      const shares = 0;
+      const likes = Math.floor(baseReactions * 0.65);
+      const loves = Math.floor(baseReactions * 0.2);
+      const hahas = Math.floor(baseReactions * 0.08);
+      const wows = Math.floor(baseReactions * 0.04);
+      const sads =
+        dominant === 'sadness' ? Math.floor(baseReactions * 0.25) : idx % 3;
+      const angrys =
+        dominant === 'anger' ? Math.floor(baseReactions * 0.2) : idx % 2;
+      const reactions = likes + loves + hahas + wows + sads + angrys;
 
       return {
         _id: new mongoose.Types.ObjectId(),
@@ -578,10 +671,12 @@ async function main() {
 
     // 4. Personal Feed (feed_items) for generated users
     console.log('\nSeeding personal feed_items for generated users...');
-    await feedItemCol.deleteMany({
-      userId: { $in: userIds },
-      postId: { $regex: '^99999999-9999-4999-8999-' },
-    });
+    if (!reset) {
+      await feedItemCol.deleteMany({
+        userId: { $in: userIds },
+        postId: { $regex: '^99999999-9999-4999-8999-' },
+      });
+    }
 
     const feedItemDocs: Array<{
       userId: string;
@@ -803,78 +898,127 @@ async function main() {
       console.log(`Seeded ${rawMusic.length} music tracks into music_features.`);
     }
 
-    // 7. Index posts into Elasticsearch
-    try {
-      console.log(`\nIndexing ${snapshotDocs.length} posts into Elasticsearch at ${esNode}...`);
-      const authHeaders: Record<string, string> = {};
-      if (esUser && esPass) {
-        const token = Buffer.from(`${esUser}:${esPass}`).toString('base64');
-        authHeaders.Authorization = `Basic ${token}`;
-      }
+    // 7. Index posts & users into Elasticsearch
+    console.log(
+      `\nIndexing ${snapshotDocs.length} posts and active users into Elasticsearch at ${esNode}...`,
+    );
 
-      const checkRes = await fetch(`${esNode}/posts`, {
-        method: 'HEAD',
-        headers: authHeaders,
-      });
-      if (checkRes.status === 404) {
-        await fetch(`${esNode}/posts`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', ...authHeaders },
-          body: JSON.stringify({
-            mappings: {
-              properties: {
-                id: { type: 'keyword' },
-                userId: { type: 'keyword' },
-                groupId: { type: 'keyword' },
-                content: {
-                  type: 'text',
-                  analyzer: 'standard',
-                  search_analyzer: 'standard',
-                },
-                mainEmotion: { type: 'keyword' },
-                createdAt: { type: 'date' },
-              },
-            },
-          }),
+    const ensureElasticIndex = async (
+      indexName: string,
+      mappings: Record<string, any>,
+      recreate = false,
+    ) => {
+      const exists = await elasticClient.indices.exists({ index: indexName });
+      if (exists && recreate) {
+        await elasticClient.indices.delete({ index: indexName });
+      }
+      if (!exists || recreate) {
+        await elasticClient.indices.create({
+          index: indexName,
+          mappings,
         });
       }
+    };
 
-      for (const chunk of chunkArray(snapshotDocs, 250)) {
-        let ndjson = '';
-        for (const snap of chunk) {
-          ndjson +=
-            JSON.stringify({ index: { _index: 'posts', _id: snap.postId } }) +
-            '\n';
-          ndjson +=
-            JSON.stringify({
-              id: snap.postId,
-              userId: snap.userId,
-              groupId: null,
-              content: snap.content,
-              mainEmotion: (snap.emotionFeature.label || 'neutral').toUpperCase(),
-              createdAt: snap.postCreatedAt,
-            }) + '\n';
+    const bulkIndexElastic = async <T extends { id: string }>(
+      indexName: string,
+      documents: T[],
+    ) => {
+      for (const chunk of chunkArray(documents, 250)) {
+        const operations = chunk.flatMap((document) => [
+          { index: { _index: indexName, _id: document.id } },
+          document,
+        ]);
+
+        const result = await elasticClient.bulk({
+          operations,
+          refresh: true,
+        });
+
+        if (result.errors) {
+          const failedItems = result.items.filter((item) => {
+            const actionType = Object.keys(item)[0] as keyof typeof item;
+            return Boolean(item[actionType]?.error);
+          });
+          throw new Error(
+            `Bulk index failed for ${indexName} with ${failedItems.length} document(s)`,
+          );
         }
-        await fetch(`${esNode}/_bulk`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-ndjson', ...authHeaders },
-          body: ndjson,
-        });
       }
+    };
 
-      await fetch(`${esNode}/posts/_refresh`, {
-        method: 'POST',
-        headers: authHeaders,
-      });
-      console.log(`Indexed ${snapshotDocs.length} posts into Elasticsearch [posts].`);
-    } catch (esErr: unknown) {
-      const msg = esErr instanceof Error ? esErr.message : String(esErr);
-      console.warn(`[WARN] Elasticsearch indexing skipped or failed: ${msg}`);
-    }
+    await ensureElasticIndex(
+      POST_INDEX,
+      PostMapping.mappings as Record<string, any>,
+      reset,
+    );
+    await bulkIndexElastic(
+      POST_INDEX,
+      snapshotDocs.map((snap) => ({
+        id: snap.postId,
+        userId: snap.userId,
+        groupId: null,
+        content: snap.content,
+        mainEmotion: (snap.emotionFeature.label || 'neutral').toUpperCase(),
+        createdAt: snap.postCreatedAt,
+      })),
+    );
+    console.log(`Indexed ${snapshotDocs.length} posts into Elasticsearch [${POST_INDEX}].`);
+
+    const userRows = await userSocialPg.query<{
+      id: string;
+      email: string;
+      first_name: string | null;
+      last_name: string | null;
+      avatar_url: string | null;
+      bio: string | null;
+      created_at: Date;
+    }>(`
+      SELECT
+        u.id,
+        u.email,
+        p.first_name,
+        p.last_name,
+        p.avatar_url,
+        p.bio,
+        u.created_at
+      FROM users u
+      LEFT JOIN profiles p ON p.user_id = u.id
+      WHERE u.deleted_at IS NULL
+        AND u.is_active = true
+        AND u.user_status = 'ACTIVE'
+      ORDER BY u.created_at ASC, u.id ASC
+    `);
+
+    const userElasticDocs = userRows.rows.map((row) => {
+      const firstName = row.first_name?.trim() || null;
+      const lastName = row.last_name?.trim() || null;
+      const fullName =
+        [firstName, lastName].filter(Boolean).join(' ') || row.email;
+
+      return {
+        id: row.id,
+        email: row.email,
+        firstName,
+        lastName,
+        fullName,
+        avatarUrl: row.avatar_url,
+        bio: row.bio,
+        createdAt: row.created_at,
+      };
+    });
+
+    await ensureElasticIndex(
+      USER_INDEX,
+      UserIndexMapping.mappings as unknown as Record<string, any>,
+    );
+    await bulkIndexElastic(USER_INDEX, userElasticDocs);
+    console.log(`Indexed ${userElasticDocs.length} users into Elasticsearch [${USER_INDEX}].`);
 
     console.log('\n================================================================');
     console.log('  SEED PRODUCTION FEED HOAN TAT!');
     console.log(`  - ${snapshotDocs.length} Posts & Post Snapshots (PG + Mongo + Redis Trending + ES)`);
+    console.log(`  - ${userElasticDocs.length} Users indexed in Elasticsearch [${USER_INDEX}]`);
     console.log(`  - ${feedItemDocs.length} Personal Feed Items (${userIds.length} generated users)`);
     console.log(`  - ${userIds.length} Emotion Profiles & Snapshots`);
     console.log('  - Music Features seeded in search_recommendation');
@@ -886,6 +1030,7 @@ async function main() {
     await feedPg.end().catch(() => {});
     await userSocialPg.end().catch(() => {});
     await searchRecPg.end().catch(() => {});
+    await elasticClient.close().catch(() => {});
   }
 }
 
