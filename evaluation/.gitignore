@@ -1,0 +1,55 @@
+# Virtual environment
+.venv/
+venv/
+ENV/
+
+# Python cache & build files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Sensitive environment variables
+.env
+!.env.example
+
+# Large weights and model checkpoints (500MB+)
+weights/
+chrome_profile/
+*.bin
+*.safetensors
+*.onnx
+
+# Data directory (JSON datasets generated during pipeline execution)
+data/
+emotion/data/
+emotion/collection-data/
+*.json
+!results/*.json
+!**/results/*.json
+!emotion/results/*.json
+
+# Image experiment benchmark datasets (Gold standard & annotator reviews)
+!image-experiment/data/
+image-experiment/data/**
+!image-experiment/data/benchmark_gold_clean.json
+!image-experiment/data/multimodal_gold_test_set.json
+!image-experiment/data/vlm_dataset_review_huy_le.json
+!image-experiment/data/vlm_dataset_review_quach_vinh_co.json
+!image-experiment/data/cohen_kappa_report.md
+
+# Chatbot evaluation
+!chatbot/data/
+chatbot/data/**
+!chatbot/data/golden_benchmark_cases.json
+!chatbot/data/multi_turn_benchmark_cases.json
+
+# Log files
+*.log
+logs/
+
+# IDE & OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

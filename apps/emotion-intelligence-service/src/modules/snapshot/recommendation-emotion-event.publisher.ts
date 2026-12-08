@@ -17,7 +17,9 @@ export class RecommendationEmotionEventPublisher
     RecommendationEmotionEventPublisher.name,
   );
   private producer: Producer | null = null;
-  private topic = process.env.RECOMMENDATION_EMOTION_TOPIC?.trim();
+  private topic =
+    process.env.RECOMMENDATION_EMOTION_TOPIC?.trim() ||
+    'recommendation-emotion-events';
 
   constructor(private readonly snapshotRepository: SnapshotRepository) {}
 

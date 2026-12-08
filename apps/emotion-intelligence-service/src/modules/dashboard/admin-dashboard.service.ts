@@ -15,9 +15,9 @@ export class AdminDashboardService {
   async getOverview(): Promise<DashboardOverviewResponseDto> {
     try {
       const data = await this.repo.getOverview();
-      return data as DashboardOverviewResponseDto;
+      return data;
     } catch (e) {
-      this.logger.error('Overview aggregate failed', e as any);
+      this.logger.error('Overview aggregate failed', e);
       throw new RpcException({ statusCode: 500, message: 'OVERVIEW_FAILED' });
     }
   }
@@ -30,7 +30,7 @@ export class AdminDashboardService {
       const data = await this.repo.getDashboardChart(payload);
       return data as EmotionDashboardChartItemDto[];
     } catch (e) {
-      this.logger.error('Dashboard chart failed', e as any);
+      this.logger.error('Dashboard chart failed', e);
 
       throw new RpcException({
         statusCode: 500,

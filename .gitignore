@@ -52,5 +52,50 @@ yarn-error.log*
 .idea/
 *.swp
 *.swo
-docs/
+docs/inputs/
+docs/outputs/
+docs/prompts/
+docs/reports/
 .agent/
+.codex
+
+# Python Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+python_env/
+
+# Python Caches and Models
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+**/models/
+**/model/
+*.model
+*.onnx
+*.bin
+*.pt
+*.pth
+
+# Evaluation Sensitive and Heavy Data
+**/evaluation/collection-data/data/facebook_session.json
+**/evaluation/collection-data/data/images/
+**/evaluation/data/
+**/evaluation/emotion/collection-data/data/facebook_session.json
+**/evaluation/emotion/collection-data/data/images/
+**/evaluation/emotion/data/
+**/evaluation/emotion/versions/*/saved_phobert_emotion*/
+**/evaluation/emotion/versions/*/results_phobert_emotion*/
+**/evaluation/moderation/data*/
+**/evaluation/moderation/versions/*/saved_phobert_moderation*/
+**/evaluation/moderation/versions/*/results_phobert_moderation*/
+*.zip
+*.safetensors
+
+# Load testing temporary raw metrics and volatile files
+tests/load/results/*.csv
+tests/load/results/summary.json
+tests/load/results/docker-resource-usage.json
+tests/load/results/*-smoke.json

@@ -22,8 +22,18 @@ describe("ChatGateway", () => {
     send: jest.fn(),
   };
 
+  const presenceTracker = {
+    setServer: jest.fn(),
+    handleHeartbeat: jest.fn(),
+    handleDisconnect: jest.fn(),
+  };
+
   const createGateway = () => {
-    const gateway = new ChatGateway(redis as any, chatClient as any);
+    const gateway = new ChatGateway(
+      redis as any,
+      chatClient as any,
+      presenceTracker as any,
+    );
     return gateway;
   };
 
@@ -104,24 +114,61 @@ describe("ChatGateway", () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
-  it("publishes heartbeats to the presence events channel", () => {
+  it("publishes heartbeats to the presence events channel", async () => {
     const gateway = createGateway();
     const client = createClient();
 
-    gateway.handleHeartbeat(client);
+    await gateway.handleHeartbeat(client);
 
-    expect(redis.publish).toHaveBeenCalledWith(
-      "presence:events",
-      expect.any(String),
+    expect(presenceTracker.handleHeartbeat).toHaveBeenCalledWith(
+      client,
+      expect.any(Function),
     );
-    const payload = JSON.parse(redis.publish.mock.calls[0][1]);
-    expect(payload).toEqual(
-      expect.objectContaining({
-        type: "HEARTBEAT",
-        userId: "user-1",
-        connectionId: "socket-1",
-      }),
+  });
+
+  it("marks user online immediately on handleConnection", async () => {
+    const gateway = createGateway();
+    const client = createClient();
+
+    await gateway.handleConnection(client);
+
+    expect(client.join).toHaveBeenCalledWith("user:user-1");
+    expect(presenceTracker.handleHeartbeat).toHaveBeenCalledWith(
+      client,
+      expect.any(Function),
     );
+  });
+
+  it("keeps socket connected on heartbeat when handshake tokenExp passed but session age is valid", async () => {
+    const gateway = createGateway();
+    const client = createClient();
+    client.disconnect = jest.fn();
+    client.data.tokenExp = Date.now() - 1000;
+    client.data.lastVerifiedAt = Date.now() - 5 * 60 * 1000;
+
+    await gateway.handleHeartbeat(client);
+
+    expect(client.disconnect).not.toHaveBeenCalled();
+    expect(presenceTracker.handleHeartbeat).toHaveBeenCalledWith(
+      client,
+      expect.any(Function),
+    );
+  });
+
+  it("disconnects and emits auth.expired when session age exceeds max limit", async () => {
+    const gateway = createGateway();
+    const client = createClient();
+    client.disconnect = jest.fn();
+    client.data.lastVerifiedAt = Date.now() - 61 * 60 * 1000; // > 60m
+
+    await gateway.handleHeartbeat(client);
+
+    expect(client.emit).toHaveBeenCalledWith(
+      "auth.expired",
+      expect.any(Object),
+    );
+    expect(client.disconnect).toHaveBeenCalledWith(true);
+    expect(presenceTracker.handleHeartbeat).not.toHaveBeenCalled();
   });
 
   it("publishes a disconnect event when a socket disconnects", async () => {
@@ -131,18 +178,7 @@ describe("ChatGateway", () => {
 
     await gateway.handleDisconnect(client);
 
-    expect(redis.publish).toHaveBeenCalledWith(
-      "presence:events",
-      expect.any(String),
-    );
-    const payload = JSON.parse(redis.publish.mock.calls[0][1]);
-    expect(payload).toEqual(
-      expect.objectContaining({
-        type: "DISCONNECT",
-        userId: "user-1",
-        connectionId: "socket-1",
-      }),
-    );
+    expect(presenceTracker.handleDisconnect).toHaveBeenCalledWith(client);
     expect(pipeline.del).toHaveBeenCalledWith(
       "chat:activeConv:conn:user-1:socket-1",
     );

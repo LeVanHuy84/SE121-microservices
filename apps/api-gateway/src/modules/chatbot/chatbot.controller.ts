@@ -4,35 +4,168 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  Param,
   Post,
   Query,
   Sse,
   MessageEvent,
-} from '@nestjs/common';
-import { AssistantMessageDto } from '@repo/dtos';
-import { CurrentUserId } from 'src/common/decorators/current-user-id.decorator';
-import { ChatbotService } from './chatbot.service';
-import { Observable } from 'rxjs';
+  Res,
+} from "@nestjs/common";
+import { IsNotEmpty, IsObject, IsOptional, IsString } from "class-validator";
+import { AssistantMessageDto } from "@repo/dtos";
+import { CurrentUserId } from "src/common/decorators/current-user-id.decorator";
+import { ChatbotService } from "./chatbot.service";
+import { Observable } from "rxjs";
+import { RequireAiPolicy } from "../policy/policy.guard";
 
-@Controller('assistant')
+export class ExecuteActionDto {
+  @IsNotEmpty()
+  @IsString()
+  actionId: string;
+
+  @IsNotEmpty()
+  @IsString()
+  actionName: string;
+
+  @IsOptional()
+  @IsObject()
+  params?: Record<string, unknown>;
+
+  @IsNotEmpty()
+  @IsString()
+  idempotencyKey: string;
+
+  @IsNotEmpty()
+  @IsString()
+  proposalToken: string;
+
+  @IsNotEmpty()
+  @IsString()
+  conversationId: string;
+
+  /** @deprecated Server resolves aiPolicy fail-closed; client value is ignored. */
+  @IsOptional()
+  @IsString()
+  aiPolicy?: string;
+}
+
+@Controller("assistant")
 export class ChatbotController {
   constructor(private readonly chatbotService: ChatbotService) {}
 
-  @Sse('messages-stream')
-  respondStream(
+  @Post("respond")
+  @RequireAiPolicy()
+  respond(
     @CurrentUserId() userId: string,
-    @Query() dto: AssistantMessageDto,
-  ): Observable<MessageEvent> {
-    // Explicitly set headers to disable buffering in proxies like Nginx
-    return this.chatbotService.respondStream(userId, dto);
+    @Body() dto: AssistantMessageDto,
+    @Headers("authorization") authHeader?: string,
+  ) {
+    return this.chatbotService.respond(userId, dto, authHeader);
   }
 
-  @Get('chat-history/me')
+  @Post("respond-stream")
+  @RequireAiPolicy()
+  async respondStream(
+    @CurrentUserId() userId: string,
+    @Body() dto: AssistantMessageDto,
+    @Res() res: any, // use any or express Response
+    @Headers("authorization") authHeader?: string,
+  ) {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    const subscription = this.chatbotService
+      .respondStream(userId, dto, authHeader)
+      .subscribe({
+        next: (event) => {
+          if (event.type) res.write(`event: ${event.type}\n`);
+          res.write(`data: ${JSON.stringify(event.data)}\n\n`);
+        },
+        error: (err) => {
+          res.write(`event: error\n`);
+          res.write(
+            `data: ${JSON.stringify({ code: "ASSISTANT_STREAM_FAILED", message: err.message })}\n\n`,
+          );
+          res.end();
+        },
+        complete: () => {
+          res.end();
+        },
+      });
+
+    res.on("close", () => {
+      subscription.unsubscribe();
+    });
+  }
+
+  @Get("messages-stream")
+  @RequireAiPolicy()
+  async messagesStream(
+    @CurrentUserId() userId: string,
+    @Query("message") message: string,
+    @Query("clientMessageId") clientMessageId: string | undefined,
+    @Query("surface") surfaceJson: string | undefined,
+    @Query("conversationId") conversationId: string | undefined,
+    @Res() res: any,
+    @Headers("authorization") authHeader?: string,
+  ) {
+    if (!message) {
+      throw new BadRequestException("message is required");
+    }
+
+    let surface: any = undefined;
+    if (surfaceJson) {
+      try {
+        surface = JSON.parse(surfaceJson);
+      } catch {
+        // Ignore JSON parse errors for surface
+      }
+    }
+
+    const dto = {
+      message,
+      clientMessageId,
+      surface,
+      conversationId,
+    };
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    const subscription = this.chatbotService
+      .respondStream(userId, dto, authHeader)
+      .subscribe({
+        next: (event) => {
+          if (event.type) res.write(`event: ${event.type}\n`);
+          res.write(`data: ${JSON.stringify(event.data)}\n\n`);
+        },
+        error: (err) => {
+          res.write(`event: error\n`);
+          res.write(
+            `data: ${JSON.stringify({ code: "ASSISTANT_STREAM_FAILED", message: err.message })}\n\n`,
+          );
+          res.end();
+        },
+        complete: () => {
+          res.end();
+        },
+      });
+
+    res.on("close", () => {
+      subscription.unsubscribe();
+    });
+  }
+
+  @Get("chat-history/me")
   getHistory(
     @CurrentUserId() userId: string,
-    @Query('page_size') pageSize?: string,
-    @Query('before_created_at') beforeCreatedAt?: string,
-    @Query('before_id') beforeId?: string,
+    @Query("page_size") pageSize?: string,
+    @Query("before_created_at") beforeCreatedAt?: string,
+    @Query("before_id") beforeId?: string,
+    @Query("conversation_id") conversationId?: string,
   ) {
     const resolvedPageSize = this.parsePageSize(pageSize);
     return this.chatbotService.getHistory(
@@ -40,12 +173,57 @@ export class ChatbotController {
       resolvedPageSize,
       beforeCreatedAt,
       beforeId,
+      conversationId,
     );
   }
 
-  @Delete('chat-history/me')
+  @Get("conversations/me")
+  getConversations(
+    @CurrentUserId() userId: string,
+    @Query("limit") limit?: string,
+  ) {
+    const resolvedLimit = limit ? Number(limit) : undefined;
+    return this.chatbotService.getConversations(userId, resolvedLimit);
+  }
+
+  @Post("conversations/me")
+  @RequireAiPolicy()
+  createConversation(
+    @CurrentUserId() userId: string,
+    @Body() body: { title?: string },
+  ) {
+    return this.chatbotService.createConversation(userId, body?.title);
+  }
+
+  @Delete("conversations/me/:conversationId")
+  deleteConversation(
+    @CurrentUserId() userId: string,
+    @Param("conversationId") conversationId: string,
+  ) {
+    return this.chatbotService.deleteConversation(userId, conversationId);
+  }
+
+  @Delete("chat-history/me")
   clearHistory(@CurrentUserId() userId: string) {
     return this.chatbotService.clearHistory(userId);
+  }
+
+  @Post("actions/click")
+  recordActionClick(
+    @CurrentUserId() userId: string,
+    @Body() body: { actionId: string; destinationId: string },
+  ) {
+    return this.chatbotService.recordActionClick(userId, body);
+  }
+
+  @Post("actions/execute")
+  @RequireAiPolicy()
+  executeAction(
+    @CurrentUserId() userId: string,
+    @Headers("authorization") authHeader: string | undefined,
+    @Body() body: ExecuteActionDto,
+  ) {
+    return this.chatbotService.executeAction(userId, authHeader, body);
   }
 
   private parsePageSize(pageSize?: string): number | undefined {
@@ -55,7 +233,7 @@ export class ChatbotController {
 
     const parsed = Number(pageSize);
     if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new BadRequestException('page_size must be a positive integer');
+      throw new BadRequestException("page_size must be a positive integer");
     }
 
     return parsed;

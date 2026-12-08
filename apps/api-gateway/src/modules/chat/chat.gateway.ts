@@ -12,35 +12,23 @@ import {
   WebSocketServer,
 } from "@nestjs/websockets";
 import { ConversationResponseDTO, MessageResponseDTO } from "@repo/dtos";
+import { verifyToken } from "@clerk/backend";
 import Redis from "ioredis";
 import { lastValueFrom } from "rxjs";
 import { Server, Socket } from "socket.io";
 import { MICROSERVICES_CLIENTS } from "src/common/constants";
 import { clerkWsMiddleware } from "src/common/middlewares/clerk-ws.middleware";
 import { PresenceTrackerService } from "./services/presence-tracker.service";
-import type {
-  AcceptCallDTO,
-  CreateCallDTO,
-  EndCallDTO,
-  JoinCallDTO,
-  KickCallParticipantDTO,
-  LeaveCallDTO,
-  RejectCallDTO,
-  SendCallSignalDTO,
-} from "@repo/dtos";
 
 @WebSocketGateway({
   namespace: "/chat",
   cors: {
     origin: "*",
   },
-  transports: ["websocket"],
+  transports: ["websocket", "polling"],
 })
 export class ChatGateway
-  implements
-    OnGatewayInit,
-    OnGatewayConnection,
-    OnGatewayDisconnect
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
   @WebSocketServer() server: Server;
   private readonly logger = new Logger(ChatGateway.name);
@@ -68,11 +56,15 @@ export class ChatGateway
     }
 
     client.join(`user:${userId}`);
+    await this.presenceTracker.handleHeartbeat(
+      client,
+      this.refreshActiveConversation.bind(this),
+    );
 
     this.logger.log(`✅ Client connected: ${userId}`);
   }
   async handleDisconnect(client: Socket) {
-    const userId = client.user?.id as string | undefined;
+    const userId = client.user?.id;
     if (!userId) return;
     await this.clearActiveConversation(client);
     await this.presenceTracker.handleDisconnect(client);
@@ -80,8 +72,84 @@ export class ChatGateway
   }
 
   @SubscribeMessage("heartbeat")
-  async handleHeartbeat(@ConnectedSocket() client: Socket) {
-    await this.presenceTracker.handleHeartbeat(client, this.refreshActiveConversation.bind(this));
+  async handleHeartbeat(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data?: { token?: string },
+  ) {
+    const isAuthValid = await this.validateHeartbeatAuth(client, data?.token);
+    if (!isAuthValid) {
+      this.logger.warn(
+        `Socket token re-authentication failed for user ${client.user?.id}`,
+      );
+      client.emit("auth.expired", {
+        message: "Token expired or invalid, please re-authenticate",
+      });
+      client.disconnect(true);
+      return;
+    }
+
+    await this.presenceTracker.handleHeartbeat(
+      client,
+      this.refreshActiveConversation.bind(this),
+    );
+  }
+
+  private async validateHeartbeatAuth(
+    client: Socket,
+    freshToken?: string,
+  ): Promise<boolean> {
+    const userId = client.user?.id;
+    if (!userId) {
+      return false;
+    }
+
+    if (
+      process.env.ENABLE_LOAD_TEST_MODE === "true" ||
+      userId.startsWith("mock_")
+    ) {
+      return true;
+    }
+
+    const now = Date.now();
+    const MAX_SESSION_AGE_MS = 60 * 60 * 1000; // 60 minutes
+
+    if (freshToken) {
+      try {
+        const session = await verifyToken(freshToken, {
+          secretKey: process.env.CLERK_SECRET_KEY,
+          clockSkewInMs: 60000,
+        });
+
+        if (!session || session.sub !== userId) {
+          return false;
+        }
+
+        client.data = client.data || {};
+        client.data.lastVerifiedAt = now;
+        client.data.tokenExp = session.exp
+          ? typeof session.exp === "number" && session.exp < 1e11
+            ? session.exp * 1000
+            : session.exp
+          : now + MAX_SESSION_AGE_MS;
+
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    client.data = client.data || {};
+
+    // Clerk session JWTs have a short (~60s) default TTL; do not disconnect
+    // an already-authenticated socket just because handshake tokenExp passed.
+    // Only enforce MAX_SESSION_AGE_MS since lastVerifiedAt unless a freshToken is provided.
+    const lastVerifiedAt =
+      (client.data.lastVerifiedAt as number | undefined) || now;
+    if (now - lastVerifiedAt > MAX_SESSION_AGE_MS) {
+      return false;
+    }
+
+    return true;
   }
 
   // ========== Client subscribe / unsubscribe presence của người khác ==========
@@ -181,7 +249,6 @@ export class ChatGateway
       isTyping: false,
     });
   }
-
 
   private broadcastToConversation(
     conversationId: string,
@@ -286,7 +353,11 @@ export class ChatGateway
   }) {
     this.emitToUsers(payload.participants || [], "call.invite", payload);
     if (payload.conversationId) {
-      this.broadcastToConversation(payload.conversationId, "call.invite", payload);
+      this.broadcastToConversation(
+        payload.conversationId,
+        "call.invite",
+        payload,
+      );
     }
   }
 
@@ -327,10 +398,13 @@ export class ChatGateway
   }) {
     this.emitToUsers(payload.participants || [], "call.ended", payload);
     if (payload.conversationId) {
-      this.broadcastToConversation(payload.conversationId, "call.ended", payload);
+      this.broadcastToConversation(
+        payload.conversationId,
+        "call.ended",
+        payload,
+      );
     }
   }
-
 
   emitCallParticipantJoined(payload: {
     conversationId: string;
@@ -377,8 +451,6 @@ export class ChatGateway
     }
   }
 
-
-
   private getVisibleUsers(conv: ConversationResponseDTO): string[] {
     const participants = conv.participants ?? [];
     const hiddenFor = ((conv as any).hiddenFor ?? []) as string[];
@@ -415,9 +487,9 @@ export class ChatGateway
       );
       authorizedConversationIds.add(conversationId);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       this.logger.warn(
-        `Rejected conversation access userId=${userId} conversationId=${conversationId}: ${error.message}`,
+        `Rejected conversation access userId=${userId} conversationId=${conversationId}: ${error?.message || error}`,
       );
       return false;
     }
@@ -451,10 +523,7 @@ export class ChatGateway
     const previousConversationId = client.data.activeConversationId as
       | string
       | undefined;
-    if (
-      previousConversationId &&
-      previousConversationId !== conversationId
-    ) {
+    if (previousConversationId && previousConversationId !== conversationId) {
       await this.clearActiveConversation(client, previousConversationId);
     }
 
@@ -484,7 +553,9 @@ export class ChatGateway
     const activeConversationId =
       conversationId ??
       (client.data.activeConversationId as string | undefined) ??
-      (await this.redis.get(this.getActiveConversationConnKey(userId, client.id)));
+      (await this.redis.get(
+        this.getActiveConversationConnKey(userId, client.id),
+      ));
 
     const connKey = this.getActiveConversationConnKey(userId, client.id);
     const pipeline = this.redis.pipeline();
@@ -497,14 +568,19 @@ export class ChatGateway
     }
     await pipeline.exec();
 
-    if (!conversationId || conversationId === client.data.activeConversationId) {
+    if (
+      !conversationId ||
+      conversationId === client.data.activeConversationId
+    ) {
       delete client.data.activeConversationId;
     }
   }
 
   private async refreshActiveConversation(client: Socket) {
     const userId = client.user?.id;
-    const conversationId = client.data.activeConversationId as string | undefined;
+    const conversationId = client.data.activeConversationId as
+      | string
+      | undefined;
     if (!userId || !conversationId) return;
 
     const connKey = this.getActiveConversationConnKey(userId, client.id);

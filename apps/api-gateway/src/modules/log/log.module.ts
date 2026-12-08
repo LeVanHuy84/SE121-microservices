@@ -1,20 +1,22 @@
-import { Module } from '@nestjs/common';
-import { LogController } from './log.controller';
-import { ClientsModule, Transport } from '@nestjs/microservices';
-import { MICROSERVICES_CLIENTS } from 'src/common/constants';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Module } from "@nestjs/common";
+import { LogController } from "./log.controller";
+import { ClientsModule, Transport } from "@nestjs/microservices";
+import { MICROSERVICES_CLIENTS } from "src/common/constants";
+import { ConfigModule, ConfigService } from "@nestjs/config";
 
 @Module({
   imports: [
     ClientsModule.registerAsync([
       {
-        name: MICROSERVICES_CLIENTS.LOG_SERVICE,
+        name: MICROSERVICES_CLIENTS.CONTENT_FEED_SERVICE,
         imports: [ConfigModule],
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
           transport: Transport.TCP,
           options: {
-            port: config.get<number>('LOG_SERVICE_PORT'),
+            host:
+              config.get<string>("CONTENT_FEED_SERVICE_HOST") || "127.0.0.1",
+            port: config.get<number>("CONTENT_FEED_SERVICE_PORT"),
           },
         }),
       },

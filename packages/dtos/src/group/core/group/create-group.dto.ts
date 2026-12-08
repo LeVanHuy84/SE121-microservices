@@ -1,11 +1,12 @@
 import {
+  IsArray,
   IsDefined,
   IsEnum,
   IsOptional,
   IsString,
   IsUUID,
 } from 'class-validator';
-import { GroupPrivacy } from '../../enums';
+import { GroupCategory, GroupPrivacy } from '../../enums';
 import { MediaItemDTO } from '../../../common';
 import { Type } from 'class-transformer';
 
@@ -35,4 +36,13 @@ export class CreateGroupDTO {
   @IsUUID()
   @IsOptional()
   groupCategoryId?: string;
+
+  @IsOptional()
+  @IsEnum(GroupCategory)
+  category?: GroupCategory;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
 }

@@ -73,13 +73,16 @@ export function mapAiContext(params: {
   const volatility = Math.max(0, toNumber(snapshot?.emotionVolatility, 0));
   const trend = toTrendDirection(toNumber(snapshot?.trend, 0));
   const recentNegativityScore = clamp(
-    toNumber(profile?.recentNegativityScore, 0),
+    toNumber(
+      profile?.recentNegativityScore ?? profile?.decayedNegativityScore,
+      0,
+    ),
     0,
     1,
   );
   const negativeEventStreak = Math.max(
     0,
-    Math.floor(toNumber(profile?.negativeEventStreak, 0)),
+    Math.floor(toNumber(profile?.consecutiveNegativeDays, 0)),
   );
 
   const lastEventAt = toDate(profile?.lastEventAt);
@@ -91,7 +94,7 @@ export function mapAiContext(params: {
 
   const hasRecentStrongNegative = Boolean(
     lastStrongNegativeAt &&
-      now.getTime() - lastStrongNegativeAt.getTime() < TWO_DAYS_MS,
+    now.getTime() - lastStrongNegativeAt.getTime() < TWO_DAYS_MS,
   );
 
   return {

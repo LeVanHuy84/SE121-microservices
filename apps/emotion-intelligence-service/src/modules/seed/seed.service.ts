@@ -220,11 +220,10 @@ export class SeedService {
       targetId: generated.targetId,
       targetType: TargetType.POST,
       modelVersion: 'v1.0.1',
-      finalEmotion: this.toUpperEmotion(generated.finalEmotion),
+      primaryEmotion: this.toUpperEmotion(generated.finalEmotion),
+      secondaryEmotions: [],
       scores: generated.scores,
       confidence: generated.finalConfidence,
-      intensityScore: Number((1 - generated.finalConfidence).toFixed(3)),
-      riskHintLevel: this.resolveRiskHintLevel(generated.scores),
       createdAt: generated.createdAt,
     };
   }

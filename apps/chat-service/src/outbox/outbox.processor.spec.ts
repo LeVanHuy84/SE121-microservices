@@ -11,8 +11,16 @@ describe('OutboxProcessor', () => {
     sendMessage: jest.fn(),
   };
 
+  const chatStreamProducer = {
+    publishEvent: jest.fn().mockResolvedValue('stream-id-123'),
+  };
+
   const createProcessor = () =>
-    new OutboxProcessor(outboxModel as any, kafkaProducer as any);
+    new OutboxProcessor(
+      outboxModel as any,
+      kafkaProducer as any,
+      chatStreamProducer as any,
+    );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -37,7 +45,7 @@ describe('OutboxProcessor', () => {
         lockedAt: expect.any(Date),
         lockedBy: expect.any(String),
       }),
-      { new: true }
+      { new: true },
     );
   });
 
@@ -60,7 +68,7 @@ describe('OutboxProcessor', () => {
     expect(kafkaProducer.sendMessage).toHaveBeenCalledWith(
       'chat',
       { type: 'conversation.updated', payload: { ok: true } },
-      'agg-1'
+      'agg-1',
     );
     expect(event.processed).toBe(true);
     expect(event.processing).toBe(false);
@@ -92,11 +100,11 @@ describe('OutboxProcessor', () => {
         retryCount: 1,
         nextRetryAt: expect.any(Date),
         lastError: 'kafka down',
-      })
+      }),
     );
   });
 
-  it('skips legacy chat outbox events instead of forwarding them to Kafka', async () => {
+  it('reconciles chat outbox events to Redis stream via fallback reconciliation', async () => {
     const processor = createProcessor();
     const event = {
       id: 'evt-chat-1',
@@ -106,14 +114,18 @@ describe('OutboxProcessor', () => {
       aggregateId: 'conv-1',
       processed: false,
       processing: true,
+      lastError: undefined as string | undefined,
       save: jest.fn().mockResolvedValue(undefined),
     };
 
     await (processor as any).processEvent(event);
 
     expect(kafkaProducer.sendMessage).not.toHaveBeenCalled();
+    expect(chatStreamProducer.publishEvent).toHaveBeenCalledWith(
+      'message.created',
+      { _id: 'msg-1', conversationId: 'conv-1' },
+    );
     expect(event.processed).toBe(true);
-    expect(event.lastError).toBe('skipped_chat_outbox_event');
     expect(event.save).toHaveBeenCalled();
   });
 });

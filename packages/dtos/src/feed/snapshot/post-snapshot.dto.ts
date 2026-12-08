@@ -2,10 +2,13 @@ import { Expose, Type } from 'class-transformer';
 import {
   Audience,
   Emotion,
+  ModerationAction,
   ReactionType,
-} from '../../social/enums/social.enum';
+} from '../../social/enums';
 import { MediaItemDTO } from '../../common/media.dto';
 import { PostStatDTO } from '../../common';
+
+import { BaseUserDTO } from '../../user/get-user.dto';
 
 export class GroupInfoDTO {
   @Expose()
@@ -22,6 +25,10 @@ export class PostSnapshotDTO {
 
   @Expose()
   userId: string;
+
+  @Expose()
+  @Type(() => BaseUserDTO)
+  user?: BaseUserDTO;
 
   groupId?: string;
 
@@ -43,6 +50,21 @@ export class PostSnapshotDTO {
 
   @Expose()
   mainEmotion?: Emotion;
+
+  @Expose()
+  secondaryEmotions?: Emotion[];
+
+  @Expose()
+  moderationAction?: ModerationAction;
+
+  @Expose()
+  hasWarning?: boolean;
+
+  @Expose()
+  warningReason?: string;
+
+  @Expose()
+  needsMentalSupport?: boolean;
 
   @Expose()
   createdAt: Date;

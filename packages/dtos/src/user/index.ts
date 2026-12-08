@@ -5,3 +5,4 @@ export * from './profile-recommendation.dto';
 export * from './update-user.dto';
 export * from './enums';
 export * from './system-user';
+export * from "./policy.dto";

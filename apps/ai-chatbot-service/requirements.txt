@@ -1,0 +1,47 @@
+fastapi==0.115.2
+uvicorn[standard]==0.32.0
+python-dotenv==1.0.1
+pydantic==2.8.2
+requests==2.32.3
+httpx==0.28.1
+aiohttp==3.12.15
+
+# LLM & VLM Cloud Integration
+langchain-core>=0.3.0,<1.0.0
+langchain-text-splitters>=0.3.0,<1.0.0
+langsmith==0.14.4
+
+# Text NLP - PhoBERT & Tokenizers
+transformers==4.41.2
+sentencepiece==0.2.0
+langdetect==1.0.9
+numpy==1.26.4
+
+# Image Utility
+pillow==10.3.0
+
+# ONNX Runtime & Model Hub
+onnxruntime>=1.17.0
+huggingface_hub>=0.20.0
+
+# Audio Processing - MERT
+soundfile>=0.12.1
+soxr>=0.3.7
+
+# Database & Messaging Infra
+aiokafka==0.10.0
+motor==3.4.0
+pymongo==4.6.1
+psycopg[binary]>=3.1.18
+elasticsearch==9.1.0
+redis==5.2.1
+aio-pika==9.4.1
+
+# Observability
+opentelemetry-api==1.25.0
+opentelemetry-sdk==1.25.0
+opentelemetry-instrumentation-fastapi==0.46b0
+opentelemetry-exporter-otlp==1.25.0
+prometheus-client==0.20.0
+ruff==0.7.2
+pyyaml>=6.0.1

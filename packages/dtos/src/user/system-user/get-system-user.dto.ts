@@ -1,5 +1,6 @@
-import { Expose } from 'class-transformer';
+import { Expose, Type } from 'class-transformer';
 import { SystemRole, UserStatus } from '../enums';
+import { UserTrustStatsDTO } from './user-trust-stats.dto';
 
 export class SystemUserDTO {
   @Expose()
@@ -16,4 +17,7 @@ export class SystemUserDTO {
   status: UserStatus;
   @Expose()
   createdAt: Date;
+  @Expose()
+  @Type(() => UserTrustStatsDTO)
+  trustStats?: UserTrustStatsDTO;
 }

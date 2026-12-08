@@ -53,12 +53,12 @@ export class ConversationService {
         await session.commitTransaction();
         await this.outboxService.flushPendingChatEvents(session);
         return result;
-      } catch (error) {
+      } catch (error: any) {
         await session.abortTransaction();
         this.outboxService.clearPendingChatEvents(session);
 
         const isWriteConflict =
-          error.message?.includes('Write conflict') || error.code === 112;
+          error?.message?.includes('Write conflict') || error?.code === 112;
         if (isWriteConflict && attempts < maxRetries - 1) {
           attempts++;
           this.logger.warn(
@@ -317,7 +317,7 @@ export class ConversationService {
 
         try {
           await this.updateConversationCache(existed);
-        } catch (error) {
+        } catch (error: any) {
           this.logger.warn('Failed to update conversation cache', error);
         }
 
@@ -348,7 +348,7 @@ export class ConversationService {
 
       try {
         await this.updateConversationCache(convDto.doc);
-      } catch (error) {
+      } catch (error: any) {
         this.logger.warn('Failed to update conversation cache', error);
       }
 
@@ -388,6 +388,7 @@ export class ConversationService {
       if (dto.groupAvatar?.publicId) {
         await this.enqueueGroupAvatarAssign(
           convDto._id,
+          userId,
           dto.groupAvatar,
           session,
         );
@@ -398,7 +399,7 @@ export class ConversationService {
 
     try {
       await this.updateConversationCache(result.doc);
-    } catch (error) {
+    } catch (error: any) {
       this.logger.warn('Failed to update conversation cache', error);
     }
 
@@ -506,6 +507,7 @@ export class ConversationService {
         if (dto.groupAvatar?.publicId) {
           await this.enqueueGroupAvatarAssign(
             conversationId,
+            userId,
             dto.groupAvatar,
             session,
           );
@@ -516,6 +518,7 @@ export class ConversationService {
         if (prevPublicId && prevPublicId !== nextPublicId) {
           await this.enqueueGroupAvatarDelete(
             conversationId,
+            userId,
             prevPublicId,
             undefined,
             undefined,
@@ -982,7 +985,12 @@ export class ConversationService {
   ) {
     const convId = conv._id.toString();
 
-    await this.enqueueConversationMediaDelete(convId, conv._id, session);
+    await this.enqueueConversationMediaDelete(
+      convId,
+      conv._id,
+      conv.admins?.[0] || 'system',
+      session,
+    );
 
     await this.conversationModel.deleteOne(
       { _id: conv._id },
@@ -996,6 +1004,7 @@ export class ConversationService {
   private async enqueueConversationMediaDelete(
     conversationId: string,
     conversationObjectId: any,
+    ownerId: string,
     session?: ClientSession,
   ) {
     const messages = await this.messageModel
@@ -1030,6 +1039,8 @@ export class ConversationService {
           EventTopic.MEDIA,
           MediaEventType.DELETE_REQUESTED,
           {
+            ownerId,
+            isAdminOverride: true,
             items: chunk,
             source: 'chat-service',
             reason: 'conversation.deleted',
@@ -1038,9 +1049,9 @@ export class ConversationService {
           conversationId,
           session,
         );
-      } catch (error) {
+      } catch (error: any) {
         this.logger.warn(
-          `Failed to enqueue media delete for conversationId=${conversationId}: ${error.message}`,
+          `Failed to enqueue media delete for conversationId=${conversationId}: ${error?.message || error}`,
         );
       }
     }
@@ -1048,6 +1059,7 @@ export class ConversationService {
 
   private async enqueueGroupAvatarAssign(
     conversationId: string,
+    ownerId: string,
     avatar: {
       publicId?: string;
       url?: string;
@@ -1064,6 +1076,7 @@ export class ConversationService {
       EventTopic.MEDIA,
       MediaEventType.CONTENT_ID_ASSIGNED,
       {
+        ownerId,
         contentId: conversationId,
         items: [
           {
@@ -1081,6 +1094,7 @@ export class ConversationService {
 
   private async enqueueGroupAvatarDelete(
     conversationId: string,
+    ownerId: string,
     publicId: string,
     type?: MediaType,
     mimeType?: string,
@@ -1094,6 +1108,8 @@ export class ConversationService {
       EventTopic.MEDIA,
       MediaEventType.DELETE_REQUESTED,
       {
+        ownerId,
+        isAdminOverride: true,
         items: [
           {
             publicId,

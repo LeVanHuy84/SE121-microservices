@@ -1,4 +1,10 @@
 import { MessageService } from './message.service';
+import {
+  Emotion,
+  MEDIA_PURPOSE_LIMITS,
+  MediaPurpose,
+  MediaType,
+} from '@repo/dtos';
 
 describe('MessageService', () => {
   const session = {
@@ -64,6 +70,7 @@ describe('MessageService', () => {
       senderId: 'user-1',
       conversationId: 'conv-1',
       attachments: [],
+      isDeleted: false,
       save: jest.fn().mockResolvedValue(undefined),
     };
     const conv = {
@@ -181,6 +188,9 @@ describe('MessageService', () => {
 
   it('rejects attachments larger than the configured upload limit', async () => {
     const service = createService();
+    const chatRule = MEDIA_PURPOSE_LIMITS[MediaPurpose.CHAT_MEDIA];
+    const maxFileSize =
+      chatRule.maxBytesByType?.[MediaType.FILE] ?? chatRule.maxBytes;
 
     await expect(
       service.sendMessage('user-1', {
@@ -190,11 +200,13 @@ describe('MessageService', () => {
           {
             type: 'file',
             url: 'https://cdn.example.com/big.zip',
-            size: 11 * 1024 * 1024,
+            size: maxFileSize + 1,
           },
         ],
       } as any),
-    ).rejects.toThrow('File exceeds the file upload limit of 10485760 bytes');
+    ).rejects.toThrow(
+      `File exceeds the file upload limit of ${maxFileSize} bytes`,
+    );
 
     expect(conversationModel.findById).not.toHaveBeenCalled();
   });
@@ -281,5 +293,62 @@ describe('MessageService', () => {
       'msg-1',
       session,
     );
+  });
+
+  it('TC-CS-05: retries transaction with jitter when encountering MongoDB write conflict (code 112)', async () => {
+    const service = createService();
+    let attemptCount = 0;
+
+    const workFn = jest.fn().mockImplementation(async () => {
+      attemptCount++;
+      if (attemptCount === 1) {
+        const err: any = new Error('Write conflict error');
+        err.code = 112;
+        throw err;
+      }
+      return 'success_after_conflict_retry';
+    });
+
+    const result = await (service as any).withTransaction(workFn);
+
+    expect(result).toBe('success_after_conflict_retry');
+    expect(attemptCount).toBe(2);
+    expect(session.abortTransaction).toHaveBeenCalledTimes(1);
+    expect(session.commitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-CS-07: reactToMessage increments reactionStats and enqueues message.reactionUpdated event', async () => {
+    const service = createService();
+    const mockMsg: any = {
+      _id: { toString: () => 'msg-react-1' },
+      conversationId: { toString: () => 'conv-react-1' },
+      senderId: 'user-1',
+      content: 'Great post!',
+      reactionStats: { JOY: 2, SADNESS: 0 },
+      markModified: jest.fn(),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    messageModel.findById.mockReturnValue({
+      session: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue(mockMsg),
+    });
+
+    const result = await service.reactToMessage(
+      'user-2',
+      'msg-react-1',
+      Emotion.JOY,
+    );
+
+    expect(mockMsg.reactionStats.JOY).toBe(3);
+    expect(mockMsg.markModified).toHaveBeenCalledWith('reactionStats');
+    expect(mockMsg.save).toHaveBeenCalled();
+    expect(outboxService.enqueueChatEvent).toHaveBeenCalledWith(
+      'message.reactionUpdated',
+      expect.anything(),
+      'conv-react-1',
+      session,
+    );
+    expect(result._id).toBe('msg-react-1');
   });
 });

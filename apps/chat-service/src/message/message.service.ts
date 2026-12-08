@@ -4,8 +4,10 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import {
   CursorPageResponse,
   CursorPaginationDTO,
+  Emotion,
   EventTopic,
-  MEDIA_UPLOAD_MAX_BYTES,
+  MEDIA_PURPOSE_LIMITS,
+  MediaPurpose,
   MediaType,
   MediaEventType,
   MessageResponseDTO,
@@ -63,12 +65,12 @@ export class MessageService {
         await session.commitTransaction();
         await this.outboxService.flushPendingChatEvents(session);
         return result;
-      } catch (error) {
+      } catch (error: any) {
         await session.abortTransaction();
         this.outboxService.clearPendingChatEvents(session);
 
         const isWriteConflict =
-          error.message?.includes('Write conflict') || error.code === 112;
+          error?.message?.includes('Write conflict') || error?.code === 112;
         if (isWriteConflict && attempts < maxRetries - 1) {
           attempts++;
           this.logger.warn(
@@ -218,122 +220,126 @@ export class MessageService {
   // ============= SEND MESSAGE =============
 
   async sendMessage(
-   userId: string,
-   dto: SendMessageDTO,
- ): Promise<MessageResponseDTO> {
-   const trimmedContent = dto.content?.trim();
-   if (!trimmedContent && !dto.attachments?.length) {
-     throw new RpcException('Message content or attachments must not be empty');
-   }
-
-   this.validateAttachments(dto.attachments);
-
-  const { conversation, dtoMsg } = await this.withTransaction(async (session) => {
-    const conversation = await this.conversationModel
-      .findOne({
-        _id: dto.conversationId,
-        participants: userId,
-      })
-      .session(session)
-      .exec();
-
-    if (!conversation) {
-      throw new RpcException('Conversation not found or access denied');
+    userId: string,
+    dto: SendMessageDTO,
+  ): Promise<MessageResponseDTO> {
+    const trimmedContent = dto.content?.trim();
+    if (!trimmedContent && !dto.attachments?.length) {
+      throw new RpcException(
+        'Message content or attachments must not be empty',
+      );
     }
 
-    let replyMessage: MessageDocument | null = null;
-    if (dto.replyTo) {
-      replyMessage = await this.messageModel
-        .findById(dto.replyTo)
-        .select('_id conversationId senderId content attachments createdAt')
-        .session(session)
-        .exec();
+    this.validateAttachments(dto.attachments);
 
-      if (!replyMessage) {
-        throw new RpcException('Reply message not found');
-      }
+    const { conversation, dtoMsg } = await this.withTransaction(
+      async (session) => {
+        const conversation = await this.conversationModel
+          .findOne({
+            _id: dto.conversationId,
+            participants: userId,
+          })
+          .session(session)
+          .exec();
 
-      if (replyMessage.conversationId.toString() !== dto.conversationId) {
-        throw new RpcException(
-          'Reply message does not belong to this conversation',
+        if (!conversation) {
+          throw new RpcException('Conversation not found or access denied');
+        }
+
+        let replyMessage: MessageDocument | null = null;
+        if (dto.replyTo) {
+          replyMessage = await this.messageModel
+            .findById(dto.replyTo)
+            .select('_id conversationId senderId content attachments createdAt')
+            .session(session)
+            .exec();
+
+          if (!replyMessage) {
+            throw new RpcException('Reply message not found');
+          }
+
+          if (replyMessage.conversationId.toString() !== dto.conversationId) {
+            throw new RpcException(
+              'Reply message does not belong to this conversation',
+            );
+          }
+        }
+
+        const msg = await new this.messageModel({
+          conversationId: conversation._id,
+          senderId: userId,
+          content: dto.content,
+          attachments: dto.attachments,
+          replyTo: replyMessage?._id,
+          seenBy: [userId],
+          status: 'sent',
+        }).save({ session });
+
+        await this.conversationModel.updateOne(
+          { _id: conversation._id },
+          {
+            $set: {
+              lastMessage: msg._id,
+              updatedAt: new Date(),
+            },
+          },
+          { session },
         );
-      }
+
+        const dtoMsg = populateAndMapMessage({
+          ...msg.toObject(),
+          replyTo: replyMessage ? replyMessage.toObject() : undefined,
+        })!;
+
+        await this.outboxService.enqueueChatEvent(
+          'message.created',
+          dtoMsg,
+          dto.conversationId,
+          session,
+        );
+
+        await this.outboxService.enqueueChatEvent(
+          'conversation.updated',
+          {
+            ...populateAndMapConversation(conversation),
+            lastMessage: dtoMsg,
+          },
+          conversation._id.toString(),
+          session,
+        );
+
+        if (dto.attachments?.length) {
+          await this.enqueueMediaAssignEvent(msg, msg._id.toString(), session);
+        }
+
+        return { conversation, dtoMsg };
+      },
+    );
+
+    await Promise.allSettled([
+      this.conversationService.updateConversationCache(conversation),
+      this.msgCache.setMessageDetail(dtoMsg),
+      this.msgCache.upsertMessageToConversationList(dto.conversationId, dtoMsg),
+    ]);
+
+    try {
+      await this.chatPushService.sendMessagePush({
+        senderId: userId,
+        conversationId: dto.conversationId,
+        conversationName: conversation.groupName,
+        isGroup: conversation.isGroup,
+        receiverIds: conversation.participants.filter(
+          (participantId) => participantId.toString() !== userId,
+        ),
+        messageId: dtoMsg._id,
+        preview: this.buildPushPreview(dtoMsg.content, dtoMsg.attachments),
+      });
+    } catch (error: any) {
+      this.logger.warn('Failed to send push notification', error);
     }
 
-    const msg = await new this.messageModel({
-      conversationId: conversation._id,
-      senderId: userId,
-      content: dto.content,
-      attachments: dto.attachments,
-      replyTo: replyMessage?._id,
-      seenBy: [userId],
-      status: 'sent',
-    }).save({ session });
-
-    await this.conversationModel.updateOne(
-      { _id: conversation._id },
-      {
-        $set: {
-          lastMessage: msg._id,
-          updatedAt: new Date(),
-        },
-      },
-      { session },
-    );
-
-    const dtoMsg = populateAndMapMessage({
-      ...msg.toObject(),
-      replyTo: replyMessage ? replyMessage.toObject() : undefined,
-    })!;
-
-    await this.outboxService.enqueueChatEvent(
-      'message.created',
-      dtoMsg,
-      dto.conversationId,
-      session,
-    );
-
-    await this.outboxService.enqueueChatEvent(
-      'conversation.updated',
-      {
-        ...populateAndMapConversation(conversation),
-        lastMessage: dtoMsg,
-      },
-      conversation._id.toString(),
-      session,
-    );
-
-    if (dto.attachments?.length) {
-      await this.enqueueMediaAssignEvent(msg, msg._id.toString(), session);
-    }
-
-    return { conversation, dtoMsg };
-  });
-
-  await Promise.allSettled([
-    this.conversationService.updateConversationCache(conversation),
-    this.msgCache.setMessageDetail(dtoMsg),
-    this.msgCache.upsertMessageToConversationList(dto.conversationId, dtoMsg),
-  ]);
-
-  try {
-    await this.chatPushService.sendMessagePush({
-      senderId: userId,
-      conversationId: dto.conversationId,
-      conversationName: conversation.groupName,
-      isGroup: conversation.isGroup,
-      receiverIds: conversation.participants.filter(
-        (participantId) => participantId.toString() !== userId,
-      ),
-      messageId: dtoMsg._id,
-      preview: this.buildPushPreview(dtoMsg.content, dtoMsg.attachments),
-    });
-  } catch (error) {
-    this.logger.warn('Failed to send push notification', error);
+    return dtoMsg;
   }
-
-  return dtoMsg;
-}
 
   private validateAttachments(attachments?: SendMessageDTO['attachments']) {
     if (!attachments?.length) {
@@ -350,11 +356,32 @@ export class MessageService {
       }
 
       const type = this.resolveAttachmentType(attachment);
-      const maxSize = MEDIA_UPLOAD_MAX_BYTES[type];
+      const chatRule = MEDIA_PURPOSE_LIMITS[MediaPurpose.CHAT_MEDIA];
+      const maxSize = chatRule.maxBytesByType?.[type] ?? chatRule.maxBytes;
 
       if (attachment.size > maxSize) {
         throw new RpcException(
           `File exceeds the ${type} upload limit of ${maxSize} bytes`,
+        );
+      }
+
+      if (
+        attachment.mimeType &&
+        !chatRule.allowedMimeTypes.includes(attachment.mimeType.toLowerCase())
+      ) {
+        throw new RpcException(
+          `Unsupported attachment MIME type: ${attachment.mimeType}`,
+        );
+      }
+
+      if (
+        type === MediaType.VIDEO &&
+        chatRule.maxDurationSeconds !== undefined &&
+        typeof attachment.duration === 'number' &&
+        attachment.duration > chatRule.maxDurationSeconds
+      ) {
+        throw new RpcException(
+          `Video exceeds duration limit of ${chatRule.maxDurationSeconds} seconds`,
         );
       }
     }
@@ -503,6 +530,7 @@ export class MessageService {
       EventTopic.MEDIA,
       MediaEventType.DELETE_REQUESTED,
       {
+        ownerId: msg.senderId,
         items: items as {
           publicId: string;
           resourceType?: 'image' | 'video' | 'raw';
@@ -538,6 +566,7 @@ export class MessageService {
       EventTopic.MEDIA,
       MediaEventType.CONTENT_ID_ASSIGNED,
       {
+        ownerId: msg.senderId,
         contentId: messageId,
         items: items as {
           publicId: string;
@@ -586,50 +615,38 @@ export class MessageService {
 
   // ============= REACTION =============
 
-  // async reactToMessage(
-  //   userId: string,
-  //   messageId: string,
-  //   emoji: string,
-  // ): Promise<MessageResponseDTO> {
-  //   const msg = await this.messageModel.findById(messageId).exec();
-  //   if (!msg) throw new RpcException('Message not found');
+  async reactToMessage(
+    userId: string,
+    messageId: string,
+    emotion: Emotion,
+  ): Promise<MessageResponseDTO> {
+    void userId;
+    return this.withTransaction(async (session) => {
+      const msg = await this.messageModel
+        .findById(messageId)
+        .session(session)
+        .exec();
+      if (!msg) throw new RpcException('Message not found');
 
-  //   const reactions = msg.reactions || [];
-  //   const index = reactions.findIndex((r) => r.userId === userId);
+      const currentStats = msg.reactionStats || {};
+      const currentCount = currentStats[emotion] || 0;
+      currentStats[emotion] = currentCount + 1;
+      msg.reactionStats = currentStats;
+      msg.markModified('reactionStats');
 
-  //   if (index >= 0) {
-  //     reactions[index].emoji = emoji;
-  //   } else {
-  //     reactions.push({ userId, emoji });
-  //   }
+      await msg.save({ session });
+      const dtoMsg = populateAndMapMessage(msg)!;
 
-  //   msg.reactions = reactions;
-  //   await msg.save();
+      await this.msgCache.setMessageDetail(dtoMsg);
 
-  //   const dtoMsg = populateAndMapMessage(msg)!;
+      await this.outboxService.enqueueChatEvent(
+        'message.reactionUpdated',
+        dtoMsg,
+        msg.conversationId.toString(),
+        session,
+      );
 
-  //   await this.msgCache.setMessageDetail(dtoMsg);
-  //   await this.msgCache.cacheMessages(msg.conversationId.toString(), [dtoMsg]);
-
-  //   return dtoMsg;
-  // }
-
-  // async removeReaction(
-  //   userId: string,
-  //   messageId: string,
-  // ): Promise<MessageResponseDTO> {
-  //   const msg = await this.messageModel.findById(messageId).exec();
-  //   if (!msg) throw new RpcException('Message not found');
-
-  //   msg.reactions = (msg.reactions || []).filter((r) => r.userId !== userId);
-
-  //   await msg.save();
-
-  //   const dtoMsg = populateAndMapMessage(msg)!;
-
-  //   await this.msgCache.setMessageDetail(dtoMsg);
-  //   await this.msgCache.cacheMessages(msg.conversationId.toString(), [dtoMsg]);
-
-  //   return dtoMsg;
-  // }
+      return dtoMsg;
+    });
+  }
 }

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import {
   CreateNotificationDto,
@@ -35,9 +36,13 @@ interface GroqChatResponse {
 const FALLBACK_ADVICE =
   'Bạn đang trải qua một số cảm xúc không dễ chịu. Hãy thử nghỉ ngơi một chút và chia sẻ với người bạn tin tưởng.';
 
+const DEFAULT_BOT_AVATAR_URL =
+  'https://res.cloudinary.com/dyxdfvpgi/image/upload/v1796264788/sentimeta_bot_x6rvso.png';
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
+  private readonly botAvatarUrl: string;
 
   constructor(
     @InjectModel(UserEmotionSnapshot.name)
@@ -47,7 +52,12 @@ export class AiService {
     @InjectModel(UserRiskState.name)
     private readonly riskStateModel: Model<UserRiskStateDocument>,
     private readonly notificationService: NotificationService,
-  ) {}
+    private readonly configService: ConfigService,
+  ) {
+    this.botAvatarUrl =
+      this.configService.get<string>('BOT_AVATAR_URL')?.trim() ||
+      DEFAULT_BOT_AVATAR_URL;
+  }
 
   async handleRiskEvent(event: RiskDetectedEvent): Promise<void> {
     const context = await this.buildContext(event);
@@ -190,8 +200,7 @@ export class AiService {
       payload: {
         targetType: NotiTargetType.SYSTEM_ALERT,
         targetId: userId,
-        actorAvatar:
-          'https://res.cloudinary.com/dyxdfvpgi/image/upload/v1775124047/ChatGPT_Image_16_58_03_2_thg_4_2026_tw9mx1.png',
+        actorAvatar: this.botAvatarUrl,
         actorName: 'Sentimeta',
         content: advice,
       },
@@ -215,11 +224,13 @@ export class AiService {
 
   private mapPriority(riskLevel: RiskLevel): number {
     switch (riskLevel) {
-      case RiskLevel.CRITICAL:
+      case RiskLevel.CRISIS:
+        return 5;
+      case RiskLevel.HIGH_RISK:
         return 4;
-      case RiskLevel.HIGH:
+      case RiskLevel.MODERATE_RISK:
         return 3;
-      case RiskLevel.WARNING:
+      case RiskLevel.MILD_STRESS:
         return 2;
       default:
         return 1;

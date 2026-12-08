@@ -20,29 +20,20 @@ import { StreamWebhookController } from "./stream-webhook.controller";
         useFactory: (config: ConfigService) => ({
           transport: Transport.TCP,
           options: {
+            host: config.get<string>("CHAT_SERVICE_HOST") || "127.0.0.1",
             port: config.get<number>("CHAT_SERVICE_PORT"),
           },
         }),
       },
       {
-        name: MICROSERVICES_CLIENTS.USER_SERVICE,
+        name: MICROSERVICES_CLIENTS.USER_SOCIAL_SERVICE,
         imports: [ConfigModule],
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
           transport: Transport.TCP,
           options: {
-            port: config.get<number>("USER_SERVICE_PORT"),
-          },
-        }),
-      },
-      {
-        name: MICROSERVICES_CLIENTS.SOCIAL_SERVICE,
-        imports: [ConfigModule],
-        inject: [ConfigService],
-        useFactory: (config: ConfigService) => ({
-          transport: Transport.TCP,
-          options: {
-            port: config.get<number>("SOCIAL_SERVICE_PORT"),
+            host: config.get<string>("USER_SOCIAL_SERVICE_HOST") || "127.0.0.1",
+            port: config.get<number>("USER_SOCIAL_SERVICE_PORT"),
           },
         }),
       },

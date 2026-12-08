@@ -1,133 +1,70 @@
 # chat-service
 
-The chat service owns private conversations, messages, reactions, presence state, and the outbox flow that feeds the realtime gateway. It stores chat data in MongoDB, caches conversation/message slices in Redis, and publishes chat events through a Redis stream that the gateway consumes.
+## Overview
+NestJS microservice responsible for private 1-on-1 conversations, group chats, message history, user presence tracking, audio/video calling tokens, and transactional outbox event delivery within the Sentimeta platform.
 
-## Responsibilities
+## Interface
+- **TCP Microservice Patterns** (Listening on TCP port `4004` via `@TcpMessagePattern`):
+  - `chat.conversation.create`: Initializes a 1-on-1 or group conversation.
+  - `chat.conversation.find_by_user`: Retrieves paginated conversations for a user.
+  - `chat.message.send`: Persists and broadcasts a message within a conversation.
+  - `chat.message.list`: Retrieves historical messages with cursor pagination.
+  - `chat.presence.update`: Updates online/offline and last-seen timestamps in Redis.
+  - `chat.call.create_token`: Generates Stream Video/Audio calling session credentials.
+- **Shared Dependencies**: `[common](../../packages/common/README.md)` and `[dtos](../../packages/dtos/README.md)`.
 
-- Serve conversation and message RPC handlers for the rest of the platform.
-- Maintain message and conversation documents in MongoDB.
-- Keep chat list/detail caches and presence state in Redis.
-- Publish realtime chat events for the gateway WebSocket layer.
-- Coordinate outbox-backed retries for non-stream events.
+## Invariants
+- Messages and conversations are stored transactionally in MongoDB with an outbox record to guarantee at-least-once message delivery to Kafka.
+- Presence heartbeats must maintain Redis keys with TTLs to prevent ghost active sessions.
+- Users can only read or post to conversations in which they are valid active participants.
 
-## Runtime Profile
+## Side Effects
+- Reads and persists conversation, message, and outbox documents in MongoDB.
+- Manages user presence keys and publishes real-time message notifications via Redis Streams.
+- Emits message lifecycle events to Apache Kafka (`chat-events` topic).
+- Calls GetStream API to mint token credentials for audio/video call sessions.
 
-| Item            | Value                        |
-| --------------- | ---------------------------- |
-| Service type    | NestJS                       |
-| Port(s)         | `PORT` or `4010` for TCP     |
-| Transport(s)    | TCP, Redis, Kafka            |
-| Primary storage | MongoDB                      |
+## Verification
+- Run: `npm test` (`jest --passWithNoTests`)
+
+---
+
+## Responsibilities & Operational Details
+
+### Responsibilities
+
+- **Chat Messaging**: Manage conversation and message lifecycle.
+- **Realtime Coordination**: Publish instant updates through a Redis stream consumed by the gateway.
+- **Presence**: Track online/offline status in Redis.
+- **Transactional Outbox**: Guarantee outbox-backed delivery of message and conversation events to Kafka.
+
+### Runtime Profile
+
+| Item | Value |
+| --- | --- |
+| Service type | NestJS |
+| Port | `PORT` or `4004` (TCP) |
+| Transports | TCP, Redis, Kafka |
+| Primary storage | MongoDB (Mongoose) |
+| Cache / Buffer | Redis |
 | Shared packages | `@repo/common`, `@repo/dtos` |
 
-## Interfaces
+### Environment Variables
 
-### HTTP API
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `PORT` | TCP listener port | `4004` |
+| `MONGODB_URI` | MongoDB connection string | — |
+| `REDIS_HOST` | Redis host for presence and streams | `localhost` |
+| `REDIS_PORT` | Redis port | `6379` |
+| `KAFKA_BROKERS` | Kafka broker endpoints | `localhost:9092` |
+| `STREAM_API_KEY` | Stream API key for video calls | — |
+| `STREAM_API_SECRET`| Stream API secret for video calls | — |
 
-- `GET /` is implemented by `AppController` and returns the app service greeting.
-- No health-specific HTTP route was verified.
-
-### TCP / RPC
-
-- Conversation handlers: `getConversations`, `getConversationById`, `createConversation`, `updateConversation`, `hideConversation`, `unhideConversation`, `leaveConversation`, `deleteConversation`, and `markConversationAsRead`.
-- Message handlers: `getMessages`, `sendMessage`, `deleteMessage`, and `getMessageById`.
-
-### Events
-
-- Redis stream events published by `ChatStreamProducerService`: `message.created`, `message.deleted`, `conversation.created`, `conversation.updated`, `conversation.memberJoined`, `conversation.memberLeft`, `conversation.deleted`, `conversation.read`, `conversation.hidden`, and `conversation.unhidden`.
-- The gateway’s chat stream consumer reads those events from `chat:events` and broadcasts them to WebSocket rooms.
-- Generic outbox events are persisted in MongoDB and forwarded by the scheduled outbox processor.
-
-### Async Infrastructure
-
-- Redis caches conversation and message details, list pages, and presence-related state.
-- The outbox processor runs every 5 seconds and retries failed records with exponential backoff.
-- Chat stream state is tracked in Redis stream consumer groups, not in a message broker.
-
-## Internal Flow
-
-```mermaid
-flowchart LR
-  RPC[RPC APIs] --> Core[Chat Processing]
-  HTTP[HTTP API] --> Core
-  Core --> Mongo[(MongoDB Storage)]
-  Core --> Redis[(Redis Cache)]
-  Core --> Outbound[Realtime Chat Events]
-  Workers[Background Workers] --> Outbound
-  Outbound --> Gateway[WebSocket Gateway]
-  Core --> User[External User Service]
-```
-
-- RPC and HTTP requests converge on the chat processing layer.
-- Conversation and message state lives in MongoDB with Redis used for cached reads and realtime coordination.
-- Output leaves the service as realtime chat events that the gateway fans out to clients.
-- The service also depends on the user-service for profile metadata.
-
-## Dependencies
-
-- MongoDB collections for conversations, messages, reactions, and outbox records.
-- Redis for cache, presence, and chat stream publication.
-- The user-service RPC client through `USER_SERVICE` for user metadata.
-- `@repo/common` Kafka producer helpers and shared exception handling.
-
-## Health and Readiness
-
-- No dedicated health or readiness endpoint is implemented.
-- The only verified HTTP route is `GET /`.
-
-## Observability
-
-- Uses the shared `ExceptionsFilter` in the TCP microservice bootstrap.
-- Emits debug and error logs from the chat stream producer, presence layer, and outbox processor.
-- The outbox processor records retries, lease refreshes, and skipped legacy chat events.
-- No metrics or tracing exporter was verified.
-
-## Environment Variables
-
-| Variable                        | Purpose                                                       |
-| ------------------------------- | ------------------------------------------------------------- |
-| `PORT`                          | TCP listener port, defaults to `4010`.                        |
-| `REDIS_HOST`                    | Redis host for caches, presence, and chat stream publication. |
-| `REDIS_PORT`                    | Redis port, defaults to `6379`.                               |
-| `MACHINE_ID`                    | Snowflake-style machine id used in message identifiers.       |
-| `PRESENCE_OFFLINE_THRESHOLD_MS` | Presence offline threshold.                                   |
-| `OUTBOX_LEASE_MS`               | Lease window for the outbox processor.                        |
-| `HOSTNAME`                      | Worker identity fallback for the outbox processor.            |
-| `GATEWAY_INSTANCE_ID`           | Gateway instance identity used by the Redis stream consumer.  |
-| `CHAT_STREAM_BATCH_SIZE`        | Redis stream batch size.                                      |
-| `CHAT_STREAM_BLOCK_MS`          | Redis stream blocking wait time.                              |
-| `CHAT_STREAM_CLAIM_IDLE_MS`     | Idle time before stale stream entries are claimed.            |
-| `CHAT_STREAM_CLAIM_INTERVAL_MS` | Interval for stale claim sweeps.                              |
-| `CHAT_STREAM_MAX_RETRIES`       | Retry cap for stream processing.                              |
-| `CHAT_STREAM_DLQ_MAXLEN`        | Dead-letter stream cap.                                       |
-| `CHAT_CONV_VERSION_TTL_SEC`     | Conversation version TTL in Redis.                            |
-| `CHAT_MSG_VERSION_TTL_SEC`      | Message version TTL in Redis.                                 |
-
-## Development
+### Development
 
 ```bash
 npm install
 npm run start:dev
 npm run build
-npm run test
-npm run test:e2e
-npm run lint
 ```
-
-## Docker and Deployment
-
-- No service-specific Dockerfile was found in the repository scan.
-- The service depends on the root Compose stack for MongoDB and Redis locally.
-
-## Scaling Considerations
-
-- Redis cache and stream consumer groups keep the realtime path decoupled from MongoDB reads.
-- The outbox worker uses lease-based locking and exponential retry to avoid duplicate publish storms.
-- Presence tracking depends on Redis fan-out and the heartbeat interval settings.
-
-## Troubleshooting
-
-- If message RPCs fail, verify the TCP port and downstream MongoDB connectivity.
-- If realtime updates stop, check the Redis stream group and the gateway consumer settings.
-- If presence becomes stale, verify the heartbeat interval and Redis connectivity.
-- If user metadata lookups fail, verify the `USER_SERVICE` client wiring.
