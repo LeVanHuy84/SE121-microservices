@@ -1,6 +1,6 @@
 # SE121 Microservices Blueprint
 
-👉 **Frontend Repository:** [social-network-2.0](../social-network-2.0/README.md)
+👉 **Frontend Repository:** [social-network-2.0](https://github.com/coquach/social-network-2.0)
 
 ## System Overview
 Enterprise microservices platform for social, recommendation, chatbot, media, and AI-assisted user experiences, consolidated into 7 core services. The system features event-driven communication via Apache Kafka, high-performance distributed caching via Redis, asynchronous task queuing via RabbitMQ, full-text and semantic discovery through Elasticsearch and PostgreSQL pgvector, and multimodal AI analysis with RAG mental health assistance via FastAPI.
@@ -168,3 +168,10 @@ The repository exposes several local observability and operations tools through 
 | **RabbitMQ Management UI** | 15672 | Queue and exchange inspection | Available |
 | **Kafka UI** | 8080 | Topic and consumer group inspection | Configured |
 | **Kibana** | 5601 | Elasticsearch log and document visualization | Configured |
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
