@@ -40,6 +40,7 @@ import {
 import { IntentSafetyMatcher } from './intent-safety.matcher';
 import { InterventionSelectorService } from './intervention-selector.service';
 import { MusicClientService } from '../client/music/music-client.service';
+import { UserClientService } from '../client/user/user-client.service';
 
 @Injectable()
 export class ProactiveInterventionService {
@@ -56,6 +57,7 @@ export class ProactiveInterventionService {
     private readonly logModel: Model<InterventionLogDocument>,
     private readonly intentSafetyMatcher: IntentSafetyMatcher,
     private readonly selectorService: InterventionSelectorService,
+    private readonly userClientService: UserClientService,
     @Optional() private readonly musicClientService?: MusicClientService,
     @Optional()
     @Inject('RABBITMQ_CHANNEL')
@@ -70,7 +72,6 @@ export class ProactiveInterventionService {
     userId: string,
     payload: AnalysisResultEventPayload,
   ): Promise<ProactiveInterventionDto | null> {
-    const rawRiskStr = (payload.mentalHealthRiskLevel || '').toLowerCase();
     const moderation = payload.moderation;
 
     const hasSelfHarm =
@@ -87,13 +88,12 @@ export class ProactiveInterventionService {
     const triggers: TriggerFlag[] = [];
 
     // MỨC 1: KHẨN CẤP ĐE DỌA TÍNH MẠNG (SELF_HARM / TỰ SÁT TỨC THÌ)
-    if (hasEmergencyKeywords || hasSelfHarm || rawRiskStr === 'critical') {
+    if (hasEmergencyKeywords || hasSelfHarm) {
       riskLevel = RiskLevel.CRISIS;
       triggers.push(TriggerFlag.SUICIDAL_IDEATION);
     }
     // MỨC 2: KHỦNG HOẢNG CẢM XÚC / TRẦM CẢM (EMOTIONAL_CRISIS)
     else if (
-      rawRiskStr === 'high' ||
       moderation?.label === ModerationLabel.EMOTIONAL_CRISIS ||
       moderation?.action === ModerationAction.ALLOW_WITH_SUPPORT ||
       Boolean(moderation?.mentalHealthSupport)
@@ -102,7 +102,10 @@ export class ProactiveInterventionService {
       triggers.push(TriggerFlag.LONG_TERM_SADNESS);
     }
 
-    if (riskLevel === RiskLevel.NORMAL) {
+    if (
+      riskLevel === RiskLevel.NORMAL ||
+      !(await this.isProactiveAllowed(userId))
+    ) {
       return null;
     }
 
@@ -141,6 +144,8 @@ export class ProactiveInterventionService {
     payload: ChatbotCrisisAlertPayload,
   ): Promise<ProactiveInterventionDto | null> {
     const { userId, riskLevel: rawRiskLevel, reason } = payload;
+
+    if (!(await this.isProactiveAllowed(userId))) return null;
 
     let riskLevel = RiskLevel.CRISIS;
     const triggers: TriggerFlag[] = [TriggerFlag.SUICIDAL_IDEATION];
@@ -191,6 +196,45 @@ export class ProactiveInterventionService {
       return null;
     }
 
+    if (!(await this.isProactiveAllowed(userId))) return null;
+
+    return this.emitPassiveIntervention(riskState);
+  }
+
+  async evaluatePassiveBatch(
+    riskStates: UserRiskStateDocument[],
+  ): Promise<number> {
+    const candidates = riskStates.filter(
+      (state) =>
+        state.riskLevel !== RiskLevel.NORMAL &&
+        !this.isSpamCooldownActive(state.riskLevel, state.lastInterventionAt),
+    );
+    const optedIn = await this.userClientService.getProactiveOptedInUserIds(
+      candidates.map((state) => state.userId),
+    );
+    let count = 0;
+    for (const state of candidates) {
+      if (
+        optedIn.has(state.userId) &&
+        (await this.emitPassiveIntervention(state))
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private async isProactiveAllowed(userId: string): Promise<boolean> {
+    const optedIn = await this.userClientService.getProactiveOptedInUserIds([
+      userId,
+    ]);
+    return optedIn.has(userId);
+  }
+
+  private async emitPassiveIntervention(
+    riskState: UserRiskStateDocument,
+  ): Promise<ProactiveInterventionDto | null> {
+    const userId = riskState.userId;
     const intervention = await this.buildInterventionResponse(
       userId,
       riskState.riskLevel,

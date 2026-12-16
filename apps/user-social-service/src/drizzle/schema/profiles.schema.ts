@@ -11,7 +11,20 @@ import {
 import { users } from "./users.schema";
 import { relations, sql } from "drizzle-orm";
 import { PRIVACY_LEVEL } from "src/constants";
-import { UserPrivacySettings } from "@repo/dtos";
+import {
+  AiAssistantPolicy,
+  MessagePrivacy,
+  PrivacyLevel,
+  UserPrivacySettings,
+} from "@repo/dtos";
+
+export const DEFAULT_USER_PRIVACY_SETTINGS = {
+  profileVisibility: PrivacyLevel.PUBLIC,
+  messagePrivacy: MessagePrivacy.EVERYONE,
+  friendListVisibility: PrivacyLevel.PUBLIC,
+  aiPolicy: AiAssistantPolicy.FULL,
+  allowProactiveIntervention: true,
+} satisfies UserPrivacySettings;
 
 export const privacyLevelEnum = pgEnum(
   "privacy_level",
@@ -46,9 +59,7 @@ export const profiles = pgTable("profiles", {
     .notNull(),
   privacySettings: jsonb("privacy_settings")
     .$type<UserPrivacySettings>()
-    .default(
-      sql`'{"profileVisibility": "PUBLIC", "messagePrivacy": "EVERYONE", "friendListVisibility": "PUBLIC", "allowProactiveIntervention": false}'::jsonb`,
-    )
+    .default(DEFAULT_USER_PRIVACY_SETTINGS)
     .notNull(),
 
   createdAt: timestamp("created_at").defaultNow().notNull(),
