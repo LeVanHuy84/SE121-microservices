@@ -101,11 +101,13 @@ export class PostCommandService {
         await manager.save(outbox);
       }
 
-      await this.outboxService.createAnalysisEvent(
-        manager,
-        TargetType.POST,
-        entity,
-      );
+      if (entity.audience !== Audience.ONLY_ME) {
+        await this.outboxService.createAnalysisEvent(
+          manager,
+          TargetType.POST,
+          entity,
+        );
+      }
 
       await this.outboxService.createUserActivityEvent(
         manager,
@@ -156,6 +158,7 @@ export class PostCommandService {
         await manager.save(history);
       }
 
+      const previousAudience = post.audience;
       Object.assign(post, dto);
       const updated = await manager.save(post);
 
@@ -179,21 +182,30 @@ export class PostCommandService {
             });
 
       await manager.save(outbox);
-      if (dto.content) {
-        const imageUrls = post.media?.length
-          ? post.media
-              .filter((item) => item.type === MediaType.IMAGE)
-              .map((item) => item.url)
-          : [];
+      if (updated.audience !== Audience.ONLY_ME) {
+        if (previousAudience === Audience.ONLY_ME && !updated.mainEmotion) {
+          // Promoted from ONLY_ME without prior analysis -> emit CREATED so moderation/emotion records are initialized
+          await this.outboxService.createAnalysisEvent(
+            manager,
+            TargetType.POST,
+            updated,
+          );
+        } else if (dto.content) {
+          const imageUrls = post.media?.length
+            ? post.media
+                .filter((item) => item.type === MediaType.IMAGE)
+                .map((item) => item.url)
+            : [];
 
-        await this.outboxService.updatedAnalysisEvent(
-          manager,
-          TargetType.POST,
-          postId,
-          dto.content,
-          post.userId,
-          imageUrls,
-        );
+          await this.outboxService.updatedAnalysisEvent(
+            manager,
+            TargetType.POST,
+            postId,
+            dto.content,
+            post.userId,
+            imageUrls,
+          );
+        }
       }
 
       return PostShortenMapper.toPostSnapshotDTO(updated);

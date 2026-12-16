@@ -559,7 +559,7 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
       expect(returnedIds[0]).toBe("golden-calm-001");
     });
 
-    it("T3.4: Iso-Principle transition on Trending: Distressed sad user ranks Calming > Empathetic Sadness", async () => {
+    it("T3.4: Gradual Mood-Regulation on Trending: Distressed sad user ranks Calming > Empathetic Sadness", async () => {
       mockUserEmotionState = {
         riskScore: 0.8,
         recentNegativityScore: 0.8,

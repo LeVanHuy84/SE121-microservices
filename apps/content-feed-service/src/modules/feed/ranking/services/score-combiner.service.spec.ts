@@ -34,7 +34,6 @@ describe("ScoreCombinerService", () => {
       const result = service.combine({
         base: 5.0,
         emotion: 0.8,
-        affinity: 0.7,
         riskScore: 0,
         recentNegativityScore: 0,
       });
@@ -46,7 +45,6 @@ describe("ScoreCombinerService", () => {
       const higherBaseResult = service.combine({
         base: 12.0,
         emotion: 0.8,
-        affinity: 0.7,
         riskScore: 0,
         recentNegativityScore: 0,
       });
@@ -57,7 +55,6 @@ describe("ScoreCombinerService", () => {
       const normalResult = service.combine({
         base: 10.0,
         emotion: 0.9,
-        affinity: 0.5,
         riskScore: 0,
         recentNegativityScore: 0,
       });
@@ -65,7 +62,6 @@ describe("ScoreCombinerService", () => {
       const distressedResult = service.combine({
         base: 10.0,
         emotion: 0.9,
-        affinity: 0.5,
         riskScore: 0.9,
         recentNegativityScore: 0.8,
       });

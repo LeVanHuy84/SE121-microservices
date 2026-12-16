@@ -50,14 +50,6 @@ export class TrendingWorker {
       if (!meta?.createdAt) continue;
 
       // ------------------------------
-      // 🛡️ System-wide Safety Guardrail (Hard Drop HIGH mental health risk)
-      // ------------------------------
-      if (rank?.mentalHealthRiskLevel === "HIGH") {
-        updates.zrem("post:score", postId);
-        continue;
-      }
-
-      // ------------------------------
       // 📊 Engagement
       // ------------------------------
       const reactions = Number(engagement?.reactions || 0);

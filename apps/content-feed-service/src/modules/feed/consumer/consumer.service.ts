@@ -25,7 +25,6 @@ import {
   normalizeEmotionEnum,
   normalizeEmotionScores,
 } from "src/utils/emotion-normalizer";
-import { AffinityService } from "../affinity/affinity.service";
 import { FeedItem } from "../mongo/schema/feed-item.schema";
 import { CacheLayerService } from "../cache-layer/cache-layer.service";
 
@@ -46,7 +45,6 @@ export class ConsumerService {
     @InjectRedis()
     private readonly redis: Redis,
 
-    private readonly affinityService: AffinityService,
     private readonly cacheLayer: CacheLayerService,
   ) {}
 
@@ -279,33 +277,8 @@ export class ConsumerService {
     }
   }
 
-  async handleInteraction(payload: InteractionEventPayload): Promise<void> {
-    const { userId, targetId, targetType, interactionType } = payload;
-
-    try {
-      const postId = await this.resolvePostId(targetId, targetType);
-      if (!postId) return;
-
-      const post = await this.postModel
-        .findOne({ postId })
-        .select("userId emotionFeature.primaryEmotion emotionFeature.label")
-        .lean();
-
-      if (!post) return;
-
-      const category =
-        post.emotionFeature?.primaryEmotion || post.emotionFeature?.label;
-      if (!category) return;
-
-      await this.affinityService.updateAffinity({
-        userId,
-        category,
-        authorId: post.userId,
-        type: interactionType,
-      });
-    } catch (err) {
-      this.logger.error("handleInteraction error", err);
-    }
+  async handleInteraction(_payload: InteractionEventPayload): Promise<void> {
+    // Behavioral affinity ranking has been removed from feed scoring.
   }
 
   private async resolvePostId(
