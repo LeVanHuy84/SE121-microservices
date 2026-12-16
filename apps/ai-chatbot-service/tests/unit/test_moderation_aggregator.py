@@ -15,6 +15,7 @@ class TestModerationAggregatorThreshold(unittest.TestCase):
             phobert=self.mock_phobert,
             keyword=self.mock_keyword,
             hard_block_threshold=0.50,
+            crisis_threshold=0.75,
         )
 
     def test_hate_speech_below_threshold_returns_warning(self):
@@ -82,6 +83,57 @@ class TestModerationAggregatorThreshold(unittest.TestCase):
         self.assertEqual(result["action"], "HARD_BLOCK")
         self.assertEqual(result["label"], "HATE_SPEECH")
         self.assertEqual(result["confidence"], 0.88)
+
+    def test_emotional_crisis_below_threshold_downgrades_to_clean(self):
+        self.mock_phobert.infer.return_value = {
+            "available": True,
+            "predicted_label": "EMOTIONAL_CRISIS",
+            "predicted_class_id": 3,
+            "confidence": 0.6155,
+            "all_scores": {
+                "CLEAN": 0.3312,
+                "PROFANITY_VENTING": 0.0371,
+                "HATE_SPEECH": 0.0163,
+                "EMOTIONAL_CRISIS": 0.6155,
+            },
+            "model": "phobert_multiclass_longtext",
+        }
+
+        result = self.aggregator.moderate(
+            "Hôm nay quá tuyệt, mình vừa deploy được server lên azure"
+        )
+
+        self.assertFalse(result["isViolation"])
+        self.assertEqual(result["action"], "ALLOW")
+        self.assertEqual(result["label"], "CLEAN")
+        self.assertEqual(result["labelCode"], 0)
+        self.assertFalse(result["mentalHealthSupport"])
+        self.assertEqual(result["flaggedCategories"], [])
+        self.assertEqual(result["allScores"]["EMOTIONAL_CRISIS"], 0.6155)
+
+    def test_emotional_crisis_above_threshold_returns_allow_with_support(self):
+        self.mock_phobert.infer.return_value = {
+            "available": True,
+            "predicted_label": "EMOTIONAL_CRISIS",
+            "predicted_class_id": 3,
+            "confidence": 0.86,
+            "all_scores": {
+                "CLEAN": 0.08,
+                "PROFANITY_VENTING": 0.04,
+                "HATE_SPEECH": 0.02,
+                "EMOTIONAL_CRISIS": 0.86,
+            },
+            "model": "phobert_multiclass_longtext",
+        }
+
+        result = self.aggregator.moderate("Mình bế tắc quá không muốn sống nữa.")
+
+        self.assertFalse(result["isViolation"])
+        self.assertEqual(result["action"], "ALLOW_WITH_SUPPORT")
+        self.assertEqual(result["label"], "EMOTIONAL_CRISIS")
+        self.assertEqual(result["labelCode"], 3)
+        self.assertTrue(result["mentalHealthSupport"])
+        self.assertEqual(result["flaggedCategories"], ["EMOTIONAL_CRISIS"])
 
 
 if __name__ == "__main__":

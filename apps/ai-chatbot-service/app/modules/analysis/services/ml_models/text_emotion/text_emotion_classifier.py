@@ -92,11 +92,20 @@ class TextEmotionClassifier:
             exp_l = np.exp(logits - np.max(logits))
             return exp_l / np.sum(exp_l)
 
+        def _run_global_inference(full_text: str) -> np.ndarray:
+            words = full_text.split()
+            if len(words) <= 95:
+                return _run_single_inference(full_text)
+            # Cover both opening context and closing punchline when text exceeds ~128 tokens
+            head_probs = _run_single_inference(" ".join(words[:90]))
+            tail_probs = _run_single_inference(" ".join(words[-90:]))
+            return 0.5 * head_probs + 0.5 * tail_probs
+
         try:
             # -----------------------------------------------------------------
-            # 4. Global View (Full text up to 128 tokens)
+            # 4. Global View (Full text, head+tail coverage for long texts)
             # -----------------------------------------------------------------
-            global_probs = _run_single_inference(text)
+            global_probs = _run_global_inference(text)
 
             # ROUTE 1: Single sentence or short fragment (Zero-oversegmentation)
             meaningful_sentences = [s for s in raw_sentences if len(s.split()) >= 3]
@@ -117,6 +126,7 @@ class TextEmotionClassifier:
 
             # ROUTE 2: Multi-Sentence Discourse (Hierarchical Global-Local Fusion)
             else:
+                other_idx = LABEL_NAMES.index("Other")
                 sentence_results = []
                 sentence_probs = []
                 sentence_weights = []
@@ -128,7 +138,11 @@ class TextEmotionClassifier:
                         continue
 
                     sentence_probs.append(probs)
-                    w = math.log(1 + len(sent_words))
+                    # Weight by sentence length AND emotional salience so neutral narrative
+                    # sentences do not drown out the sentences carrying real emotion.
+                    non_other_mass = max(0.0, 1.0 - float(probs[other_idx]))
+                    salience = max(0.10, non_other_mass ** 1.5)
+                    w = math.log(1 + len(sent_words)) * salience
                     sentence_weights.append(w)
 
                     sent_top_idx = int(np.argmax(probs))
@@ -161,7 +175,7 @@ class TextEmotionClassifier:
                     local_max_probs = np.max(sentence_probs, axis=0)
 
                     # Hierarchical Fusion:
-                    # 35% Global Holistic Context + 45% Local Peak Outburst + 20% Weighted Tone
+                    # 35% Global Holistic Context + 45% Local Peak Outburst + 20% Salience-Weighted Tone
                     fusion = (
                         0.35 * global_probs
                         + 0.45 * local_max_probs
@@ -177,16 +191,31 @@ class TextEmotionClassifier:
         # 5. Dynamic Soft Multi-Label Extraction
         # ---------------------------------------------------------------------
         sorted_indices = np.argsort(final_probs)[::-1]
-        primary_idx = sorted_indices[0]
+        top_prob = float(final_probs[int(sorted_indices[0])])
+        primary_idx = int(sorted_indices[0])
+
+        # If "Other" (neutral) leads overall but a real emotion is clearly present,
+        # promote the strongest non-Other emotion to primaryEmotion.
+        non_other_indices = [
+            int(idx) for idx in sorted_indices if LABEL_NAMES[idx] != "Other"
+        ]
+        if LABEL_NAMES[primary_idx] == "Other" and non_other_indices:
+            best_emotion_idx = non_other_indices[0]
+            if float(final_probs[best_emotion_idx]) >= 0.22:
+                primary_idx = best_emotion_idx
+
         primary_emotion_raw = LABEL_NAMES[primary_idx]
         primary_prob = float(final_probs[primary_idx])
 
-        # Dynamic Threshold: max(0.18, primary_prob * 0.32)
-        # Filters out trivial background noise while preserving co-occurring emotions
-        dynamic_threshold = max(0.18, primary_prob * 0.32)
+        # Dynamic Threshold: max(0.18, top_prob * 0.32)
+        # Uses pre-promotion top_prob so promoting from Other does not lower the floor
+        # and admit weak borderline noise into secondaryEmotions.
+        dynamic_threshold = max(0.18, top_prob * 0.32)
 
         secondary_emotions_raw = []
-        for idx in sorted_indices[1:]:
+        for idx in sorted_indices:
+            if int(idx) == primary_idx:
+                continue
             prob = float(final_probs[idx])
             label_name = LABEL_NAMES[idx]
             if prob >= dynamic_threshold and label_name != "Other":

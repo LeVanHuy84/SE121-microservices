@@ -18,13 +18,24 @@ class ModerationAggregator:
       - Label 4: ILLEGAL_PORN (Regex) -> Action: HARD_BLOCK (isViolation: True, maxSeverity: high)
     """
 
-    def __init__(self, phobert, keyword, hard_block_threshold: float = None):
+    def __init__(
+        self,
+        phobert,
+        keyword,
+        hard_block_threshold: float = None,
+        crisis_threshold: float = None,
+    ):
         self.phobert = phobert
         self.keyword = keyword
         self.hard_block_threshold = (
             hard_block_threshold
             if hard_block_threshold is not None
             else getattr(settings, "MODERATION_HARD_BLOCK_THRESHOLD", 0.5)
+        )
+        self.crisis_threshold = (
+            crisis_threshold
+            if crisis_threshold is not None
+            else getattr(settings, "MODERATION_CRISIS_THRESHOLD", 0.75)
         )
 
     def moderate(self, text: str) -> Dict[str, Any]:
@@ -92,11 +103,23 @@ class ModerationAggregator:
                 reason = "Nội dung có chứa ngôn từ thô mộc xả stress."
                 flagged_cats = ["PROFANITY_VENTING"]
             elif pred_label == "EMOTIONAL_CRISIS":
-                is_violation = False
-                action = "ALLOW_WITH_SUPPORT"
-                mental_health_support = True
-                reason = "Bày tỏ tâm trạng bế tắc/khủng hoảng cảm xúc."
-                flagged_cats = ["EMOTIONAL_CRISIS"]
+                crisis_score = float(all_scores.get("EMOTIONAL_CRISIS", confidence))
+                if crisis_score >= self.crisis_threshold:
+                    is_violation = False
+                    action = "ALLOW_WITH_SUPPORT"
+                    mental_health_support = True
+                    reason = "Bày tỏ tâm trạng bế tắc/khủng hoảng cảm xúc."
+                    flagged_cats = ["EMOTIONAL_CRISIS"]
+                else:
+                    # Low-confidence crisis predictions (e.g. OOD/positive posts) fall back to CLEAN
+                    is_violation = False
+                    action = "ALLOW"
+                    pred_label = "CLEAN"
+                    label_code = 0
+                    confidence = float(all_scores.get("CLEAN", confidence))
+                    mental_health_support = False
+                    reason = "Nội dung an toàn."
+                    flagged_cats = []
             else:  # CLEAN
                 is_violation = False
                 action = "ALLOW"

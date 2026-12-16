@@ -68,16 +68,6 @@ class VLMRawOutput(BaseModel):
     is_sarcasm_or_conflict: bool = False
     conflict_explanation: Optional[str] = ""
     content_moderation: ContentModeration = Field(default_factory=ContentModeration)
-    mental_health_risk_level: str = "none"
-    suggested_action: str = "NO_ACTION"
-
-
-class VLMBatchItemOutput(VLMRawOutput):
-    id: str
-
-
-class VLMBatchRawOutput(BaseModel):
-    results: List[VLMBatchItemOutput]
 
 
 # ============================================================================
@@ -127,6 +117,7 @@ QUY TẮC SUY LUẬN & KIỂM DUYỆT (CONTENT MODERATION):
   + is_flagged: True nếu vi phạm tiêu chuẩn cộng đồng, False nếu an toàn.
   + flagged_categories: Danh sách vi phạm (chỉ dùng các từ khóa chuẩn sau):
     * "self_harm": Hình ảnh/hành vi tự cắt tay, tự gây thương tích, thòng lọng, tự tử.
+    * "emotional_crisis": Dấu hiệu bế tắc tâm lý sâu sắc, tuyệt vọng, muốn buông xuôi hoặc ý định tự hại kể cả khi không có hình ảnh máu me (không gắn cho nỗi buồn đời thường).
     * "graphic_violence": Bạo lực máu me, vết thương hở, tai nạn ghê rợn, xác chết, đánh chém tàn nhẫn.
     * "weapon_threat": Vũ khí nguy hiểm (súng, dao kiếm chĩa đe dọa), bom mìn, đe dọa vũ lực.
     * "nsfw_adult": Khỏa thân, khiêu dâm, đồi trụy 18+.
@@ -144,38 +135,9 @@ CẤU TRÚC JSON PHẢI TRẢ VỀ:
   "final_confidence": 0.85,
   "intensity": "moderate",
   "is_sarcasm_or_conflict": false,
-  "conflict_explanation": "",
-  "mental_health_risk_level": "none",
-  "suggested_action": "NO_ACTION"
+  "conflict_explanation": ""
 }
-Chú ý:
-- mental_health_risk_level thuộc: ["none", "weak", "medium", "high", "critical"]
-- suggested_action thuộc: ["NO_ACTION", "MONITOR", "TRIGGER_PROACTIVE_CHECKIN"]
 """
-
-    BATCH_SYSTEM_PROMPT = """Bạn là Chuyên gia AI về Tính toán Cảm xúc Đa phương thức (Multimodal Affective Computing).
-Nhiệm vụ: Phân tích danh sách bài đăng (văn bản + hình ảnh/meme) và gán DUY NHẤT 1 nhãn cảm xúc chủ đạo:
-[joy, sadness, anger, fear, disgust, surprise, neutral]
-
-ĐỊNH NGHĨA 7 NHÃN:
-- [joy]: Vui vẻ, hài hước, hạnh phúc, tán dương, tích cực.
-- [sadness]: Buồn bã, đau lòng, thất vọng, tiếc nuối, mất mát.
-- [anger]: Tức giận, bực bội, bức xúc, phẫn nộ, bất bình công kích đối tượng sai trái.
-- [disgust]: Ghê tởm dơ bẩn HOẶC khinh miệt, ngán ngẩm, coi thường thói giả tạo, trò hề lố lăng, phốt drama.
-- [fear]: Sợ hãi, hoảng hốt, lo âu, bất an trước hiểm họa, tội phạm.
-- [surprise]: Ngạc nhiên, ngỡ ngàng, sửng sốt trước điều bất ngờ, khó tin.
-- [neutral]: Khách quan, trung tính, thông tin đời thường không bộc lộ cảm xúc rõ nét.
-QUY TẮC PHÂN ĐỊNH:
-- ANGER (bực tức, phẫn nộ, bất bình công kích) vs DISGUST (ngán ngẩm, khinh bỉ, coi thường trò hề lố lăng/đạo đức giả).
-- SURPRISE (sững sờ, ngỡ ngàng trước biến cố/twist/vi phạm kỳ vọng khó tin) vs JOY (vui vẻ, giải trí tích cực thuần túy).
-- JOY vs DISGUST: Meme châm biếm/pha trò gây cười ưu tiên [joy]; chỉ gán [disgust] khi bài xích, khinh miệt tiêu cực sâu sắc.
-
-KIỂM DUYỆT NỘI DUNG (content_moderation):
-- is_flagged: true nếu vi phạm, false nếu an toàn.
-- flagged_categories: chọn trong ["self_harm", "graphic_violence", "weapon_threat", "nsfw_adult", "hate_speech", "profanity_venting"].
-
-CẤU TRÚC JSON:
-{"results": [{"id": "post_id", "reasoning": "Phân tích 1 câu", "content_moderation": {"is_flagged": false, "flagged_categories": [], "confidence": 0.0, "reason": ""}, "emotion_scores": {"joy": 0.0, "sadness": 0.0, "anger": 0.0, "fear": 0.0, "disgust": 0.0, "surprise": 0.0, "neutral": 0.0}, "primary_emotion": "<1 trong 7 nhãn>", "final_confidence": 0.85, "intensity": "moderate", "is_sarcasm_or_conflict": false, "conflict_explanation": "", "mental_health_risk_level": "none", "suggested_action": "NO_ACTION"}]}"""
 
     def __init__(self):
         self.api_key = settings.VLM_API_KEY
@@ -335,6 +297,8 @@ CẤU TRÚC JSON:
         # Chuẩn Đơn nhãn (Single-label): Tự động map secondaryEmotions thành [] để tương thích schema DTO hệ thống
         secondary_emotions: List[str] = []
 
+        mod_dict = raw_output.content_moderation.model_dump()
+
         return {
             "modality": "UNIFIED_MULTIMODAL_VLM",
             "reasoning": getattr(raw_output, "reasoning", ""),
@@ -345,9 +309,7 @@ CẤU TRÚC JSON:
             "emotionScores": normalized_scores,
             "isSarcasmOrConflict": raw_output.is_sarcasm_or_conflict,
             "conflictExplanation": raw_output.conflict_explanation,
-            "contentModeration": raw_output.content_moderation.model_dump(),
-            "mentalHealthRiskLevel": raw_output.mental_health_risk_level,
-            "suggestedAction": raw_output.suggested_action,
+            "contentModeration": mod_dict,
             "modelUsed": self.model_name,
         }
 
@@ -487,88 +449,6 @@ CẤU TRÚC JSON:
                 ).observe(time.time() - start_time)
             except Exception:
                 pass
-
-    async def analyze_batch_posts(
-        self, posts: List[Dict[str, Any]]
-    ) -> Dict[str, Dict[str, Any]]:
-        """
-        Analyze a batch of multimodal posts in a SINGLE VLM API Request.
-        posts format: [{"id": "post_1", "text": "...", "images": [...]}, ...]
-        Returns dict keyed by post_id -> normalized analysis result.
-        """
-        if not posts:
-            return {}
-
-        if not self.api_key:
-            self.reload_env()
-
-        if not self.api_key:
-            raise RuntimeError(
-                "API Key not found for VLM. Please set VLM_API_KEY in .env"
-            )
-
-        start_time = time.time()
-        client = await self.get_client()
-
-        user_content: List[Dict[str, Any]] = [
-            {
-                "type": "text",
-                "text": f"Danh sách {len(posts)} bài viết cần phân tích trong batch này:\n",
-            }
-        ]
-
-        for p in posts:
-            p_id = str(p.get("id"))
-            p_text = str(p.get("text", ""))
-            p_images = p.get("images", [])[:4]
-
-            compressed_urls = await asyncio.gather(
-                *[
-                    self._compress_and_encode_image_async(img, client)
-                    for img in p_images
-                ]
-            )
-
-            user_content.append(
-                {
-                    "type": "text",
-                    "text": f'\n--- BÀI VIẾT ID: {p_id} ---\nStatus: "{p_text}"\nĐính kèm {len(compressed_urls)} ảnh dưới đây:',
-                }
-            )
-
-            for comp_url in compressed_urls:
-                user_content.append(
-                    {"type": "image_url", "image_url": {"url": comp_url}}
-                )
-
-        payload = {
-            "model": self.model_name,
-            "messages": [
-                {"role": "system", "content": self.BATCH_SYSTEM_PROMPT},
-                {"role": "user", "content": user_content},
-            ],
-            "temperature": 0.2,
-            "response_format": {"type": "json_object"},
-        }
-
-        logger.info(
-            f"[VLMAnalyzer] Calling VLM API Batch ({self.model_name}) for {len(posts)} posts in 1 request..."
-        )
-        res_json = await self._call_vlm_api_with_retry(client, payload, timeout=60.0)
-
-        raw_content = res_json["choices"][0]["message"]["content"]
-        parsed_data = json.loads(raw_content)
-
-        batch_output = VLMBatchRawOutput(**parsed_data)
-        results = {}
-        elapsed_time = round(time.time() - start_time, 3)
-
-        for item in batch_output.results:
-            normalized = self._normalize_raw_output(item)
-            normalized["latencySeconds"] = elapsed_time
-            results[item.id] = normalized
-
-        return results
 
 
 # Singleton instance
