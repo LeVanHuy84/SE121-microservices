@@ -74,13 +74,10 @@ export class IngestionService {
       }
 
       // Kiểm tra nếu KHÔNG PHẢI vụ việc sức khỏe tâm thần/tự hại thì mới return dừng lại
-      const rawRiskStr = (payload.mentalHealthRiskLevel || '').toLowerCase();
       const isMentalHealthConcern =
         Boolean(moderation?.mentalHealthSupport) ||
         moderation?.label === ModerationLabel.SELF_HARM ||
-        moderation?.label === ModerationLabel.EMOTIONAL_CRISIS ||
-        rawRiskStr === 'critical' ||
-        rawRiskStr === 'high';
+        moderation?.label === ModerationLabel.EMOTIONAL_CRISIS;
 
       if (!isMentalHealthConcern) {
         return; // Vi phạm thuần túy (porn, violence, hate speech) -> dừng, không can thiệp
