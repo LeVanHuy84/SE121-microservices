@@ -1,6 +1,6 @@
 # Đánh Giá Đa Phương Thức VLM (Multimodal Vision-Language Evaluation)
 
-> **Vị trí thư mục:** `evaluation/image-experiment/`  
+> **Vị trí thư mục:** `evaluation/image-emotion/`  
 > **Bộ dữ liệu Benchmark:** 600 mẫu tinh hoa (MVSA & Memotion 7k) cân bằng 3 mối quan hệ Ảnh-Chữ  
 > **Môi trường Python:** `evaluation/.venv` (hoặc Python 3.8+ cơ bản, không cần cài thêm thư viện phụ thuộc)  
 
@@ -31,7 +31,7 @@ Thư mục này phục vụ toàn bộ quy trình xây dựng, gán nhãn, thẩ
 ### 1. Dành cho người đánh giá (Chạy máy chủ thẩm định)
 Chỉ cần chạy đúng 1 lệnh, hệ thống sẽ tự động tải dữ liệu nếu chưa có và mở trình duyệt web:
 ```powershell
-python .\evaluation\image-experiment\review_server.py
+python .\evaluation\image-emotion\review_server.py
 ```
 > **Tùy chọn nâng cao:**
 > - Đổi URL tải gói dữ liệu: `python review_server.py --download-url <link_direct_download>`
@@ -41,12 +41,12 @@ python .\evaluation\image-experiment\review_server.py
 ### 2. Dành cho người quản trị (Đóng gói dữ liệu chia sẻ)
 Khi có cập nhật mới về ảnh hoặc tệp `vlm_dataset.json`, chạy script để tạo tệp zip:
 ```powershell
-python .\evaluation\image-experiment\package_assets.py
+python .\evaluation\image-emotion\package_assets.py
 ```
-Tệp nén tạo ra tại: `evaluation/image-experiment/vlm_benchmark_assets.zip` (~37 MB). Đính kèm tệp này lên GitHub Release với tag tương ứng.
+Tệp nén tạo ra tại: `evaluation/image-emotion/vlm_benchmark_assets.zip` (~37 MB). Đính kèm tệp này lên GitHub Release với tag tương ứng.
 
 ### 3. Tính toán Độ tin cậy Liên thẩm định viên (Cohen's Kappa)
 Sau khi 2 thẩm định viên hoàn thành việc gắn nhãn:
 ```powershell
-python .\evaluation\image-experiment\prepare_multimodal_dataset.py --mode compute-kappa
+python .\evaluation\image-emotion\prepare_multimodal_dataset.py --mode compute-kappa
 ```

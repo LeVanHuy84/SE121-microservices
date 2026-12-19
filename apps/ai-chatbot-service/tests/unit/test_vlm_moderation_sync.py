@@ -89,6 +89,33 @@ class TestVLMModerationSync(unittest.TestCase):
         self.assertIn("PROFANITY_VENTING", cats)
         self.assertIn("HATE_SPEECH", cats)
 
+    def test_severe_profanity_prioritized_over_profanity_venting(self):
+        should_block, action, label, code, support, cats = map_vlm_moderation(
+            {
+                "is_flagged": True,
+                "flagged_categories": ["profanity_venting", "severe_profanity"],
+            }
+        )
+        self.assertTrue(should_block)
+        self.assertEqual(action, "HARD_BLOCK")
+        self.assertEqual(label, "HATE_SPEECH")
+        self.assertEqual(code, 2)
+        self.assertFalse(support)
+        self.assertIn("SEVERE_PROFANITY", cats)
+
+    def test_profanity_venting_alone_returns_allow_with_warning(self):
+        should_block, action, label, code, support, cats = map_vlm_moderation(
+            {
+                "is_flagged": True,
+                "flagged_categories": ["profanity_venting"],
+            }
+        )
+        self.assertFalse(should_block)
+        self.assertEqual(action, "ALLOW_WITH_WARNING")
+        self.assertEqual(label, "PROFANITY_VENTING")
+        self.assertEqual(code, 1)
+        self.assertFalse(support)
+
     def test_vlm_normalize_excludes_removed_risk_and_action_fields(self):
         raw = VLMRawOutput(
             primary_emotion="sadness",

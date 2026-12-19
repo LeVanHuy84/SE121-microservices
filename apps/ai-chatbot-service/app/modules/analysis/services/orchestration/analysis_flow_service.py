@@ -19,6 +19,7 @@ from app.modules.analysis.services.domain.emotion import emotion_analyzer
 # AI Layer
 from app.modules.analysis.services.ml_models.text_emotion import text_emotion_classifier
 from app.modules.analysis.services.ml_models.text_moderation import (
+    keyword_moderator,
     moderation_aggregator,
 )
 from app.modules.analysis.services.ml_models.vlm import vlm_analyzer
@@ -74,6 +75,12 @@ def map_vlm_moderation(vlm_mod: dict) -> tuple:
     if any(
         c in normalized_cats
         for c in ["HATE_SPEECH", "HATE", "HARASSMENT", "INSULT", "TOXIC"]
+    ):
+        return True, "HARD_BLOCK", "HATE_SPEECH", 2, False, normalized_cats
+
+    # 6b. Ngon tu tho tuc nang / Bo phan sinh duc tho bao (SEVERE_PROFANITY) - chan cung
+    if any(
+        c in normalized_cats for c in ["SEVERE_PROFANITY", "VULGAR_PROFANITY"]
     ):
         return True, "HARD_BLOCK", "HATE_SPEECH", 2, False, normalized_cats
 
@@ -139,6 +146,37 @@ class AnalysisFlowService:
         logger.info(
             f"[AnalysisFlow] Routing to Unified VLM Pipeline for Multimodal content ({len(image_inputs)} images)..."
         )
+
+        # Tier 1 Fast Keyword Hard Block on caption text before calling VLM
+        kw = keyword_moderator.analyze(text or "")
+        if kw.get("blocked"):
+            label = kw.get("label", "ILLEGAL_PORN")
+            moderation_result = {
+                "isViolation": True,
+                "action": "HARD_BLOCK",
+                "label": label,
+                "labelCode": kw.get("label_code", 4),
+                "confidence": 1.0,
+                "mentalHealthSupport": False,
+                "reason": kw.get(
+                    "reason",
+                    "Chứa ngôn từ thô tục nghiêm trọng vi phạm tiêu chuẩn cộng đồng.",
+                ),
+                "flaggedCategories": [label],
+                "pipelineSource": "keyword_regex_hard",
+                "allScores": {label: 1.0},
+            }
+            logger.info(
+                "Multimodal caption blocked by Tier 1 keyword filter → shouldBlock: True, action: HARD_BLOCK"
+            )
+            return {
+                "moderation": moderation_result,
+                "emotion": None,
+                "shouldBlock": True,
+                "skipReason": "share_type"
+                if target_type == TargetTypeEnum.SHARE
+                else "blocked_content",
+            }
 
         try:
             vlm_res = await vlm_analyzer.analyze_post(text, image_inputs)

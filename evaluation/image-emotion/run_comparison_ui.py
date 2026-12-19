@@ -12,8 +12,8 @@ Mục đích:
       4. Ảnh kiểm thử: data/images/*.jpg
 
 Cách chạy:
-  python evaluation/image-experiment/run_comparison_ui.py
-  (Tùy chọn cổng: python evaluation/image-experiment/run_comparison_ui.py --port 8085)
+  python evaluation/image-emotion/run_comparison_ui.py
+  (Tùy chọn cổng: python evaluation/image-emotion/run_comparison_ui.py --port 8085)
 ========================================================================================
 """
 
@@ -45,7 +45,7 @@ HTML_FILE = BASE_DIR / "benchmark_comparison_ui.html"
 
 class BenchmarkComparisonHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        # Phục vụ thư mục BASE_DIR (image-experiment) làm gốc
+        # Phục vụ thư mục BASE_DIR (image-emotion) làm gốc
         super().__init__(*args, directory=str(BASE_DIR), **kwargs)
 
     def translate_path(self, path):
@@ -55,8 +55,8 @@ class BenchmarkComparisonHandler(SimpleHTTPRequestHandler):
         if clean in ["/", "/index.html", "/ui", "/compare"]:
             return str(HTML_FILE)
 
-        if clean.startswith("/image-experiment/"):
-            clean = clean[len("/image-experiment/"):]
+        if clean.startswith("/image-emotion/"):
+            clean = clean[len("/image-emotion/"):]
 
         target = BASE_DIR / clean.lstrip("/")
         if target.exists():

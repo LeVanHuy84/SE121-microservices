@@ -1,6 +1,9 @@
 import unittest
 from unittest.mock import MagicMock
 
+from app.modules.analysis.services.ml_models.text_moderation.keyword_moderator import (
+    KeywordModerator,
+)
 from app.modules.analysis.services.ml_models.text_moderation.moderation_aggregator import (
     ModerationAggregator,
 )
@@ -134,6 +137,23 @@ class TestModerationAggregatorThreshold(unittest.TestCase):
         self.assertEqual(result["labelCode"], 3)
         self.assertTrue(result["mentalHealthSupport"])
         self.assertEqual(result["flaggedCategories"], ["EMOTIONAL_CRISIS"])
+
+
+class TestKeywordModeratorSevereProfanity(unittest.TestCase):
+    def setUp(self):
+        self.keyword = KeywordModerator()
+
+    def test_blocks_severe_vulgar_profanity(self):
+        for text in ["cặc", "cái lồn", "vãi lồn", "đầu buồi", "địt mẹ"]:
+            res = self.keyword.analyze(text)
+            self.assertTrue(res["blocked"], f"Expected block for: {text}")
+            self.assertEqual(res["label"], "HATE_SPEECH")
+            self.assertEqual(res["label_code"], 2)
+
+    def test_allows_mild_venting_and_ambiguous_clean_words(self):
+        for text in ["chán vl", "mệt vc", "vãi thật", "con bướm xinh", "lon bia", "thằng cu"]:
+            res = self.keyword.analyze(text)
+            self.assertFalse(res["blocked"], f"Did not expect block for: {text}")
 
 
 if __name__ == "__main__":

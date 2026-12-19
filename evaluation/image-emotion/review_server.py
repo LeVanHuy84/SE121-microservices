@@ -13,7 +13,7 @@ Mục đích:
      - Tự động mở trình duyệt web đến giao diện review.
 
 Cách chạy:
-  python evaluation\\image-experiment\\review_server.py
+  python evaluation\\image-emotion\\review_server.py
   (Hoặc truyền URL tùy chọn: python review_server.py --download-url <custom_url>)
 ========================================================================================
 """
@@ -291,9 +291,9 @@ class ReviewAPIHandler(SimpleHTTPRequestHandler):
         elif path == "/evaluation":
             path = "/"
 
-        # Nếu request gọi trực tiếp /data/... -> chuyển thành /image-experiment/data/...
+        # Nếu request gọi trực tiếp /data/... -> chuyển thành /image-emotion/data/...
         if path.startswith("/data/"):
-            path = "/image-experiment" + path
+            path = "/image-emotion" + path
 
         return super().translate_path(path)
 
@@ -303,14 +303,14 @@ class ReviewAPIHandler(SimpleHTTPRequestHandler):
         # Redirect root to review UI
         if parsed.path in ["/", "/index.html"]:
             self.send_response(302)
-            self.send_header("Location", "/image-experiment/human_review_ui.html")
+            self.send_header("Location", "/image-emotion/human_review_ui.html")
             self.end_headers()
             return
 
         # Redirect /quick-translate to quick translation UI
         if parsed.path in ["/quick-translate", "/quick-translate.html", "/quick_translation.html", "/quick_translate"]:
             self.send_response(302)
-            self.send_header("Location", "/image-experiment/quick_translation_ui.html")
+            self.send_header("Location", "/image-emotion/quick_translation_ui.html")
             self.end_headers()
             return
 
@@ -323,7 +323,7 @@ class ReviewAPIHandler(SimpleHTTPRequestHandler):
                 size_kb = round(DEFAULT_DATASET_FILE.stat().st_size / 1024, 1)
                 files.append({
                     "name": DEFAULT_DATASET_NAME,
-                    "path": f"image-experiment/data/{DEFAULT_DATASET_NAME}",
+                    "path": f"image-emotion/data/{DEFAULT_DATASET_NAME}",
                     "size_kb": size_kb,
                     "modified": datetime.fromtimestamp(DEFAULT_DATASET_FILE.stat().st_mtime).strftime("%d/%m/%Y %H:%M"),
                     "is_protected": True,
@@ -337,7 +337,7 @@ class ReviewAPIHandler(SimpleHTTPRequestHandler):
                     size_kb = round(p.stat().st_size / 1024, 1)
                     file_info = {
                         "name": p.name,
-                        "path": f"image-experiment/data/{p.name}",
+                        "path": f"image-emotion/data/{p.name}",
                         "size_kb": size_kb,
                         "modified": datetime.fromtimestamp(p.stat().st_mtime).strftime("%d/%m/%Y %H:%M"),
                         "is_protected": False,
@@ -572,7 +572,7 @@ def run_server(port: int = DEFAULT_PORT, download_url: str = DEFAULT_ASSETS_URL,
     # 2. Khởi động HTTP Server
     server_address = ("", port)
     httpd = HTTPServer(server_address, ReviewAPIHandler)
-    url = f"http://localhost:{port}/image-experiment/human_review_ui.html"
+    url = f"http://localhost:{port}/image-emotion/human_review_ui.html"
 
     print("=" * 80)
     print("  🚀 MÁY CHỦ THẨM ĐỊNH DỮ LIỆU ĐA PHƯƠNG THỨC (HUMAN-IN-THE-LOOP SERVER)")

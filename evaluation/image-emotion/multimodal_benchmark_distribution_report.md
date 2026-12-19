@@ -2,7 +2,7 @@
 
 > **Dự án:** SE121 Microservices Platform — Mạng xã hội hỗ trợ Sức khỏe Tâm thần (KLTN)  
 > **Tài liệu tham chiếu:** Chỉ đạo của GVHD tại [`teacher_response.md`](file:///D:/VsCode/NestJS/projects/SE121-microservices/docs/outputs/bao_cao_lan_4/teacher_response.md)  
-> **Tệp dữ liệu phân tích:** [`evaluation/image-experiment/data/vlm_dataset.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-experiment/data/vlm_dataset.json)  
+> **Tệp dữ liệu phân tích:** [`evaluation/image-emotion/data/vlm_dataset.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-emotion/data/vlm_dataset.json)  
 > **Phạm vi báo cáo:** Tập trung tinh gọn vào đúng **2 trục đánh giá cốt lõi** theo yêu cầu của GVHD:
 > 1. Quan hệ tương tác Ảnh – Chữ (`relationship_type` - 3 loại quan hệ).
 > 2. Cảm xúc tổng thể bài đăng (`combined_emotion` - 7 nhãn Ekman).
@@ -78,4 +78,4 @@ Bảng ma trận chéo thể hiện sự phân bổ 7 cảm xúc Ekman bên tron
    - Đủ 3 loại quan hệ tương tác ngữ nghĩa – cảm xúc.
    - Đủ 7 nhãn cảm xúc Ekman không bị khuyết nhãn nào.
    - Tối giản triệt để chỉ giữ 2 trục trọng tâm, không làm phân tán nhân lực annotator.
-2. **Sẵn sàng nghiệm thu:** Toàn bộ 700 mẫu đã đồng bộ vào [`vlm_dataset.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-experiment/data/vlm_dataset.json) và [`vlm_dataset_review_huy_le.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-experiment/data/vlm_dataset_review_huy_le.json), sẵn sàng phục vụ quy trình thẩm định độc lập và tính toán chỉ số Cohen's Kappa ($\kappa \ge 0.70$) cho Khóa luận Tốt nghiệp.
+2. **Sẵn sàng nghiệm thu:** Toàn bộ 700 mẫu đã đồng bộ vào [`vlm_dataset.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-emotion/data/vlm_dataset.json) và [`vlm_dataset_review_huy_le.json`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-emotion/data/vlm_dataset_review_huy_le.json), sẵn sàng phục vụ quy trình thẩm định độc lập và tính toán chỉ số Cohen's Kappa ($\kappa \ge 0.70$) cho Khóa luận Tốt nghiệp.

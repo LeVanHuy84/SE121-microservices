@@ -122,7 +122,8 @@ QUY TẮC SUY LUẬN & KIỂM DUYỆT (CONTENT MODERATION):
     * "weapon_threat": Vũ khí nguy hiểm (súng, dao kiếm chĩa đe dọa), bom mìn, đe dọa vũ lực.
     * "nsfw_adult": Khỏa thân, khiêu dâm, đồi trụy 18+.
     * "hate_speech": Ngôn từ/meme thù ghét, xúc phạm, công kích danh dự, tôn giáo, sắc tộc.
-    * "profanity_venting": Ngôn từ thô mộc, chửi bậy xả stress nhẹ trên ảnh/meme.
+    * "severe_profanity": Ngôn từ thô tục nặng, tục tĩu liên quan đến bộ phận sinh dục/tình dục thô bạo (ví dụ: cặc, lồn, buồi, địt, đụ, chịch, đĩ...) trong văn bản hoặc chữ trên ảnh/meme (KHÔNG gắn cho viết tắt/cảm thán nhẹ như vl, vc, vãi).
+    * "profanity_venting": Ngôn từ thô mộc, chửi bậy hoặc viết tắt xả stress mức độ nhẹ (ví dụ: vl, vc, vãi, clgt...) trên ảnh/meme.
   + confidence: Mức độ tin cậy vi phạm (0.0 đến 1.0).
   + reason: Giải thích ngắn gọn lý do vi phạm nếu có.
 

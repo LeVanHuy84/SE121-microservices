@@ -5,13 +5,13 @@ PACKAGE VLM BENCHMARK ASSETS FOR DISTRIBUTION (SE121 KLTN)
 Dự án: SE121 Microservices Platform — Mạng xã hội hỗ trợ Sức khỏe Tâm thần (KLTN)
 Mục đích:
   Đóng gói toàn bộ tập dữ liệu kiểm thử Đa phương thức chuẩn vàng:
-    1. evaluation/image-experiment/data/vlm_dataset.json (600 mẫu tinh hoa)
-    2. evaluation/image-experiment/data/images/ (600 hình ảnh bài đăng)
+    1. evaluation/image-emotion/data/vlm_dataset.json (600 mẫu tinh hoa)
+    2. evaluation/image-emotion/data/images/ (600 hình ảnh bài đăng)
   thành 1 tệp nén duy nhất:
-    evaluation/image-experiment/vlm_benchmark_assets.zip (~37 MB)
+    evaluation/image-emotion/vlm_benchmark_assets.zip (~37 MB)
 
 Cách sử dụng:
-  evaluation\\.venv\\Scripts\\python.exe evaluation\\image-experiment\\package_assets.py
+  evaluation\\.venv\\Scripts\\python.exe evaluation\\image-emotion\\package_assets.py
 ========================================================================================
 """
 

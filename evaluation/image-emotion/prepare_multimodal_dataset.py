@@ -23,13 +23,13 @@ Mục đích:
 
 Cách sử dụng:
   - Tính chỉ số Cohen's Kappa và xuất báo cáo Markdown / JSON:
-      python evaluation/image-experiment/prepare_multimodal_dataset.py --mode compute-kappa
+      python evaluation/image-emotion/prepare_multimodal_dataset.py --mode compute-kappa
   - Khởi chạy Giao diện Trực quan (UI Dashboard đối soát & hòa giải nhãn):
-      python evaluation/image-experiment/prepare_multimodal_dataset.py --mode ui --port 8081
+      python evaluation/image-emotion/prepare_multimodal_dataset.py --mode ui --port 8081
   - Xuất danh sách các mẫu thiếu thông tin:
-      python evaluation/image-experiment/prepare_multimodal_dataset.py --mode export-missing
+      python evaluation/image-emotion/prepare_multimodal_dataset.py --mode export-missing
   - Hòa giải và xuất tập dữ liệu Chuẩn Vàng cuối cùng:
-      python evaluation/image-experiment/prepare_multimodal_dataset.py --mode finalize
+      python evaluation/image-emotion/prepare_multimodal_dataset.py --mode finalize
 ========================================================================================
 """
 
@@ -759,7 +759,7 @@ def build_comparison_payload(a1_path: Optional[str] = None, a2_path: Optional[st
 
 
 def load_ui_html() -> str:
-    """Nạp tệp giao diện HTML độc lập (evaluation/image-experiment/cohen_kappa_ui.html)."""
+    """Nạp tệp giao diện HTML độc lập (evaluation/image-emotion/cohen_kappa_ui.html)."""
     if UI_HTML_FILE.exists():
         with open(UI_HTML_FILE, "r", encoding="utf-8") as f:
             return f.read()
@@ -772,7 +772,7 @@ def load_ui_html() -> str:
 
 class StandaloneAdjudicationHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        # Sử dụng thư mục gốc repo để map đúng đường dẫn /evaluation/image-experiment/...
+        # Sử dụng thư mục gốc repo để map đúng đường dẫn /evaluation/image-emotion/...
         super().__init__(*args, directory=str(BASE_DIR.parent.parent), **kwargs)
 
     def translate_path(self, path):
@@ -783,8 +783,8 @@ class StandaloneAdjudicationHandler(SimpleHTTPRequestHandler):
             target = DATA_DIR / "images" / img_name
             if target.exists():
                 return str(target)
-        if clean_path.startswith("/image-experiment/"):
-            target = BASE_DIR / clean_path[len("/image-experiment/"):]
+        if clean_path.startswith("/image-emotion/"):
+            target = BASE_DIR / clean_path[len("/image-emotion/"):]
             if target.exists():
                 return str(target)
         return super().translate_path(path)

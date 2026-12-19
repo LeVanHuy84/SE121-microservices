@@ -32,7 +32,7 @@ Mục đích tệp tin:
      - Sẵn sàng cung cấp dữ liệu cho quy trình gán nhãn Human-in-the-Loop và đo Cohen's Kappa.
 
 Tệp xuất ra chuẩn:
-  evaluation/image-experiment/data/vlm_dataset.json (700 mẫu chính thức)
+  evaluation/image-emotion/data/vlm_dataset.json (700 mẫu chính thức)
 ========================================================================================
 """
 
@@ -282,7 +282,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
                 "category_candidate": "CONGRUENT",
                 "target_candidate_hint": hint_emo,
                 "text": c_txt,
-                "image_path": f"evaluation/image-experiment/data/images/{item_id}.jpg"
+                "image_path": f"evaluation/image-emotion/data/images/{item_id}.jpg"
             })
 
     # 125 mẫu Random Congruent
@@ -306,7 +306,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
             "category_candidate": "CONGRUENT",
             "target_candidate_hint": "random_congruent",
             "text": c_txt,
-            "image_path": f"evaluation/image-experiment/data/images/{item_id}.jpg"
+            "image_path": f"evaluation/image-emotion/data/images/{item_id}.jpg"
         })
 
     # 2. 180 mẫu Incongruent / Sarcastic từ Memotion 7k (100 Stratified + 80 Random)
@@ -321,7 +321,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
             "category_candidate": "INCONGRUENT",
             "target_candidate_hint": "sarcasm",
             "text": c_txt,
-            "image_path": f"evaluation/image-experiment/data/images/{img_name}"
+            "image_path": f"evaluation/image-emotion/data/images/{img_name}"
         })
 
     # 3. 120 mẫu Complementary từ MVSA (70 Stratified + 50 Random)
@@ -339,7 +339,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
             "category_candidate": "COMPLEMENTARY",
             "target_candidate_hint": f"context_{img_sent}",
             "text": c_txt,
-            "image_path": f"evaluation/image-experiment/data/images/{item_id}.jpg"
+            "image_path": f"evaluation/image-emotion/data/images/{item_id}.jpg"
         })
 
     print(f"[OK] Đã hoàn thành tuyển chọn Pha 1: {len(selected_600)}/600 mẫu tinh hoa.")
@@ -369,7 +369,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
             "category_candidate": "CONGRUENT",
             "target_candidate_hint": "rare_negative",
             "text": c_txt,
-            "image_path": f"evaluation/image-experiment/data/images/{item_id}.jpg"
+            "image_path": f"evaluation/image-emotion/data/images/{item_id}.jpg"
         })
 
     for img_name, raw_txt, img_path, row in remaining_rare_sarcasm[:40]:
@@ -382,7 +382,7 @@ def curate_benchmark_700() -> List[Dict[str, Any]]:
             "category_candidate": "INCONGRUENT",
             "target_candidate_hint": "rare_sarcasm",
             "text": c_txt,
-            "image_path": f"evaluation/image-experiment/data/images/{img_name}"
+            "image_path": f"evaluation/image-emotion/data/images/{img_name}"
         })
 
     print(f"[OK] Đã hoàn thành tuyển chọn Pha 2: {len(selected_100_rare)}/100 mẫu nhãn hiếm.")

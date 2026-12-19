@@ -4,7 +4,7 @@ BATCH GEMINI VLM ANNOTATOR FOR MULTIMODAL BENCHMARK SAMPLES
 ========================================================================================
 Dự án: SE121 Microservices Platform — Mạng xã hội hỗ trợ Sức khỏe Tâm thần (KLTN)
 Tham chiếu chuẩn:
-  - Cẩm nang Quy chuẩn Gán nhãn: evaluation/image-experiment/annotation_guidelines.md
+  - Cẩm nang Quy chuẩn Gán nhãn: evaluation/image-emotion/annotation_guidelines.md
 
 Mục đích:
   Chạy gán nhãn tự động bằng Gemini VLM trên tập mẫu bài đăng MXH:
@@ -27,10 +27,10 @@ Tính năng an toàn & chuẩn mực:
 
 Cách chạy:
   # Chạy thử 5 mẫu đầu tiên:
-  python evaluation/image-experiment/batch_annotate_gemini.py --max-samples 5
+  python evaluation/image-emotion/batch_annotate_gemini.py --max-samples 5
 
   # Chạy với file đầu vào / đầu ra tùy chọn:
-  python evaluation/image-experiment/batch_annotate_gemini.py --input evaluation/image-experiment/data/candidate_1000_benchmark_pool.json --output evaluation/image-experiment/data/vlm_preannotated_1000_benchmark.json
+  python evaluation/image-emotion/batch_annotate_gemini.py --input evaluation/image-emotion/data/candidate_1000_benchmark_pool.json --output evaluation/image-emotion/data/vlm_preannotated_1000_benchmark.json
 ========================================================================================
 """
 

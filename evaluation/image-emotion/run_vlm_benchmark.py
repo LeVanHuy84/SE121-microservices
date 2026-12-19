@@ -3,7 +3,7 @@
 VLM BENCHMARK EVALUATION RUNNER (SINGLE-LABEL MULTIMODAL SOCIAL MEDIA EMOTION)
 ========================================================================================
 Dự án: SE121 Microservices Platform — Mạng xã hội hỗ trợ Sức khỏe Tâm thần (KLTN)
-Tập đánh giá: evaluation/image-experiment/data/benchmark_gold_clean.json (678 mẫu sạch)
+Tập đánh giá: evaluation/image-emotion/data/benchmark_gold_clean.json (678 mẫu sạch)
 
 Tính năng an toàn & học thuật:
   1. CHẠY TỚI ĐÂU LƯU TỚI ĐÓ (Instant Incremental Checkpoint):
@@ -241,7 +241,7 @@ Hàng ngang là **Nhãn Chuẩn Vàng (Ground Truth)**, Cột dọc là **Nhãn 
 
 ---
 
-*Báo cáo được sinh tự động bởi pipeline kiểm thử thực nghiệm `evaluation/image-experiment/run_vlm_benchmark.py`.*
+*Báo cáo được sinh tự động bởi pipeline kiểm thử thực nghiệm `evaluation/image-emotion/run_vlm_benchmark.py`.*
 """
     return md
 

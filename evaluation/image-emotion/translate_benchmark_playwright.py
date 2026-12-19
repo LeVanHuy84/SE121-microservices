@@ -14,7 +14,7 @@ Mục đích:
   - Lưu checkpoint liên tục sau mỗi batch (hỗ trợ dừng/tiếp tục mượt mà).
 
 Cách chạy:
-  evaluation\\.venv\\Scripts\\python.exe evaluation\\image-experiment\\translate_benchmark_playwright.py
+  evaluation\\.venv\\Scripts\\python.exe evaluation\\image-emotion\\translate_benchmark_playwright.py
 ========================================================================================
 """
 

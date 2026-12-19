@@ -16,5 +16,5 @@ Chạy từ thư mục gốc repo bằng Python venv của `ai-chatbot-service` 
 apps\ai-chatbot-service\.venv\Scripts\python.exe evaluation\image-moderation\probe_vlm_moderation.py --text "Đẹp quá mọi người ơi" --image "https://example.com/test.jpg"
 
 # Truyền ảnh từ file local + kiểm tra luôn luồng fallback của AnalysisFlowService
-apps\ai-chatbot-service\.venv\Scripts\python.exe evaluation\image-moderation\probe_vlm_moderation.py --text "test" --image "evaluation\image-experiment\data\images\image_82.jpg" --full-flow
+apps\ai-chatbot-service\.venv\Scripts\python.exe evaluation\image-moderation\probe_vlm_moderation.py --text "test" --image "evaluation\image-emotion\data\images\image_82.jpg" --full-flow
 ```

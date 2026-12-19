@@ -406,21 +406,21 @@
         const [cleanData, fullData, resultsData] = await Promise.all([
           fetchJsonFromCandidates([
             'data/benchmark_gold_clean.json',
-            '/image-experiment/data/benchmark_gold_clean.json',
+            '/image-emotion/data/benchmark_gold_clean.json',
             '../data/benchmark_gold_clean.json',
-            '/evaluation/image-experiment/data/benchmark_gold_clean.json'
+            '/evaluation/image-emotion/data/benchmark_gold_clean.json'
           ]),
           fetchJsonFromCandidates([
             'data/multimodal_gold_test_set.json',
-            '/image-experiment/data/multimodal_gold_test_set.json',
+            '/image-emotion/data/multimodal_gold_test_set.json',
             '../data/multimodal_gold_test_set.json',
-            '/evaluation/image-experiment/data/multimodal_gold_test_set.json'
+            '/evaluation/image-emotion/data/multimodal_gold_test_set.json'
           ]),
           fetchJsonFromCandidates([
             'results/benchmark_evaluation_results.json',
-            '/image-experiment/results/benchmark_evaluation_results.json',
+            '/image-emotion/results/benchmark_evaluation_results.json',
             '../results/benchmark_evaluation_results.json',
-            '/evaluation/image-experiment/results/benchmark_evaluation_results.json'
+            '/evaluation/image-emotion/results/benchmark_evaluation_results.json'
           ])
         ]);
 
@@ -623,8 +623,8 @@
     function cleanImagePath(p) {
       if (!p) return '';
       let s = String(p).replace(/\\\\/g, '/');
-      if (s.startsWith('evaluation/image-experiment/')) {
-        s = s.substring('evaluation/image-experiment/'.length);
+      if (s.startsWith('evaluation/image-emotion/')) {
+        s = s.substring('evaluation/image-emotion/'.length);
       }
       while (s.startsWith('/')) s = s.substring(1);
       return s;

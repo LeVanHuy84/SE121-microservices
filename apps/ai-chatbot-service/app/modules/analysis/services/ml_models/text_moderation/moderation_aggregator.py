@@ -44,21 +44,26 @@ class ModerationAggregator:
         # ======================================================
         kw = self.keyword.analyze(text)
 
-        # Hard Block Hit: Label 4 (ILLEGAL_PORN)
+        # Hard Block Hit: Tier 1 Keyword (ILLEGAL_PORN / HATE_SPEECH)
         if kw.get("blocked"):
+            label = kw.get("label", "ILLEGAL_PORN")
+            label_code = kw.get("label_code", 4)
             return {
                 "content": text,
                 "isViolation": True,
                 "action": "HARD_BLOCK",
-                "label": "ILLEGAL_PORN",
-                "labelCode": 4,
+                "label": label,
+                "labelCode": label_code,
                 "confidence": 1.0,
                 "source": "keyword_regex_hard",
                 "flags": {},
                 "mentalHealthSupport": False,
-                "reason": "Chứa nội dung khiêu dâm hoặc đồi trụy vi phạm tiêu chuẩn cộng đồng.",
-                "flaggedCategories": ["ILLEGAL_PORN"],
-                "allScores": {"ILLEGAL_PORN": 1.0},
+                "reason": kw.get(
+                    "reason",
+                    "Chứa nội dung khiêu dâm hoặc đồi trụy vi phạm tiêu chuẩn cộng đồng.",
+                ),
+                "flaggedCategories": [label],
+                "allScores": {label: 1.0},
             }
 
         # ======================================================

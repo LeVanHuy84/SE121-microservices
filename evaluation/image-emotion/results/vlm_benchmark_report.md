@@ -62,4 +62,4 @@ Hàng ngang là **Nhãn Chuẩn Vàng (Ground Truth)**, Cột dọc là **Nhãn 
 
 ---
 
-*Báo cáo được sinh tự động bởi pipeline kiểm thử thực nghiệm `evaluation/image-experiment/run_vlm_benchmark.py`.*
+*Báo cáo được sinh tự động bởi pipeline kiểm thử thực nghiệm `evaluation/image-emotion/run_vlm_benchmark.py`.*

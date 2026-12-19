@@ -109,7 +109,7 @@ Hệ thống và nhóm gán nhãn chủ động xác định các nhóm mẫu c�
 
 ### 4.3 Giai đoạn 3: Phân chia thẩm định & Tinh chỉnh của 2 bạn (Human Review & Refinement)
 Hai thành viên (Annotator 1 và Annotator 2) tiến hành rà soát và tinh chỉnh theo quy chế:
-- **Công cụ thẩm định:** Sử dụng giao diện web trực quan [`human_review_ui.html`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-experiment/human_review_ui.html) kết hợp máy chủ cục bộ [`review_server.py`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-experiment/review_server.py). Giao diện hiển thị trực quan ảnh gốc (hỗ trợ zoom/lightbox), văn bản song ngữ, bảng đối chiếu với đề xuất của VLM và ô ghi chú phản biện.
+- **Công cụ thẩm định:** Sử dụng giao diện web trực quan [`human_review_ui.html`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-emotion/human_review_ui.html) kết hợp máy chủ cục bộ [`review_server.py`](file:///D:/VsCode/NestJS/projects/SE121-microservices/evaluation/image-emotion/review_server.py). Giao diện hiển thị trực quan ảnh gốc (hỗ trợ zoom/lightbox), văn bản song ngữ, bảng đối chiếu với đề xuất của VLM và ô ghi chú phản biện.
 - **Thẩm định mù độc lập (Double-Blind Review):**
   - Hai bạn gán nhãn độc lập trên cùng phiên bản dữ liệu; **tuyệt đối không trao đổi hoặc xem nhãn của nhau** trong suốt vòng thẩm định đầu tiên để bảo đảm tính khách quan khoa học.
 - **Cơ chế phân chia công việc rà soát & tinh chỉnh:**
@@ -120,7 +120,7 @@ Hai thành viên (Annotator 1 và Annotator 2) tiến hành rà soát và tinh c
 ### 4.4 Giai đoạn 4: Đo độ tin cậy liên thẩm định viên (Cohen's Kappa)
 - Sau khi cả 2 bạn hoàn thành việc thẩm định độc lập, chạy script tính toán độ đồng thuận:
   ```powershell
-  python evaluation/image-experiment/prepare_multimodal_dataset.py --mode compute-kappa
+  python evaluation/image-emotion/prepare_multimodal_dataset.py --mode compute-kappa
   ```
 - **Chỉ số kiểm định:** Tính toán chỉ số **Cohen's Kappa ($\kappa$)** riêng biệt cho từng trường:
   - $\kappa_{\text{emotion}}$ trên 7 lớp cảm xúc (`combined_emotion`).
