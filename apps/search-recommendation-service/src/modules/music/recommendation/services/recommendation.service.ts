@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   InternalMusicQueryDto,
   MusicFeatureResponse,
@@ -26,6 +26,8 @@ const TARGET_BY_STATE: Record<EmotionState, TargetEmotion> = {
 
 @Injectable()
 export class RecommendationService {
+  private readonly logger = new Logger(RecommendationService.name);
+
   constructor(
     private readonly emotionSignalService: EmotionSignalService,
     private readonly catalogService: CatalogService,
@@ -37,9 +39,12 @@ export class RecommendationService {
     userId: string,
     pagination: PaginationDTO,
   ): Promise<PageResponse<MusicFeatureResponse>> {
+    const startedAt = Date.now();
     const offset = (pagination.page - 1) * pagination.limit;
 
+    const signalStartedAt = Date.now();
     const analysis = await this.getEmotionAnalysis(userId);
+    const signalMs = Date.now() - signalStartedAt;
     const target = this.computeTarget(analysis);
 
     const RANGE = 0.15;
@@ -61,8 +66,17 @@ export class RecommendationService {
       },
     };
 
+    const catalogStartedAt = Date.now();
     const [songs, total] =
       await this.catalogService.queryForRecommendation(query);
+    const catalogMs = Date.now() - catalogStartedAt;
+    const totalMs = Date.now() - startedAt;
+
+    if (totalMs >= 200) {
+      this.logger.warn(
+        `Slow getRecommendations user=${userId} state=${analysis.state} signalMs=${signalMs} catalogMs=${catalogMs} totalMs=${totalMs} total=${total}`,
+      );
+    }
 
     return new PageResponse(songs, total, pagination.page, pagination.limit);
   }

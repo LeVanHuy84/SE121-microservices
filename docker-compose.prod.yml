@@ -1,9 +1,111 @@
 # Production-Hardened Docker Compose for SE121-microservices
 # Requires environment variables (e.g. via .env.production.local):
-#   GRAFANA_ADMIN_PASSWORD, RABBITMQ_USER, RABBITMQ_PASS, CORS_ORIGINS
+#   GRAFANA_ADMIN_PASSWORD, RABBITMQ_USER, RABBITMQ_PASS, POSTGRES_PASSWORD, CORS_ORIGINS
 name: se121-prod
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: postgres-prod
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: user_social_service
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 768M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d user_social_service"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  postgres-init:
+    image: pgvector/pgvector:pg17
+    container_name: postgres-init-prod
+    restart: 'no'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "
+        export PGPASSWORD=\"$$POSTGRES_PASSWORD\";
+        for db in user_social_service content_feed_service search_recommendation; do
+          psql -h postgres -U \"$$POSTGRES_USER\" -d postgres -tc \"SELECT 1 FROM pg_database WHERE datname='$$db'\" | grep -q 1 ||
+            psql -h postgres -U \"$$POSTGRES_USER\" -d postgres -c \"CREATE DATABASE $$db;\";
+        done;
+        psql -h postgres -U \"$$POSTGRES_USER\" -d search_recommendation -c 'CREATE EXTENSION IF NOT EXISTS vector;';
+        echo 'All production PostgreSQL databases and pgvector extension are ready!';
+      "
+    networks:
+      - app-network
+
+  mongodb:
+    image: mongo:6.0
+    container_name: mongodb-prod
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 768M
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - app-network
+
+  mongodb-init:
+    image: mongo:6.0
+    restart: 'no'
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    entrypoint: ['mongosh']
+    command:
+      - 'mongodb://mongodb:27017/admin?directConnection=true'
+      - '--quiet'
+      - '--eval'
+      - |
+        if (!db.hello().setName) {
+          try {
+            rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] });
+          } catch (error) {
+            if (error.code !== 23) throw error;
+          }
+        }
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const hello = db.hello();
+          if (hello.setName === 'rs0' && hello.isWritablePrimary) {
+            print('MongoDB replica set rs0 is ready.');
+            quit(0);
+          }
+          sleep(1000);
+        }
+        throw new Error('MongoDB replica set rs0 did not elect a writable primary.');
+    networks:
+      - app-network
+
   kafka:
     image: confluentinc/cp-kafka:7.6.1
     container_name: kafka-prod
@@ -119,11 +221,17 @@ services:
     environment:
       - NODE_ENV=production
       - ES_NODE=http://elasticsearch:9200
+      - USER_SOCIAL_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/user_social_service
+      - CONTENT_FEED_POSTGRES_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/content_feed_service
     depends_on:
       elasticsearch:
         condition: service_healthy
       search-recommendation-service:
         condition: service_healthy
+      user-social-service:
+        condition: service_healthy
+      content-feed-migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
@@ -323,12 +431,16 @@ services:
       - RABBITMQ_HOST=rabbitmq
       - KAFKA_BROKERS=kafka:9093
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/user_social_service
+      - DATABASE_SSL=false
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      postgres-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -351,7 +463,7 @@ services:
 
   content-feed-service:
     image: se121/content-feed-service:latest
-    build:
+    build: &content-feed-build
       context: .
       dockerfile: apps/content-feed-service/Dockerfile
     container_name: content-feed-service-prod
@@ -370,12 +482,18 @@ services:
       - RABBITMQ_HOST=rabbitmq
       - KAFKA_BROKERS=kafka:9093
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - &content-feed-postgres-url POSTGRES_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/content_feed_service
+      - MONGODB_URI=mongodb://mongodb:27017/se121_content_feed?replicaSet=rs0
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      content-feed-migrate:
+        condition: service_completed_successfully
+      mongodb-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -393,6 +511,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    networks:
+      - app-network
+
+  content-feed-migrate:
+    image: se121/content-feed-service:latest
+    build: *content-feed-build
+    restart: 'no'
+    command: ['node', 'node_modules/typeorm/cli.js', 'migration:run', '-d', 'dist/config/data-source.js']
+    environment:
+      - *content-feed-postgres-url
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
     networks:
       - app-network
 
@@ -417,12 +548,16 @@ services:
       - ES_NODE=http://elasticsearch:9200
       - API_GATEWAY_URL=http://api-gateway:4000
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/search_recommendation
+      - DATABASE_SSL=false
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      postgres-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -462,12 +597,15 @@ services:
       - RABBITMQ_HOST=rabbitmq
       - KAFKA_BROKERS=kafka:9093
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - MONGODB_URI=mongodb://mongodb:27017/chat_service?replicaSet=rs0
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -507,12 +645,15 @@ services:
       - RABBITMQ_HOST=rabbitmq
       - KAFKA_BROKERS=kafka:9093
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - MONGODB_URI=mongodb://mongodb:27017/emotion_intelligence?replicaSet=rs0
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -554,12 +695,16 @@ services:
       - ES_NODE=http://elasticsearch:9200
       - API_GATEWAY_URL=http://api-gateway:4000
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - MONGO_URL=mongodb://mongodb:27017/?replicaSet=rs0
+      - MONGO_DB=ai_chatbot_service
       - USER_SOCIAL_SERVICE_HOST=user-social-service
       - CONTENT_FEED_SERVICE_HOST=content-feed-service
       - CHAT_SERVICE_HOST=chat-service
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -587,6 +732,8 @@ networks:
     driver: bridge
 
 volumes:
+  postgres_data:
+  mongo_data:
   kafka_data:
   redis_data:
   rabbitmq_data:

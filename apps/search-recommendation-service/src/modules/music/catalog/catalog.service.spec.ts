@@ -246,6 +246,50 @@ describe('CatalogService', () => {
       expect(tracks).toHaveLength(1);
       expect(total).toBe(1);
       expect(tracks[0].id).toBe('track-rec-1');
+      expect(mockQueryBuilder.addOrderBy).toHaveBeenCalledWith(
+        'musicFeature.createdAt',
+        'DESC',
+      );
+    });
+  });
+
+  describe('Redis caching and invalidation', () => {
+    it('serves list and recommendation queries from Redis cache and bumps version on writes', async () => {
+      const redis = {
+        get: jest.fn(),
+        setex: jest.fn().mockResolvedValue('OK'),
+        incr: jest.fn().mockResolvedValue(2),
+      };
+      const cachedService = new CatalogService(repo as any, redis as any);
+
+      // List cache hit skips DB
+      const cachedList = { data: [{ id: 'cached-1' }], total: 1, page: 1, limit: 10 };
+      redis.get
+        .mockResolvedValueOnce('1') // version
+        .mockResolvedValueOnce(JSON.stringify(cachedList));
+      const listRes = await cachedService.getMusicFeatures({ page: 1, limit: 10 });
+      expect(listRes).toEqual(cachedList);
+      expect(repo.findAndCount).not.toHaveBeenCalled();
+
+      // Recommendation cache hit skips DB
+      const cachedRec = [[{ id: 'rec-cached-1' }], 1];
+      redis.get
+        .mockResolvedValueOnce('1') // version
+        .mockResolvedValueOnce(JSON.stringify(cachedRec));
+      const recRes = await cachedService.queryForRecommendation({
+        valenceMin: 0.4,
+        valenceMax: 0.7,
+        arousalMin: 0.3,
+        arousalMax: 0.6,
+        limit: 10,
+        offset: 0,
+      });
+      expect(recRes).toEqual(cachedRec);
+      expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+
+      // Write bumps version key
+      await cachedService.createMusicFeature({ title: 'New Song' } as any);
+      expect(redis.incr).toHaveBeenCalledWith('music:catalog:version');
     });
   });
 });

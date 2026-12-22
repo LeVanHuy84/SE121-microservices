@@ -1,7 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { InjectRedis } from '@nestjs-modules/ioredis';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import * as crypto from 'crypto';
+import Redis from 'ioredis';
 import { Repository } from 'typeorm';
 import { GroupEmbedding } from '../entities/group-embedding.entity';
+import { EMBEDDING_VECTOR_DIMENSIONS } from '../entities/profile-embedding.entity';
 import { EmbeddingService } from './embedding.service';
 import { RecommendationStateRepository } from './recommendation-state.repository';
 
@@ -55,6 +59,9 @@ const SUPPORTIVE_KEYWORDS = [
   'lofi',
 ];
 
+const GROUP_REC_CACHE_VERSION_KEY = 'rec:groups:version';
+const GROUP_REC_CACHE_TTL_SECONDS = 600; // 10 minutes
+
 @Injectable()
 export class GroupRecommendationService {
   private readonly logger = new Logger(GroupRecommendationService.name);
@@ -67,6 +74,9 @@ export class GroupRecommendationService {
     private readonly groupEmbeddingRepo: Repository<GroupEmbedding>,
     private readonly embeddingService: EmbeddingService,
     private readonly stateRepository: RecommendationStateRepository,
+    @Optional()
+    @InjectRedis()
+    private readonly redis?: Redis,
   ) {}
 
   buildSemanticGroupText(input: {
@@ -125,6 +135,14 @@ export class GroupRecommendationService {
       }
     }
 
+    const hasValidEmbeddingVector =
+      embedding.length === EMBEDDING_VECTOR_DIMENSIONS;
+    if (embedding.length > 0 && !hasValidEmbeddingVector) {
+      this.logger.warn(
+        `Skipping group embedding_vector write for ${groupId}: expected ${EMBEDDING_VECTOR_DIMENSIONS} dims, got ${embedding.length}.`,
+      );
+    }
+
     const entity = this.groupEmbeddingRepo.create({
       groupId,
       name: input.name,
@@ -134,21 +152,13 @@ export class GroupRecommendationService {
       members,
       semanticGroupText,
       embeddingJson: embedding,
+      embeddingVector: hasValidEmbeddingVector ? embedding : null,
       dimensions: embedding.length,
       modelName: this.modelName,
       updatedAt: new Date(),
     });
     await this.groupEmbeddingRepo.save(entity);
-
-    if (embedding.length > 0) {
-      const vectorLiteral = `[${embedding.join(',')}]`;
-      await this.groupEmbeddingRepo.query(
-        `UPDATE group_embeddings
-         SET embedding_vector = $1::vector
-         WHERE group_id = $2`,
-        [vectorLiteral, groupId],
-      );
-    }
+    await this.invalidateGroupCache();
   }
 
   async updateGroupMetadata(input: {
@@ -209,11 +219,13 @@ export class GroupRecommendationService {
         updatedAt: new Date(),
       },
     );
+    await this.invalidateGroupCache();
   }
 
   async deleteGroupEmbedding(groupId: string): Promise<void> {
     if (!groupId) return;
     await this.groupEmbeddingRepo.delete({ groupId });
+    await this.invalidateGroupCache();
   }
 
   async queryGroupRecommendations(
@@ -232,6 +244,22 @@ export class GroupRecommendationService {
 
     if (!viewerId) {
       return { viewerId, distress: 0, candidates: [] };
+    }
+
+    const startedAt = Date.now();
+    const cacheKey = await this.buildGroupRecCacheKey(
+      viewerId,
+      limit,
+      excludedSet,
+      friendGroupCounts,
+    );
+    const cached = await this.getCached<{
+      viewerId: string;
+      distress: number;
+      candidates: GroupRecommendationCandidate[];
+    }>(cacheKey);
+    if (cached) {
+      return cached;
     }
 
     const [viewerProfile, emotionProfiles] = await Promise.all([
@@ -312,11 +340,81 @@ export class GroupRecommendationService {
       return a.groupId.localeCompare(b.groupId);
     });
 
-    return {
+    const result = {
       viewerId,
       distress: viewerDistress,
       candidates: scored.slice(0, limit),
     };
+    const totalMs = Date.now() - startedAt;
+    if (totalMs >= 200) {
+      this.logger.warn(
+        `Slow queryGroupRecommendations viewer=${viewerId} totalMs=${totalMs} rows=${rows.length} returned=${result.candidates.length}`,
+      );
+    }
+    await this.setCached(cacheKey, result);
+    return result;
+  }
+
+  private async invalidateGroupCache(): Promise<void> {
+    if (!this.redis) return;
+    try {
+      await this.redis.incr(GROUP_REC_CACHE_VERSION_KEY);
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed to invalidate group recommendation cache: ${err.message}`,
+      );
+    }
+  }
+
+  private async buildGroupRecCacheKey(
+    viewerId: string,
+    limit: number,
+    excludedSet: Set<string>,
+    friendGroupCounts: Record<string, number>,
+  ): Promise<string> {
+    let version = '0';
+    if (this.redis) {
+      try {
+        version = (await this.redis.get(GROUP_REC_CACHE_VERSION_KEY)) || '0';
+      } catch {
+        version = '0';
+      }
+    }
+    const payload = JSON.stringify({
+      excluded: [...excludedSet].sort(),
+      friends: Object.entries(friendGroupCounts).sort(([a], [b]) =>
+        a.localeCompare(b),
+      ),
+    });
+    const hash = crypto
+      .createHash('sha256')
+      .update(payload)
+      .digest('hex')
+      .slice(0, 16);
+    return `rec:groups:v${version}:${viewerId}:${limit}:${hash}`;
+  }
+
+  private async getCached<T>(key: string): Promise<T | null> {
+    if (!this.redis) return null;
+    try {
+      const raw = await this.redis.get(key);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async setCached<T>(key: string, value: T): Promise<void> {
+    if (!this.redis) return;
+    try {
+      await this.redis.setex(
+        key,
+        GROUP_REC_CACHE_TTL_SECONDS,
+        JSON.stringify(value),
+      );
+    } catch {
+      // Non-blocking cache write
+    }
   }
 
   private async fetchCandidateGroups(
@@ -350,13 +448,13 @@ export class GroupRecommendationService {
              ge.tags_json AS "tags",
              ge.members AS "members",
              ge.semantic_group_text AS "semanticGroupText",
-             1 - (ge.embedding_vector::vector <=> $1::vector) AS "retrievalScore"
+             1 - (ge.embedding_vector <=> $1::vector) AS "retrievalScore"
            FROM group_embeddings ge
            WHERE ge.privacy = 'PUBLIC'
              AND ge.embedding_vector IS NOT NULL
              AND ge.dimensions = $2
              AND (CARDINALITY($3::varchar[]) = 0 OR NOT (ge.group_id = ANY($3::varchar[])))
-           ORDER BY ge.embedding_vector::vector <=> $1::vector ASC
+           ORDER BY ge.embedding_vector <=> $1::vector ASC
            LIMIT $4`,
           [vectorLiteral, queryEmbedding.length, excludedArr, limit],
         );

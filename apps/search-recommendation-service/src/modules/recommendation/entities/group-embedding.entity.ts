@@ -1,5 +1,7 @@
-import { Entity, Column, PrimaryColumn } from 'typeorm';
+import { Entity, Column, PrimaryColumn, Index } from 'typeorm';
+import { EMBEDDING_VECTOR_DIMENSIONS } from './profile-embedding.entity';
 
+@Index('idx_group_embeddings_embedding_hnsw', { synchronize: false })
 @Entity('group_embeddings')
 export class GroupEmbedding {
   @PrimaryColumn({ type: 'varchar', length: 255, name: 'group_id' })
@@ -36,8 +38,14 @@ export class GroupEmbedding {
   @Column({ type: 'jsonb', name: 'embedding_json' })
   embeddingJson: number[];
 
-  @Column({ type: 'text', name: 'embedding_vector', nullable: true })
-  embeddingVector: string | null;
+  @Column({
+    type: 'vector',
+    length: EMBEDDING_VECTOR_DIMENSIONS,
+    name: 'embedding_vector',
+    nullable: true,
+    select: false,
+  })
+  embeddingVector: number[] | null;
 
   @Column({ type: 'integer' })
   dimensions: number;

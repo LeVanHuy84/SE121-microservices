@@ -1,6 +1,8 @@
 import { Inject, Module, OnModuleInit } from '@nestjs/common';
+import * as path from 'path';
 import { CommonHealthModule, registerHealthCheck } from '@repo/common';
 import { Client as ElasticClient } from '@elastic/elasticsearch';
+import { DataSource } from 'typeorm';
 import { SearchModule } from './modules/search/search-all/search.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ELASTIC_CLIENT, ElasticsearchModule } from './elastic/elastic.module';
@@ -80,8 +82,18 @@ import { PostgresProcessedEvent } from '@repo/common';
             MusicFeature,
             PostgresProcessedEvent,
           ],
+          migrations: [path.resolve(__dirname, 'migrations/*{.ts,.js}')],
+          migrationsRun: true,
           synchronize: config.get<string>('NODE_ENV') !== 'production',
           ssl: hasSsl ? { rejectUnauthorized: false } : false,
+          extra: {
+            max: config.get<number>('POSTGRES_POOL_MAX') || 10,
+            min: 2,
+            idleTimeoutMillis: 60_000,
+            keepAlive: true,
+            keepAliveInitialDelayMillis: 10_000,
+            connectionTimeoutMillis: 5_000,
+          },
         };
       },
     }),
@@ -95,12 +107,17 @@ import { PostgresProcessedEvent } from '@repo/common';
 export class AppModule implements OnModuleInit {
   constructor(
     @Inject(ELASTIC_CLIENT) private readonly esClient: ElasticClient,
+    private readonly dataSource: DataSource,
   ) {}
 
   onModuleInit(): void {
     registerHealthCheck('elasticsearch', async () => {
       const ok = await this.esClient.ping();
       return { ok: Boolean(ok) };
+    });
+    registerHealthCheck('postgres', async () => {
+      await this.dataSource.query('SELECT 1');
+      return { ok: true };
     });
   }
 }

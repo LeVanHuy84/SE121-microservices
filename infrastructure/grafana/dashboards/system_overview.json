@@ -62,12 +62,13 @@
     {
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "id": 12,
-      "title": "Gateway P95 Latency (SLA < 300ms)",
+      "title": "Gateway Core P95 Latency (SLA < 300ms)",
+      "description": "Core business API latency at api-gateway excluding AI/media/upload and SSE streaming routes.",
       "type": "stat",
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\"}[5m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"core\"}[5m])) by (le))",
           "refId": "A"
         }
       ],
@@ -139,23 +140,24 @@
     {
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
       "id": 14,
-      "title": "Gateway HTTP Latency (P50 / P95 / P99 vs 300ms SLA)",
+      "title": "Gateway Core HTTP Latency (P50 / P95 / P99 vs 300ms SLA)",
+      "description": "Excludes AI, media/upload, and SSE streaming routes (traffic_class=core).",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\"}[5m])) by (le))",
-          "legendFormat": "P50",
+          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"core\"}[5m])) by (le))",
+          "legendFormat": "P50 (core)",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\"}[5m])) by (le))",
-          "legendFormat": "P95",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"core\"}[5m])) by (le))",
+          "legendFormat": "P95 (core)",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\"}[5m])) by (le))",
-          "legendFormat": "P99",
+          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"core\"}[5m])) by (le))",
+          "legendFormat": "P99 (core)",
           "refId": "C"
         }
       ],
@@ -292,6 +294,79 @@
           "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 5 }
         }
       }
+    },
+    {
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 35 },
+      "id": 17,
+      "title": "Gateway AI & Heavy Endpoints Latency (vs 2.5s SLA)",
+      "description": "Non-streaming AI, assistant, media/upload, and music analysis endpoints (traffic_class=ai).",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"ai\"}[5m])) by (le))",
+          "legendFormat": "P50 (ai/heavy)",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"ai\"}[5m])) by (le))",
+          "legendFormat": "P95 (ai/heavy)",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"api-gateway\",traffic_class=\"ai\"}[5m])) by (le))",
+          "legendFormat": "P99 (ai/heavy)",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "thresholdsStyle": { "mode": "line" }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 2.5 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 35 },
+      "id": 18,
+      "title": "Gateway SSE Streaming (TTFT vs Total Duration)",
+      "description": "Tracks Time To First Content Chunk (TTFT) separately from full SSE stream lifetime.",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(gateway_sse_ttft_seconds_bucket[5m])) by (le))",
+          "legendFormat": "SSE TTFT P95",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(gateway_sse_ttft_seconds_bucket[5m])) by (le))",
+          "legendFormat": "SSE TTFT P50",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(gateway_sse_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "SSE Total P95",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+        }
+      }
     }
   ],
   "refresh": "10s",
@@ -318,5 +393,5 @@
   "timezone": "browser",
   "title": "SE121 Microservices System & Golden Signals",
   "uid": "se121-system-overview",
-  "version": 3
+  "version": 4
 }

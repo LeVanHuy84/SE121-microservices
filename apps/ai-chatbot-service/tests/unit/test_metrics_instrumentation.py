@@ -9,6 +9,7 @@ from app.core.metrics import (
     record_empty_reply,
     record_token_usage,
     record_truncation,
+    record_ttft,
     record_turn_latency,
 )
 
@@ -35,6 +36,12 @@ class TestMetricsInstrumentation(unittest.TestCase):
         output = generate_latest().decode("utf-8")
         self.assertIn("chatbot_turn_latency_seconds_bucket", output)
         self.assertIn('scenario="answer"', output)
+
+    def test_record_ttft_observes_histogram(self):
+        record_ttft(0.32, scenario="stream")
+        output = generate_latest().decode("utf-8")
+        self.assertIn("chatbot_ttft_seconds_bucket", output)
+        self.assertIn('scenario="stream"', output)
 
 
 if __name__ == "__main__":

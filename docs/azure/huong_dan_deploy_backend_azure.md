@@ -223,7 +223,9 @@ free -h
 df -h /
 ```
 
-Kiểm tra URI, TLS và IP allowlist nếu container báo lỗi kết nối DB. Nếu đổi sang database rỗng, chuẩn bị schema PostgreSQL và xác nhận DB của search/recommendation hỗ trợ pgvector. Elasticsearch trên VM khởi tạo volume riêng. Kiểm tra và nạp lại index tìm kiếm cùng tài liệu RAG theo quy trình của nhóm nếu các luồng demo cần chúng.
+Compose chạy migration khi khởi động. Image user-social chạy Drizzle, search/recommendation chạy TypeORM, và job `content-feed-migrate` tạo hoặc nâng cấp schema trước khi content-feed khởi động. Job `elasticsearch-seed` đợi schema sẵn sàng rồi đồng bộ user, nhóm và bài viết từ PostgreSQL sang Elasticsearch.
+
+Nếu dùng database PostgreSQL mới, tạo database và cấu hình URI trước khi chạy `up`. User-social và search/recommendation cần database hỗ trợ `pgvector`. Kiểm tra URI, TLS và IP allowlist nếu container báo lỗi kết nối. Chỉ chạy các lệnh seed dữ liệu demo hoặc nạp tài liệu RAG khi môi trường thực sự cần bộ dữ liệu đó.
 
 ## 5. Mở HTTPS và nối frontend
 
@@ -245,7 +247,67 @@ Caddy cấp chứng chỉ khi DNS và cổng công khai đã thiết lập đún
 
 Đặt base URL của API và Socket.IO trên frontend trỏ tới hostname HTTPS mới. Giữ tiền tố `/api/v1` ở vị trí frontend hiện dùng. Nếu cần đồng bộ tài khoản mới qua Clerk, cập nhật địa chỉ webhook sang backend Azure. Mở frontend từ mạng ở Việt Nam và thử đăng nhập, đọc feed, đăng bài, tìm kiếm, chat và chatbot.
 
-## 6. Theo dõi trong thời gian demo
+## 6. Seed dữ liệu demo
+
+Dùng `docker-compose.demo.yml` để deploy theo hướng dẫn này. Azure VM chạy app, Redis và Elasticsearch. Các file env của từng service phải trỏ tới PostgreSQL và MongoDB online dự định dùng cho demo. Giá trị `postgres` và `mongodb` của stack Docker prod trên Windows cần được thay bằng URI online trong cấu hình Azure.
+
+Nếu các database online đã có dữ liệu demo, dùng bộ file upload ở mục 3 và chạy Compose ở mục 4. Job `elasticsearch-seed` sẽ đồng bộ dữ liệu PostgreSQL vào các index trống trên VM.
+
+### 6.1. Cập nhật profile, quan hệ bạn bè và tạo nhóm từ Windows
+
+Sau khi HTTPS và `/api/v1/ready` hoạt động, chạy từ root repo trên Windows. Dùng cấu hình Clerk của cùng instance với Gateway Azure và đúng CSV đã dùng để tạo tài khoản. Ví dụ này dùng 40 tài khoản đã tạo. Script cập nhật profile có thể tạo bản ghi user trong app nếu thiếu.
+
+```powershell
+$env:API_BASE_URL = 'https://YOUR_AZURE_HOSTNAME/api/v1'
+node seed-data/clerk/update-profiles.js --limit=40 --seed=123
+node seed-data/clerk/simulate-social.js --limit=40 --rounds=2 --seed=123
+node seed-data/seeds/group/simulate-group.js --limit=40 --rounds=2 --seed=123
+```
+
+Chạy các bước còn thiếu của database demo. API phát sự kiện Kafka để search/recommendation cập nhật graph và tạo embedding cho profile và nhóm. Mã nguồn seed, CSV và khóa Clerk dùng bởi các lệnh này có thể để trên Windows.
+
+### 6.2. Nạp bài viết, feed, emotion và nhạc từ Azure VM
+
+Chỉ thực hiện bước này nếu cần tạo bộ dữ liệu feed mẫu. Ngoài bộ file deploy ở mục 3, chuyển mã nguồn đúng phiên bản vào `~/se121-demo`, giữ nguyên cấu hình Azure đang dùng. Kiểm tra các file dưới đây có trong thư mục đó. Dùng bản `generated-users.json` của tài khoản Clerk demo hiện tại và chép JSON đã kiểm duyệt cùng mã nguồn.
+
+| File dữ liệu | Đường dẫn tính từ `~/se121-demo` |
+| --- | --- |
+| Clerk ID và email | `seed-data/data/generated-users.json` |
+| Dataset feed đã kiểm duyệt | `seed-data/data/prod-feed-moderated.json` |
+| Catalog nhạc mẫu | `seed-data/data/music-feature.json` |
+
+Trong cấu hình Azure của content-feed và emotion-intelligence, giữ `MONGODB_URI` của MongoDB online. Giữ `POSTGRES_URL` của content-feed và `DATABASE_URL` của user-social lẫn search-recommendation trỏ tới các database PostgreSQL online tương ứng. Đặt `REDIS_HOST=127.0.0.1` và `REDIS_PORT=6379` trong file env content-feed, cùng `ES_NODE=http://127.0.0.1:9200` trong file env search-recommendation để script trên host dùng Redis và Elasticsearch của VM. Compose vẫn cấp địa chỉ Docker nội bộ cho app trong container.
+
+Trên Ubuntu, dùng Node.js 20 và npm. Tạo file Compose bổ sung ngay trên VM để script host kết nối qua loopback:
+
+```bash
+cd ~/se121-demo
+cat > docker-compose.seed-loopback.yml <<'YAML'
+services:
+  redis:
+    ports:
+      - '127.0.0.1:6379:6379'
+  elasticsearch:
+    ports:
+      - '127.0.0.1:9200:9200'
+YAML
+
+sudo docker compose --env-file .env.production.local \
+  -f docker-compose.demo.yml -f docker-compose.seed-loopback.yml \
+  up -d --wait redis elasticsearch
+npm ci
+npm run seed:prod:feed
+```
+
+Giữ cổng Redis và Elasticsearch trên loopback. Các lần deploy dùng Compose demo ở mục 4 sẽ áp dụng lại cấu hình mặc định. `seed:prod:feed` tạo thêm quan hệ bạn bè mẫu, lưu kết quả moderation và chỉ đưa bài còn hiển thị vào feed, trending và Elasticsearch. Nếu có `music-feature.json`, lệnh thay toàn bộ catalog hiện tại bằng catalog mẫu. Chỉ chạy trên database dành cho demo.
+
+Khi cần tạo lại dataset, chạy lệnh dưới đây trên Windows với môi trường Python của AI service và model moderation ONNX đã tải. Lệnh chọn 200 mẫu cho mỗi nhãn cảm xúc, kiểm duyệt nội dung bằng PhoBERT và ghi JSON để chuyển lên VM.
+
+```powershell
+.\apps\ai-chatbot-service\.venv\Scripts\python.exe seed-data/seeds/prepare-prod-feed-moderation.py --per-label 200
+```
+
+## 7. Theo dõi trong thời gian demo
 
 - Kiểm tra trạng thái container và mức RAM khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB**. Nếu VM thiếu RAM hoặc thường xuyên nghẽn CPU, cân nhắc nâng lên `Standard_D4as_v5` trước khi chia sẻ link.
 - Xem chi phí thực tế sau ngày đầu trong **Cost Management** hoặc **Education Hub**. Nếu cần demo 24/7, giữ VM chạy trong thời gian công bố link. Nếu dùng theo lịch hẹn, có thể dừng tại Portal và xác nhận trạng thái **Stopped (Deallocated)** để dừng phí compute. Đĩa và IP có thể vẫn tính phí. [Theo dõi Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/navigate-costs) · [Trạng thái VM và tính phí](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing)
