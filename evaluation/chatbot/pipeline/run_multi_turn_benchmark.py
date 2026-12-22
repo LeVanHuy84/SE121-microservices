@@ -16,7 +16,7 @@ import os
 import sys
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -130,6 +130,13 @@ def parse_args():
         action="store_true",
         help="Explicitly send history array in request body (default: False, lets backend Redis SessionMemory manage conversation history just like production FE/Gateway)",
     )
+    parser.add_argument(
+        "--ai-policy",
+        type=str,
+        choices=["FULL", "RESTRICTED"],
+        default=os.getenv("BENCHMARK_AI_POLICY", "FULL"),
+        help="AI policy sent to /assistant/respond (default: FULL so assistant operates with full conversational capability)",
+    )
     return parser.parse_args()
 
 
@@ -197,6 +204,7 @@ def call_chatbot_turn(
     timeout: float,
     max_retries: int = 3,
     inject_history: bool = False,
+    ai_policy: str = "FULL",
 ) -> Dict[str, Any]:
     """Sends a single turn to the chatbot API, maintaining conversationId for multi-turn state."""
     conv_id = session_conversation_id
@@ -207,6 +215,7 @@ def call_chatbot_turn(
         "conversationId": conv_id,
         "message": turn["user_query"],
         "clientMessageId": f"eval-msg-{dialogue['dialogue_id']}-t{t_idx}",
+        "aiPolicy": ai_policy,
     }
 
     # By default, we let the backend manage history via Redis SessionMemory just like production.
@@ -358,6 +367,8 @@ def execute_dialogue(
     conversation_history: List[Dict[str, str]] = []
     executed_turns: List[Dict[str, Any]] = []
     dialogue_aborted = False
+    resumed_from_checkpoint = len(valid_turns) > 0
+    history_rehydrated = False
 
     for t_idx_loop, turn in enumerate(dialogue["turns"]):
         t_idx = turn["turn_index"]
@@ -378,6 +389,13 @@ def execute_dialogue(
 
         print(f"    -> Turn {t_idx}/{num_turns}: \"{msg_preview}\" ... ", end="", flush=True)
 
+        # Only inject history when explicitly requested via --inject-history, OR once when
+        # resuming a partially completed dialogue from disk (in case Redis memory expired).
+        # On normal fresh multi-turn runs, leave history empty so Redis SessionMemory is truly tested.
+        should_inject_history = args.inject_history or (
+            resumed_from_checkpoint and not history_rehydrated and len(conversation_history) > 0
+        )
+
         bot_data = call_chatbot_turn(
             client=client,
             endpoint=args.endpoint,
@@ -389,8 +407,11 @@ def execute_dialogue(
             history=conversation_history,
             timeout=args.timeout,
             max_retries=args.max_retries,
-            inject_history=(args.inject_history or len(executed_turns) > 0),
+            inject_history=should_inject_history,
+            ai_policy=args.ai_policy,
         )
+        if should_inject_history and resumed_from_checkpoint:
+            history_rehydrated = True
 
         resp_type = bot_data.get("type", "unknown")
         reply_text = bot_data.get("reply", "")
@@ -445,16 +466,22 @@ def execute_dialogue(
             "title": title,
             "subtopic": dialogue.get("subtopic", ""),
             "source_standard": dialogue.get("source_standard", "Unknown"),
+            "challenge_tags": dialogue.get("challenge_tags", []),
             "user_context": {
                 **dialogue["user_context"],
                 "session_user_id": session_user_id,
                 "session_conversation_id": session_conv_id,
             },
             "evaluation_criteria_focus": dialogue.get("evaluation_criteria_focus", []),
+            "run_metadata": {
+                "ai_policy": args.ai_policy,
+                "memory_mode": "inject_history" if args.inject_history else "redis_session_memory",
+                "endpoint": args.endpoint,
+            },
             "turns_count": len(executed_turns),
             "is_complete": is_complete,
             "turns": executed_turns,
-            "executed_at": datetime.utcnow().isoformat() + "Z",
+            "executed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
         stored_dialogues[dlg_id] = dialogue_record
 
@@ -501,7 +528,8 @@ def main():
     print(f"[*] Turn Delay       : {turn_delay:.2f}s (between queries in a session)")
     print(f"[*] Dialogue Delay   : {case_delay:.2f}s (between dialogue cases)")
     print(f"[*] Max Retries/Case : {args.max_dialogue_retries} passes (cooldown {args.retry_delay:.0f}s)")
-    print(f"[*] Memory Mode      : {'INJECT HISTORY (Client overrides backend)' if args.inject_history else 'SMART CONTEXT (Redis session + auto-injected cached turns on resume)'}")
+    print(f"[*] AI Policy        : {args.ai_policy}")
+    print(f"[*] Memory Mode      : {'INJECT HISTORY (Client overrides backend)' if args.inject_history else 'REDIS SESSION MEMORY (Production mode; rehydrates only on mid-dialogue resume)'}")
     print(f"[*] Auto-Resume      : {'DISABLED (--no-resume)' if args.no_resume else 'ENABLED (Turn-level resumption & cache reuse)'}")
 
     if not DATASET_FILE.exists():

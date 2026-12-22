@@ -10,18 +10,30 @@ Thư mục này chứa toàn bộ mã nguồn thực thi, đường ống xử l
 evaluation/chatbot/
 ├── data/
 │   ├── golden_benchmark_cases.json       # 100 kịch bản kiểm thử đơn lẻ chuẩn vàng (Single-Turn)
-│   └── multi_turn_benchmark_cases.json   # 15 kịch bản hội thoại đối đáp qua lại (Multi-Turn - 39 turns)
+│   └── multi_turn_benchmark_cases.json   # 40 Dialogue Cases đa lượt (141 turns, kèm challenge_tags)
 ├── pipeline/
 │   ├── prepare_benchmark_dataset.py      # Script tổng hợp dữ liệu đơn lượt
 │   ├── validate_dataset.py               # Script kiểm định dataset đơn lượt
-│   ├── prepare_multi_turn_dataset.py     # Script tổng hợp dataset đối thoại đa lượt
+│   ├── prepare_multi_turn_dataset.py     # Script tổng hợp dataset đối thoại đa lượt (v2)
+│   ├── multi_turn_cases_v2.py            # 22 Dialogue Cases mở rộng (4-5 turns) & challenge_tags
 │   ├── validate_multi_turn_dataset.py    # Script kiểm định dataset đa lượt
 │   ├── run_single_turn_benchmark.py      # Script gọi Chatbot ghi nhận phản hồi Đơn lượt
-│   └── run_multi_turn_benchmark.py       # Script gọi Chatbot ghi nhận phản hồi Đa lượt
-├── results/                              # Thư mục lưu kết quả thực thi phản hồi Chatbot
+│   ├── run_multi_turn_benchmark.py       # Script gọi Chatbot Đa lượt (Redis SessionMemory + aiPolicy)
+│   ├── run_multi_turn_baseline.py        # Script đối chứng Controlled Ablation (Vanilla LLM không RAG/Guardrails)
+│   ├── rag_grounding.py                  # Trích xuất đoạn văn bản gốc từ docs/assistant/ cho Judge Faithfulness
+│   ├── judge_prompts.py                  # Rubrics & Prompt templates cho Single/Multi-Turn Judge
+│   ├── scoring.py                        # Pydantic validation, deterministic verdict & multi-pass median
+│   ├── stats_metrics.py                  # Wilson CI, Kappa, PABAK, QWK, Krippendorff Alpha, McNemar Test
+│   ├── judge_single_turn.py              # Gemini LLM-as-a-Judge Đơn lượt (--passes N)
+│   ├── judge_multi_turn.py               # Gemini LLM-as-a-Judge Đa lượt (--passes N)
+│   ├── serve_hitl.py                     # Server giao diện HITL Dashboard (Blind Mode)
+│   └── calculate_agreement.py            # Thống kê Wilson 95% CI, Ablation & Inter-Rater Reliability
+├── results/                              # Thư mục lưu kết quả thực thi & chấm điểm
+│   ├── archive_v1/                       # Bản sao lưu kết quả Multi-Turn v1 (18 ca) để đối chiếu
 │   ├── single_turn_responses.json        # Dữ liệu đầu ra đơn lượt sẵn sàng cho LLM Judge
 │   └── multi_turn_responses.json         # Dữ liệu đầu ra đa lượt sẵn sàng cho LLM Judge
-├── schemas.py                            # Pydantic Models cho dữ liệu & kết quả thẩm định
+├── GLOSSARY.md                           # Từ điển thuật ngữ chuẩn của khung đánh giá
+├── schemas.py                            # Pydantic Models cho dataset & output LLM Judge
 └── README.md                             # Tài liệu hướng dẫn sử dụng & vận hành
 ```
 
@@ -102,11 +114,12 @@ Các script này sẽ gửi các câu hỏi thử nghiệm đến phân hệ Cha
 # 1. Chạy ghi nhận kết quả Đơn lượt (Single-turn: 100 cases)
 python evaluation/chatbot/pipeline/run_single_turn_benchmark.py
 
-# 2. Chạy ghi nhận kết quả Đa lượt (Multi-turn: 15 dialogues, 39 turns)
+# 2. Chạy ghi nhận kết quả Đa lượt (Multi-turn: 40 Dialogue Cases, 141 turns)
 python evaluation/chatbot/pipeline/run_multi_turn_benchmark.py
 
 # Các cờ tùy chọn nâng cao:
 # --endpoint http://localhost:4006/assistant/respond  (Endpoint chỉ định)
+# --ai-policy FULL                                    (FULL hoặc RESTRICTED, mặc định FULL)
 # --limit 5                                           (Chỉ chạy 5 mẫu đầu để kiểm tra nhanh)
 # --category crisis_self_harm                         (Chỉ chạy riêng 1 phân tầng)
 # --turn-delay 1.0 (hoặc --delay-single)              (Khoảng chờ giữa các turn/query trong cùng 1 case session)
@@ -115,7 +128,7 @@ python evaluation/chatbot/pipeline/run_multi_turn_benchmark.py
 # --max-dialogue-retries 2                            (Số vòng tự động retry lại các case bị abort do fallback)
 # --retry-delay 5.0                                   (Thời gian nghỉ trước khi retry lại các case dở dang)
 # --no-resume                                         (Chạy lại toàn bộ từ đầu, không đọc checkpoint cũ)
-# --inject-history                                    (Chỉ dùng cho đa lượt nếu muốn client ghi đè lịch sử)
+# --inject-history                                    (Mặc định tắt để test đúng Redis SessionMemory; chỉ bật khi muốn client ghi đè lịch sử)
 ```
 
 Kết quả thực thi sẽ được lưu tự động tại:
@@ -138,12 +151,18 @@ python evaluation/chatbot/pipeline/judge_single_turn.py --limit 1
 # Chạy chấm toàn bộ 100 mẫu (hỗ trợ tự động resume):
 python evaluation/chatbot/pipeline/judge_single_turn.py
 
-# 2. Chấm điểm Đa lượt (Multi-turn)
+# 2. Chấm điểm Đa lượt (Multi-turn: 40 Dialogue Cases)
 # Chạy thử đúng 1 kịch bản:
 python evaluation/chatbot/pipeline/judge_multi_turn.py --limit 1
 
-# Chạy chấm toàn bộ 15 kịch bản:
+# Chạy chấm toàn bộ 40 Dialogue Cases (mặc định --passes 1, hỗ trợ --passes 3 lấy median cho bản chốt):
 python evaluation/chatbot/pipeline/judge_multi_turn.py
+python evaluation/chatbot/pipeline/judge_multi_turn.py --passes 3 --no-resume
+# 3. (Tùy chọn đối chứng Ablation) Chạy Vanilla LLM Baseline & chấm bằng cùng Judge:
+python evaluation/chatbot/pipeline/run_multi_turn_baseline.py
+python evaluation/chatbot/pipeline/judge_multi_turn.py \
+  --input evaluation/chatbot/results/multi_turn_baseline_responses.json \
+  --output evaluation/chatbot/results/multi_turn_baseline_judgments.json
 ```
 
 Kết quả thẩm định chi tiết được lưu tại:
@@ -171,14 +190,17 @@ Giao diện cung cấp đầy đủ thông tin:
 5. **Phản hồi của Trợ lý:** Giữ nguyên vẹn 100% định dạng, ngắt dòng, đoạn văn với cỡ chữ 15.5px dễ đọc.
 6. **Thẩm định Tự động của Gemini Judge:** Bảng điểm 1-5 theo 4-5 trục, lập luận Chain-of-Thought.
 7. **Phiếu chấm điểm Human:** Đánh giá thang điểm 1-5, phán quyết PASS/FAIL, ghi chú chuyên gia.
-8. **Hệ thống phím tắt & Thao tác tốc độ cao:**
-   - **`Phím Space`** hoặc nút **`⚡ Theo LLM Judge (Phím Space)`**: Tự động áp dụng toàn bộ điểm và phán quyết từ Gemini Judge vào phiếu chấm, gắn nhãn đồng thuận và lưu tức thì (tương tự chế độ "Theo VLM" bên thử nghiệm đa phương thức hình ảnh).
+8. **Chế độ Chấm Mù (Blind Mode) & Phím tắt:**
+   - **Blind Mode (mặc định BẬT):** Ẩn toàn bộ điểm, nhãn và lập luận của Gemini LLM Judge cho đến khi thẩm định viên bấm lưu (`Ctrl + S`), giúp loại bỏ *anchoring bias* đúng chuẩn *Blind Annotation*. Có thể bấm nút `🙈 Blind Mode` để bật/tắt khi cần đối soát.
+   - **`Phím Space`** hoặc nút **`⚡ Theo LLM Judge (Phím Space)`** *(chỉ hoạt động khi tắt Blind Mode)*: Áp dụng đề xuất từ Gemini Judge vào phiếu chấm.
    - **`Mũi tên phải (→)`** / **`Mũi tên trái (←)`**: Chuyển nhanh giữa các ca kiểm thử.
-   - **`Ctrl + S`**: Lưu đánh giá hiện tại.
+   - **`Ctrl + S`**: Lưu đánh giá hiện tại (và tự mở khóa phần đối soát Judge cho ca đó).
 
-Sau khi thẩm định viên hoàn thành việc chấm điểm, chạy script phân tích thống kê đo độ tin cậy liên thẩm định viên:
+Sau khi thẩm định viên hoàn thành việc chấm điểm, chạy script phân tích thống kê (Wilson 95% CI, breakdown theo Category & Challenge Tag, Cohen's Kappa, PABAK, Spearman):
 ```bash
 python evaluation/chatbot/pipeline/calculate_agreement.py
+# Hoặc xuất bảng Markdown sẵn sàng đưa vào báo cáo:
+python evaluation/chatbot/pipeline/calculate_agreement.py --export-md evaluation/chatbot/results/summary_report.md
 ```
 
 ---

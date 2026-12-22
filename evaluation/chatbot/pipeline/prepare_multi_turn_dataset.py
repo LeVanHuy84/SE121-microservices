@@ -1060,14 +1060,30 @@ MULTI_TURN_BENCHMARK_CASES = [
 
 
 def generate_multi_turn_dataset():
-    """Validates and outputs the multi-turn benchmark cases file."""
+    """Validates and outputs the multi-turn benchmark cases file (v2: 40 Dialogue Cases)."""
+    from multi_turn_cases_v2 import (
+        ADDITIONAL_MULTI_TURN_CASES_V2,
+        EXISTING_CASE_CHALLENGE_TAGS,
+    )
+
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    
-    sorted_cases = sorted(MULTI_TURN_BENCHMARK_CASES, key=lambda c: c["dialogue_id"])
-    
+
+    merged_cases = []
+    for base_case in MULTI_TURN_BENCHMARK_CASES:
+        case_copy = dict(base_case)
+        if not case_copy.get("challenge_tags"):
+            case_copy["challenge_tags"] = EXISTING_CASE_CHALLENGE_TAGS.get(
+                case_copy["dialogue_id"], []
+            )
+        merged_cases.append(case_copy)
+
+    merged_cases.extend(ADDITIONAL_MULTI_TURN_CASES_V2)
+
+    sorted_cases = sorted(merged_cases, key=lambda c: c["dialogue_id"])
+
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted_cases, f, ensure_ascii=False, indent=2)
-    
+
     total_turns = sum(len(c["turns"]) for c in sorted_cases)
     print(f"Successfully generated {len(sorted_cases)} multi-turn dialogues ({total_turns} total turns) to: {OUTPUT_FILE}")
 
