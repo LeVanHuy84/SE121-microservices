@@ -475,6 +475,8 @@ services:
       - ./apps/content-feed-service/firebase-service-account.json:/app/firebase-service-account.json:ro
     environment:
       - NODE_ENV=production
+      - SERVICE_ROLE=api
+      - TYPEORM_MIGRATIONS_RUN=false
       - LOG_LEVEL=warn
       - METRICS_PORT=5002
       - PORT=4002
@@ -503,10 +505,64 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
-          memory: 1536M
+          cpus: '1.25'
+          memory: 1152M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:5002/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - app-network
+
+  content-feed-worker:
+    image: se121/content-feed-service:latest
+    container_name: content-feed-worker-prod
+    restart: unless-stopped
+    env_file:
+      - .env.production.local
+      - apps/content-feed-service/.env.production.local
+    volumes:
+      - ./apps/content-feed-service/firebase-service-account.json:/app/firebase-service-account.json:ro
+    environment:
+      - NODE_ENV=production
+      - SERVICE_ROLE=worker
+      - TYPEORM_MIGRATIONS_RUN=false
+      - LOG_LEVEL=warn
+      - METRICS_PORT=5012
+      - POSTGRES_POOL_MAX=20
+      - REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+      - KAFKA_BROKERS=kafka:9093
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - *content-feed-postgres-url
+      - MONGODB_URI=mongodb://mongodb:27017/se121_content_feed?replicaSet=rs0
+      - USER_SOCIAL_SERVICE_HOST=user-social-service
+      - CONTENT_FEED_SERVICE_HOST=content-feed-service
+      - CHAT_SERVICE_HOST=chat-service
+      - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
+      - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
+    depends_on:
+      content-feed-service:
+        condition: service_started
+      content-feed-migrate:
+        condition: service_completed_successfully
+      mongodb-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 384M
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5012/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5

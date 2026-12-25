@@ -13,7 +13,9 @@ export default registerAs(
       PostgresProcessedEvent,
     ],
     migrations: [path.resolve(__dirname, "..") + "/migrations/*{.ts,.js}"],
-    migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== "false",
+    migrationsRun:
+      process.env.TYPEORM_MIGRATIONS_RUN !== "false" &&
+      (process.env.SERVICE_ROLE || "all").toLowerCase() !== "worker",
     extra: {
       max: process.env.POSTGRES_POOL_MAX
         ? parseInt(process.env.POSTGRES_POOL_MAX, 10)
