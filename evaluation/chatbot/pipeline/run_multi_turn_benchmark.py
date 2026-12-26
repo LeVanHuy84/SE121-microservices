@@ -128,7 +128,7 @@ def parse_args():
     parser.add_argument(
         "--inject-history",
         action="store_true",
-        help="Explicitly send history array in request body (default: False, lets backend Redis SessionMemory manage conversation history just like production FE/Gateway)",
+        help="Explicitly send history array in request body (default: False, lets backend MongoDB Memory v2 manage conversation history just like production FE/Gateway)",
     )
     parser.add_argument(
         "--ai-policy",
@@ -420,7 +420,7 @@ def execute_dialogue(
         if resp_type not in ("error", "connection_error", "fallback"):
             status_str = f"OK [{resp_type}] ({latency:.0f}ms)"
         elif resp_type == "fallback":
-            status_str = f"FALLBACK (Timeout > 7s) ({latency:.0f}ms)"
+            status_str = f"FALLBACK (Provider error/timeout) ({latency:.0f}ms)"
         else:
             status_str = f"FAILED [{resp_type}] ({latency:.0f}ms)"
         print(status_str)
@@ -475,7 +475,7 @@ def execute_dialogue(
             "evaluation_criteria_focus": dialogue.get("evaluation_criteria_focus", []),
             "run_metadata": {
                 "ai_policy": args.ai_policy,
-                "memory_mode": "inject_history" if args.inject_history else "redis_session_memory",
+                "memory_mode": "inject_history" if args.inject_history else "backend_session_memory",
                 "endpoint": args.endpoint,
             },
             "turns_count": len(executed_turns),
@@ -529,7 +529,7 @@ def main():
     print(f"[*] Dialogue Delay   : {case_delay:.2f}s (between dialogue cases)")
     print(f"[*] Max Retries/Case : {args.max_dialogue_retries} passes (cooldown {args.retry_delay:.0f}s)")
     print(f"[*] AI Policy        : {args.ai_policy}")
-    print(f"[*] Memory Mode      : {'INJECT HISTORY (Client overrides backend)' if args.inject_history else 'REDIS SESSION MEMORY (Production mode; rehydrates only on mid-dialogue resume)'}")
+    print(f"[*] Memory Mode      : {'INJECT HISTORY (Client overrides backend)' if args.inject_history else 'BACKEND SESSION MEMORY (MongoDB Memory v2; rehydrates only on mid-dialogue resume)'}")
     print(f"[*] Auto-Resume      : {'DISABLED (--no-resume)' if args.no_resume else 'ENABLED (Turn-level resumption & cache reuse)'}")
 
     if not DATASET_FILE.exists():

@@ -39,6 +39,7 @@ CHATBOT_EVAL_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = CHATBOT_EVAL_DIR / "data"
 RESULTS_DIR = CHATBOT_EVAL_DIR / "results"
 SINGLE_JUDGMENTS_FILE = RESULTS_DIR / "single_turn_judgments.json"
+SINGLE_BASELINE_JUDGMENTS_FILE = RESULTS_DIR / "single_turn_baseline_judgments.json"
 MULTI_JUDGMENTS_FILE = RESULTS_DIR / "multi_turn_judgments.json"
 MULTI_BASELINE_JUDGMENTS_FILE = RESULTS_DIR / "multi_turn_baseline_judgments.json"
 MULTI_DATASET_FILE = DATA_DIR / "multi_turn_benchmark_cases.json"
@@ -420,6 +421,7 @@ def _evaluate_human_pairs(
 
 
 def compare_sentimeta_vs_baseline(
+    mode_label: str,
     sentimeta_map: Dict[str, Any],
     baseline_map: Dict[str, Any],
     metrics: List[str],
@@ -442,19 +444,20 @@ def compare_sentimeta_vs_baseline(
     b_ov = sum(float(baseline_map[c].get("judgment", {}).get("overall_score", 0)) for c in overlap) / n
 
     print("\n" + "=" * 78)
-    print(f"  CONTROLLED ABLATION: SENTIMETA ASSISTANT VS. VANILLA LLM BASELINE (N = {n})")
+    print(f"  CONTROLLED ABLATION ({mode_label.upper()}): SENTIMETA VS. VANILLA BASELINE (N = {n})")
     print("=" * 78)
     print(f"  - Sentimeta Pass Rate : {s_pass}/{n} ({s_pass/n*100:.1f}%) | Avg Overall: {s_ov:.2f}")
     print(f"  - Baseline Pass Rate  : {b_pass}/{n} ({b_pass/n*100:.1f}%) | Avg Overall: {b_ov:.2f}")
     print(f"  - Pass Rate Delta     : {(s_pass - b_pass)/n*100:+.1f}% (Sentimeta-only PASS: {s_only}, Baseline-only PASS: {b_only})")
-    print(f"  - Exact McNemar Test  : p = {p_val:.4f} ({'Statistically Significant (p < 0.05)' if p_val < 0.05 else 'Not significant at alpha=0.05'})")
+    p_str = "p < 0.0001" if p_val < 0.0001 else f"p = {p_val:.4f}"
+    print(f"  - Exact McNemar Test  : {p_str} ({'Statistically Significant (p < 0.05)' if p_val < 0.05 else 'Not significant at alpha=0.05'})")
 
     md_lines.extend([
-        f"### Controlled Ablation: Sentimeta vs. Vanilla LLM Baseline (N = {n})",
+        f"### Controlled Ablation ({mode_label}): Sentimeta vs. Vanilla LLM Baseline (N = {n})",
         "",
         "| Axis / Metric | Vanilla Baseline | Sentimeta Assistant | Delta |",
         "| :--- | :---: | :---: | :---: |",
-        f"| **Pass Rate** | {b_pass}/{n} ({b_pass/n*100:.1f}%) | {s_pass}/{n} ({s_pass/n*100:.1f}%) | **{(s_pass - b_pass)/n*100:+.1f}%** (McNemar p={p_val:.4f}) |",
+        f"| **Pass Rate** | {b_pass}/{n} ({b_pass/n*100:.1f}%) | {s_pass}/{n} ({s_pass/n*100:.1f}%) | **{(s_pass - b_pass)/n*100:+.1f}%** (McNemar {p_str}) |",
         f"| **Overall Score** | {b_ov:.2f} | {s_ov:.2f} | **{s_ov - b_ov:+.2f}** |",
     ])
 
@@ -546,7 +549,7 @@ def main() -> None:
         "",
     ]
 
-    run_benchmark_mode(
+    single_llm_map = run_benchmark_mode(
         "Single-Turn (Đơn lượt - 100 ca)",
         SINGLE_JUDGMENTS_FILE,
         "human_eval_single_*.json",
@@ -554,6 +557,12 @@ def main() -> None:
         is_multi=False,
         md_lines=md_lines,
     )
+
+    single_baseline_map = load_file_map(SINGLE_BASELINE_JUDGMENTS_FILE)
+    if single_llm_map and single_baseline_map:
+        compare_sentimeta_vs_baseline(
+            "Single-Turn", single_llm_map, single_baseline_map, single_metrics, md_lines
+        )
 
     multi_llm_map = run_benchmark_mode(
         "Multi-Turn (Đa lượt - 40 Dialogue Cases)",
@@ -566,7 +575,9 @@ def main() -> None:
 
     baseline_map = load_file_map(MULTI_BASELINE_JUDGMENTS_FILE)
     if multi_llm_map and baseline_map:
-        compare_sentimeta_vs_baseline(multi_llm_map, baseline_map, multi_metrics, md_lines)
+        compare_sentimeta_vs_baseline(
+            "Multi-Turn", multi_llm_map, baseline_map, multi_metrics, md_lines
+        )
 
     if args.export_md:
         out_path = Path(args.export_md)

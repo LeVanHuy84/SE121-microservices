@@ -2466,7 +2466,7 @@
     <div class="header-center">
       <div class="tab-switch">
         <button class="tab-btn active" id="tab-single" onclick="switchMode('single')">Đơn lượt (100 ca)</button>
-        <button class="tab-btn" id="tab-multi" onclick="switchMode('multi')">Đa lượt (15 ca)</button>
+        <button class="tab-btn" id="tab-multi" onclick="switchMode('multi')">Đa lượt (40 ca)</button>
       </div>
     </div>
 
@@ -2831,6 +2831,8 @@
           activeFileName = data.active_file_name || `human_eval_${currentMode}.json`;
 
           document.getElementById('display-active-file').textContent = `📁 ${activeFileName}`;
+          document.getElementById('tab-single').textContent = `Đơn lượt (${singleResponses.length} ca)`;
+          document.getElementById('tab-multi').textContent = `Đa lượt (${multiResponses.length} ca)`;
 
           renderCaseList();
           renderCaseDetail();

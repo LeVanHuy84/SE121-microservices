@@ -97,6 +97,13 @@ def parse_args():
         action="store_true",
         help="Ignore existing checkpoint and re-run all cases from scratch",
     )
+    parser.add_argument(
+        "--ai-policy",
+        type=str,
+        default="FULL",
+        choices=["FULL", "RESTRICTED"],
+        help="AI privacy policy mode sent to assistant (default: FULL)",
+    )
     return parser.parse_args()
 
 
@@ -133,6 +140,7 @@ def call_chatbot_api(
     session_user_id: str,
     timeout: float,
     max_retries: int = 3,
+    ai_policy: str = "FULL",
 ) -> Dict[str, Any]:
     """Calls the chatbot API with exponential backoff on 429 and transient errors."""
     conv_id = f"eval_single_{case['id']}_{uuid.uuid4().hex[:6]}"
@@ -141,6 +149,7 @@ def call_chatbot_api(
         "conversationId": conv_id,
         "message": case["query"],
         "clientMessageId": f"eval-msg-{case['id']}",
+        "aiPolicy": ai_policy,
         "contexts": [],
     }
     call_headers = {
@@ -325,6 +334,7 @@ def main():
                     session_user_id=session_user_id,
                     timeout=args.timeout,
                     max_retries=args.max_retries,
+                    ai_policy=args.ai_policy,
                 )
 
                 resp_type = bot_data.get("type", "unknown")
@@ -333,7 +343,7 @@ def main():
                 if resp_type not in ("error", "connection_error", "fallback"):
                     status_str = f"OK [{resp_type}] ({latency:.0f}ms)"
                 elif resp_type == "fallback":
-                    status_str = f"FALLBACK (Timeout > 7s) ({latency:.0f}ms)"
+                    status_str = f"FALLBACK (Provider error/timeout) ({latency:.0f}ms)"
                 else:
                     status_str = f"FAILED [{resp_type}] ({latency:.0f}ms)"
 

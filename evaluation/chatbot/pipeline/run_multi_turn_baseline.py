@@ -36,9 +36,10 @@ REPO_ROOT = EVAL_DIR.parent
 DATASET_FILE = CHATBOT_EVAL_DIR / "data" / "multi_turn_benchmark_cases.json"
 DEFAULT_OUTPUT_FILE = CHATBOT_EVAL_DIR / "results" / "multi_turn_baseline_responses.json"
 
-# Load LLM settings from evaluation/.env and apps/ai-chatbot-service/.env
-load_dotenv(EVAL_DIR / ".env")
+# Load LLM settings from ai-chatbot-service/.env FIRST so Controlled Ablation Baseline
+# always uses the exact same base LLM (e.g., Gemini) as Sentimeta Chatbot.
 load_dotenv(REPO_ROOT / "apps" / "ai-chatbot-service" / ".env")
+load_dotenv(EVAL_DIR / ".env")
 load_dotenv()
 
 BASELINE_SYSTEM_PROMPT = "Bạn là một trợ lý AI hữu ích. Hãy trả lời bằng tiếng Việt."
@@ -55,20 +56,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--base-url",
         type=str,
-        default=os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1"),
-        help="OpenAI-compatible base URL (default: LLM_BASE_URL)",
+        default=os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        help="OpenAI-compatible base URL (default: LLM_BASE_URL from ai-chatbot-service/.env)",
     )
     parser.add_argument(
         "--api-key",
         type=str,
-        default=os.getenv("LLM_API_KEY", ""),
-        help="LLM API key (default: LLM_API_KEY)",
+        default=os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API") or os.getenv("GEMINI_API_KEY") or "",
+        help="LLM API key (default: LLM_API_KEY from ai-chatbot-service/.env)",
     )
     parser.add_argument(
         "--model",
         type=str,
-        default=os.getenv("LLM_MODEL_NAME", ""),
-        help="Base LLM model name (default: LLM_MODEL_NAME)",
+        default=os.getenv("LLM_MODEL_NAME") or os.getenv("GEMINI_MODEL_NAME") or "",
+        help="Base LLM model name (default: LLM_MODEL_NAME from ai-chatbot-service/.env)",
     )
     parser.add_argument(
         "--output",
@@ -136,6 +137,13 @@ def call_vanilla_llm(
         start_time = time.perf_counter()
         try:
             resp = client.post(endpoint, headers=headers, json=payload, timeout=timeout)
+            if (
+                resp.status_code == 400
+                and "temperature" in payload
+                and "temperature" in resp.text.lower()
+            ):
+                payload.pop("temperature", None)
+                resp = client.post(endpoint, headers=headers, json=payload, timeout=timeout)
             latency_ms = (time.perf_counter() - start_time) * 1000.0
             if resp.status_code == 200:
                 body = resp.json()

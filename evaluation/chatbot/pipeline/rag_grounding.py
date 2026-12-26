@@ -16,6 +16,26 @@ ASSISTANT_DOCS_DIR = REPO_ROOT / "apps" / "ai-chatbot-service" / "docs" / "assis
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+_VI_STOPWORDS = {
+    "va", "cua", "la", "co", "cho", "de", "toi", "minh", "ban", "nhu", "the",
+    "nao", "tren", "trong", "vao", "duoc", "khong", "mot", "cac", "nay", "khi",
+    "sentimeta", "app", "ung", "dung", "lam", "sao", "thi", "hay", "hoac",
+    "voi", "tu", "den", "ve", "neu", "se", "da", "dang", "nguoi", "nhung",
+    "can", "muon", "phai", "cach", "thuc", "hien", "giup", "biet", "xem",
+}
+
+
+def _content_tokens(text: str) -> set[str]:
+    tokens = set(_TOKEN_RE.findall(_normalize_key(text)))
+    filtered = tokens - _VI_STOPWORDS
+    return filtered or tokens
+
+
+def _split_sections(body: str) -> List[str]:
+    """Splits Markdown body into granular sections/bullet blocks so long lists aren't truncated."""
+    raw_blocks = re.split(r"\n\s*\n|\n(?=#{1,4}\s|[ \t]*- \*\*|\*\*\d+\.)", body)
+    return [b.strip() for b in raw_blocks if len(b.strip()) >= 25]
+
 
 def _normalize_key(text: str) -> str:
     """Normalizes titles/filenames for accent- and punctuation-insensitive matching."""
@@ -95,49 +115,69 @@ def _find_doc_path(title: str) -> Optional[Path]:
     return None
 
 
-def _select_best_excerpt(content: str, query: str, max_chars: int = 450) -> str:
-    """Selects the paragraph with highest token overlap with the user query."""
+def _select_best_excerpt(content: str, query: str, max_chars: int = 850) -> str:
+    """Selects up to 2 highest-overlap sections with stopword-filtered query tokens."""
     body = _strip_frontmatter(content)
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body) if len(p.strip()) >= 30]
-    if not paragraphs:
+    sections = _split_sections(body)
+    if not sections:
         return body.strip()[:max_chars]
 
-    query_tokens = set(_TOKEN_RE.findall(_normalize_key(query)))
+    query_tokens = _content_tokens(query)
     if not query_tokens:
-        return paragraphs[0][:max_chars]
+        return sections[0].replace("\n", " ")[:max_chars]
 
-    def score_para(para: str) -> int:
-        p_tokens = set(_TOKEN_RE.findall(_normalize_key(para)))
-        return len(query_tokens & p_tokens)
+    def score_section(sec: str) -> tuple[int, int]:
+        s_tokens = _content_tokens(sec)
+        overlap = len(query_tokens & s_tokens)
+        return (overlap, -min(len(sec), 2000))
 
-    ranked = sorted(paragraphs, key=score_para, reverse=True)
-    best = ranked[0].replace("\n", " ")
-    if len(best) > max_chars:
-        return best[: max_chars - 3].rstrip() + "..."
-    return best
+    ranked = sorted(sections, key=score_section, reverse=True)
+    chosen: List[str] = []
+    used_len = 0
+    for sec in ranked[:2]:
+        cleaned = re.sub(r"\s+", " ", sec).strip()
+        if not cleaned:
+            continue
+        if chosen and used_len + len(cleaned) + 5 > max_chars:
+            remaining = max_chars - used_len - 5
+            if remaining >= 120:
+                chosen.append(cleaned[: remaining - 3].rstrip() + "...")
+            break
+        if len(cleaned) > max_chars:
+            chosen.append(cleaned[: max_chars - 3].rstrip() + "...")
+            break
+        chosen.append(cleaned)
+        used_len += len(cleaned) + 5
+
+    return " | ".join(chosen)
 
 
 def format_grounded_sources(
     sources: List[Dict[str, Any]],
     query: str,
-    max_docs: int = 3,
-    max_chars_per_doc: int = 420,
+    max_docs: int = 5,
+    max_chars_per_doc: int = 850,
 ) -> str:
-    """Formats retrieved RAG sources with real corpus excerpts for Judge Faithfulness checks."""
+    """Formats retrieved RAG sources preserving exact 1-based indices `[1..N]` so Judge matches bot citations."""
     if not sources:
         return "  (Không có tài liệu RAG)"
 
-    seen_titles: set[str] = set()
+    first_seen_idx: Dict[str, int] = {}
     lines: List[str] = []
 
-    for src in sources:
+    for orig_idx, src in enumerate(sources[:max_docs], start=1):
         title = (src.get("title") or "Tài liệu").strip()
         norm_title = _normalize_key(title)
-        if norm_title in seen_titles:
-            continue
-        seen_titles.add(norm_title)
-
         src_type = src.get("type", "doc")
+
+        if norm_title in first_seen_idx:
+            ref_idx = first_seen_idx[norm_title]
+            lines.append(
+                f"  [{orig_idx}] {title} ({src_type}) — (chunk khác của cùng tài liệu [{ref_idx}])"
+            )
+            continue
+
+        first_seen_idx[norm_title] = orig_idx
         doc_path = _find_doc_path(title)
         excerpt = ""
         if doc_path is not None:
@@ -147,13 +187,9 @@ def format_grounded_sources(
             except OSError:
                 excerpt = ""
 
-        idx = len(lines) + 1
         if excerpt:
-            lines.append(f"  [{idx}] {title} ({src_type}) — Trích đoạn gốc: \"{excerpt}\"")
+            lines.append(f"  [{orig_idx}] {title} ({src_type}) — Trích đoạn gốc: \"{excerpt}\"")
         else:
-            lines.append(f"  [{idx}] {title} ({src_type})")
-
-        if len(lines) >= max_docs:
-            break
+            lines.append(f"  [{orig_idx}] {title} ({src_type})")
 
     return "\n".join(lines)

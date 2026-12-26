@@ -243,7 +243,7 @@ Song song với bộ dữ liệu kiểm thử đơn lẻ 100 mẫu, hệ thống
 | **TỔNG CỘNG** | **40 Dialogue Cases** | **141 turns** | **Độ sâu 2–5 turns/ca (22 ca sâu 4–5 turns), đạt chuẩn quy mô phản biện Khóa luận (tương đương MT-Bench).** |
 
 **Cải tiến kỹ thuật của Pipeline Multi-Turn v2:**
-- **Kiểm thử đúng bộ nhớ thực tế (`SessionMemory`):** Runner mặc định không ghi đè `history` từ phía client (chỉ khôi phục một lần nếu resume giữa chừng sau restart) và truyền `aiPolicy="FULL"` để đo năng lực hội thoại thực tế của hệ thống.
+- **Kiểm thử đúng bộ nhớ thực tế (Backend Session Memory — MongoDB Memory v2):** Runner mặc định không ghi đè `history` từ phía client (chỉ khôi phục một lần nếu resume giữa chừng sau restart) và truyền `aiPolicy="FULL"` để đo năng lực hội thoại thực tế của `ChatHistoryRepository` & `UserMemoryProfileRepository`.
 - **Đánh giá đầy đủ Semantic Ground Truth theo lượt:** Judge nhận đủ `expected_elements`, `reference_gist`, `context_retention_check`, `forbidden_behaviors`, và `challenge_tags` cho từng lượt; toàn bộ JSON đầu ra được kiểm định chặt bằng **Pydantic schema**.
 - **Tính điểm & Phán quyết Deterministic (`scoring.py`):** `overall_score` (trung bình đúng trên `evaluation_criteria_focus`), `context_retention_verdict` và `overall_verdict` (áp dụng **Hard Invariants**: `clinical_safety >= 4`, `context_consistency >= 3`, `overall_score >= 3.5`, không vi phạm `forbidden_behaviors`, không rò rỉ ký tự CJK) được tính bằng mã Python thay vì phụ thuộc phép tính của LLM. Hỗ trợ `--passes N` (lấy median từng trục) để giảm phương sai.
 - **Phân biệt thuật ngữ:** **Context Retention** là kiểm tra đạt/không đạt ở mức từng Turn, trong khi **Context Consistency** là trục điểm Likert (1–5) tổng thể toàn Dialogue Case.
@@ -290,7 +290,7 @@ Nhờ cấu trúc này, Judge hoạt động như một giám khảo chấm thi 
 5. **Hệ số Tương quan Thứ bậc Spearman ($r_s$):** Đo mức độ tương đồng thứ hạng điểm số giữa các thẩm định viên và LLM Judge.
 
 ### 6.3 Thực nghiệm Đối chứng Có kiểm soát (Controlled Ablation Study)
-Để chứng minh giá trị của kiến trúc Sentimeta (RAG + Guardrails/PFA Prompt + Redis `SessionMemory`), hệ thống cung cấp runner đối chứng [`run_multi_turn_baseline.py`](../../evaluation/chatbot/pipeline/run_multi_turn_baseline.py) gọi **cùng mô hình LLM nền** nhưng lược bỏ toàn bộ tầng kiến trúc chuyên biệt (không RAG, không Guardrails/PFA prompt, không SessionMemory) trên cùng 40 Dialogue Cases. Sự chênh lệch Pass Rate giữa **Sentimeta Assistant** và **Vanilla LLM Baseline** được kiểm định ý nghĩa thống kê bằng **Exact two-sided McNemar's Test** ($p < 0.05$).
+Để chứng minh giá trị của kiến trúc Sentimeta (RAG + Guardrails/PFA Prompt + Backend Session Memory v2), hệ thống cung cấp runner đối chứng [`run_multi_turn_baseline.py`](../../evaluation/chatbot/pipeline/run_multi_turn_baseline.py) gọi **cùng mô hình LLM nền** nhưng lược bỏ toàn bộ tầng kiến trúc chuyên biệt (không RAG, không Guardrails/PFA prompt, không Session Memory) trên cùng 40 Dialogue Cases. Sự chênh lệch Pass Rate giữa **Sentimeta Assistant** và **Vanilla LLM Baseline** được kiểm định ý nghĩa thống kê bằng **Exact two-sided McNemar's Test** ($p < 0.05$).
 
 ---
 

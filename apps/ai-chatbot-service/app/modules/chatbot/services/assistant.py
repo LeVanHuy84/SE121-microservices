@@ -471,6 +471,8 @@ class RespondCommand:
         pending_actions = pending_actions[:3]
 
         reply_content = self._sanitize_assistant_reply(cleaned_reply)
+        if not turn.final_contexts:
+            reply_content = re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", reply_content).strip()
         finish_reason = getattr(generation, "finish_reason", None)
         if finish_reason == "length" or (
             finish_reason is None and is_incomplete_sentence(reply_content)

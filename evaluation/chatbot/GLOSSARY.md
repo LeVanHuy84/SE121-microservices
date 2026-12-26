@@ -27,3 +27,7 @@ _Avoid_: Memory check, context recall
 **Context Consistency**:
 A dialogue-level Likert criterion (1–5) scoring overall coherence across the full Dialogue Case, covering Context Retention, coreference resolution, fact updating, and avoidance of repetitive templates.
 _Avoid_: Coherence score, memory score
+
+**Session Memory**:
+The assistant's backend persistence layer for multi-turn conversation history, active emotional tier, and extracted user facts within a session (implemented via MongoDB Memory v2).
+_Avoid_: Redis SessionMemory, client history cache

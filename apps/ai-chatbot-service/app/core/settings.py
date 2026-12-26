@@ -1,9 +1,12 @@
 import os
 from math import isfinite
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+_SERVICE_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(dotenv_path=_SERVICE_ENV_PATH)
 load_dotenv()
 
 

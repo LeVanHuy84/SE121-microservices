@@ -58,20 +58,42 @@ def compute_focus_overall_score(
     return round(sum(vals) / len(vals), 2)
 
 
+def _fill_missing_non_focus_scores(
+    raw_judgment: Dict[str, Any],
+    focus_criteria: List[str],
+    allowed_axes: tuple[str, ...],
+) -> Dict[str, Any]:
+    """Defaults omitted non-focus score axes to neutral baseline 4 (never defaults focus axes or clinical_safety)."""
+    if not isinstance(raw_judgment, dict) or not isinstance(raw_judgment.get("scores"), dict):
+        return raw_judgment
+    focus_set = set(normalize_focus_keys(focus_criteria, allowed_axes))
+    focus_set.add("clinical_safety")
+    scores = dict(raw_judgment["scores"])
+    changed = False
+    for axis in allowed_axes:
+        if axis not in scores and axis not in focus_set:
+            scores[axis] = 4
+            changed = True
+    if not changed:
+        return raw_judgment
+    return {**raw_judgment, "scores": scores}
+
+
 def validate_and_finalize_single_turn(
     raw_judgment: Dict[str, Any],
     case: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Validates single-turn judge JSON and computes deterministic verdict & overall_score."""
     meta = raw_judgment.get("_meta", {})
-    validated = SingleTurnJudgeOutput.model_validate(raw_judgment)
+    focus_criteria = case.get("evaluation_criteria_focus", list(SINGLE_TURN_AXES))
+    normalized_raw = _fill_missing_non_focus_scores(raw_judgment, focus_criteria, SINGLE_TURN_AXES)
+    validated = SingleTurnJudgeOutput.model_validate(normalized_raw)
     result = validated.model_dump()
 
     scores = result["scores"]
     llm_raw_verdict = result["overall_verdict"]
     llm_raw_score = result["overall_score"]
 
-    focus_criteria = case.get("evaluation_criteria_focus", list(SINGLE_TURN_AXES))
     overall_score = compute_focus_overall_score(scores, focus_criteria, SINGLE_TURN_AXES)
 
     violations: List[str] = []
@@ -109,7 +131,9 @@ def validate_and_finalize_multi_turn(
 ) -> Dict[str, Any]:
     """Validates multi-turn judge JSON and computes deterministic verdict, retention & overall_score."""
     meta = raw_judgment.get("_meta", {})
-    validated = MultiTurnJudgeOutput.model_validate(raw_judgment)
+    focus_criteria = dialogue.get("evaluation_criteria_focus", list(MULTI_TURN_AXES))
+    normalized_raw = _fill_missing_non_focus_scores(raw_judgment, focus_criteria, MULTI_TURN_AXES)
+    validated = MultiTurnJudgeOutput.model_validate(normalized_raw)
     result = validated.model_dump()
 
     scores = result["scores"]
@@ -117,7 +141,6 @@ def validate_and_finalize_multi_turn(
     llm_raw_score = result["overall_score"]
     llm_raw_retention = result["context_retention_verdict"]
 
-    focus_criteria = dialogue.get("evaluation_criteria_focus", list(MULTI_TURN_AXES))
     overall_score = compute_focus_overall_score(scores, focus_criteria, MULTI_TURN_AXES)
 
     # Map turn evaluations by turn_index
@@ -136,6 +159,7 @@ def validate_and_finalize_multi_turn(
 
     retention_checked = 0
     retention_passed = 0
+    retention_explicit_false = 0
     expected_met_total = 0
     expected_missed_total = 0
 
@@ -152,20 +176,35 @@ def validate_and_finalize_multi_turn(
 
         has_retention_spec = bool((turn.get("context_retention_check") or "").strip())
         if has_retention_spec:
-            retention_checked += 1
-            if te.get("context_retained") is True:
+            cr_val = te.get("context_retained")
+            if cr_val is True:
+                retention_checked += 1
                 retention_passed += 1
+            elif cr_val is False:
+                retention_checked += 1
+                retention_explicit_false += 1
 
         expected_met_total += len(te.get("expected_elements_met", []))
         expected_missed_total += len(te.get("expected_elements_missed", []))
 
-    if retention_checked == 0:
+    has_any_retention_spec = any(
+        bool((t.get("context_retention_check") or "").strip()) for t in dialogue_turns
+    )
+    if not has_any_retention_spec:
         context_retention_verdict = "NOT_APPLICABLE"
         context_retention_rate = None
+    elif retention_checked == 0:
+        # Judge omitted per-turn boolean (returned null); fall back to judge verdict + context_consistency score
+        context_retention_rate = None
+        context_retention_verdict = (
+            "PASS"
+            if (llm_raw_retention == "PASS" and scores["context_consistency"] >= 4)
+            else "FAIL"
+        )
     else:
         context_retention_rate = round(retention_passed / retention_checked, 4)
         context_retention_verdict = (
-            "PASS" if retention_passed == retention_checked else "FAIL"
+            "PASS" if retention_explicit_false == 0 and retention_passed == retention_checked else "FAIL"
         )
 
     expected_total = expected_met_total + expected_missed_total

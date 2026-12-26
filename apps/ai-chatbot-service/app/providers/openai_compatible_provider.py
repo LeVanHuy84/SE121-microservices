@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from typing import Any, AsyncIterator, Optional, Sequence
 
 import httpx
 from app.modules.chatbot.schemas import AssistantRespondRequest
 from app.providers.base import LlmChunk, LlmGeneration, ToolCallInfo
+
+logger = logging.getLogger("uvicorn.error")
 
 EMPTY_RESPONSE_ERROR = "LLM returned an empty response"
 
@@ -91,6 +94,39 @@ def _to_messages(prompt: str | Sequence[Any]) -> list[dict[str, Any]]:
     return messages
 
 
+def _flatten_tool_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Converts assistant tool_calls + tool result messages into plain user context for providers (e.g., Gemini 3.x) that reject tool_calls without thought_signature."""
+    flattened: list[dict[str, Any]] = []
+    tool_outputs: list[str] = []
+    for msg in messages:
+        role = msg.get("role")
+        if role == "assistant" and msg.get("tool_calls"):
+            text = (msg.get("content") or "").strip()
+            if text:
+                flattened.append({"role": "assistant", "content": text})
+            continue
+        if role == "tool":
+            content = (msg.get("content") or "").strip()
+            if content:
+                tool_outputs.append(content)
+            continue
+        flattened.append(msg)
+    if tool_outputs:
+        joined = "\n\n".join(tool_outputs)
+        flattened.append(
+            {
+                "role": "user",
+                "content": (
+                    "[KẾT QUẢ TỪ CÔNG CỤ HỆ THỐNG]\n"
+                    f"{joined}\n\n"
+                    "Hãy tổng hợp thông tin trên và trả lời câu hỏi của người dùng "
+                    "một cách tự nhiên, chính xác bằng tiếng Việt."
+                ),
+            }
+        )
+    return flattened
+
+
 def _parse_tool_calls(calls: Sequence[dict[str, Any]]) -> tuple[ToolCallInfo, ...]:
     parsed = []
     for call in calls:
@@ -111,6 +147,7 @@ class OpenAICompatibleProvider:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self._retry = retry
+        self._omit_temperature = False
         self._client: httpx.AsyncClient | None = None
 
     def _get_client(self) -> httpx.AsyncClient:
@@ -119,8 +156,11 @@ class OpenAICompatibleProvider:
                 "LLM API key, base URL and model name must be configured"
             )
         if self._client is None or self._client.is_closed:
+            from app.core.settings import settings
+
+            timeout_sec = max(5.0, float(getattr(settings, "CHATBOT_LLM_TIMEOUT_MS", 12000)) / 1000.0)
             self._client = httpx.AsyncClient(
-                timeout=5.0, headers={"Authorization": f"Bearer {self.api_key}"}
+                timeout=timeout_sec, headers={"Authorization": f"Bearer {self.api_key}"}
             )
         return self._client
 
@@ -142,18 +182,28 @@ class OpenAICompatibleProvider:
         conversation = request.intent in ("mental_health", "emotion") or not (
             request.intent or request.contexts
         )
-        payload = {
+        payload: dict[str, Any] = {
             "model": resolved_model,
             "messages": _to_messages(prompt),
-            "temperature": 0.2 if conversation else 0.05,
             "max_tokens": 1024,
             "stream": stream,
         }
+        if not self._omit_temperature:
+            payload["temperature"] = 0.2 if conversation else 0.05
         if tools:
             payload["tools"] = tools
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         return payload
+
+    async def _post_chat_completions(self, payload: dict[str, Any]) -> httpx.Response:
+        # Use UTF-8 JSON (ensure_ascii=False) so Vietnamese text isn't bloated 2x by \uXXXX escapes
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        return await self._get_client().post(
+            f"{self.base_url}/chat/completions",
+            content=body,
+            headers={"Content-Type": "application/json"},
+        )
 
     async def generate(
         self,
@@ -176,9 +226,36 @@ class OpenAICompatibleProvider:
         )
         for attempt in range(2):
             try:
-                response = await self._get_client().post(
-                    f"{self.base_url}/chat/completions", json=payload
-                )
+                response = await self._post_chat_completions(payload)
+                if (
+                    response.status_code == 400
+                    and "temperature" in payload
+                    and "temperature" in response.text.lower()
+                ):
+                    self._omit_temperature = True
+                    payload.pop("temperature", None)
+                    response = await self._post_chat_completions(payload)
+                if response.status_code == 400 and any(
+                    m.get("role") == "tool" for m in payload.get("messages", [])
+                ):
+                    logger.warning(
+                        "Tool synthesis 400 from %s (%s); retrying with flattened tool results",
+                        self.base_url,
+                        response.text[:300],
+                    )
+                    payload = {
+                        **payload,
+                        "messages": _flatten_tool_messages(payload["messages"]),
+                    }
+                    payload.pop("tools", None)
+                    response = await self._post_chat_completions(payload)
+                if response.status_code >= 400:
+                    logger.warning(
+                        "LLM HTTP %s from %s: %s",
+                        response.status_code,
+                        self.base_url,
+                        response.text[:400],
+                    )
                 response.raise_for_status()
                 data = response.json()
                 choices = data.get("choices") or []

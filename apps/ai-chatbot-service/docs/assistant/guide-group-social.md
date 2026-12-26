@@ -49,7 +49,8 @@ Khi ghé thăm trang cá nhân của một người dùng, nút quan hệ sẽ h
 Mục **"Nhóm" (`/groups`)** là không gian giao lưu theo sở thích, học tập hoặc hỗ trợ tâm lý với 3 phân mục:
 
 - **Khám phá nhóm (`/groups/explore`):**
-  - Tìm kiếm và duyệt qua danh mục các cộng đồng nổi bật theo chủ đề (Tâm lý học, Âm nhạc, Đọc sách, Nghệ thuật, Lối sống tích cực...).
+  - Tìm kiếm và duyệt qua danh mục các cộng đồng nổi bật theo chủ đề (Tâm lý học, Hỗ trợ sức khỏe tinh thần, Giấc ngủ, Âm nhạc, Đọc sách, Nghệ thuật, Lối sống tích cực...). Bạn cũng có thể nhập từ khóa (như *"mất ngủ"*, *"tâm lý"*, *"chữa lành"*) trên thanh tìm kiếm để tìm các nhóm cộng đồng chia sẻ đồng cảm phù hợp.
+  - **Lưu ý:** Các nhóm cộng đồng trên Sentimeta là không gian chia sẻ, lắng nghe và hỗ trợ đồng đẳng (peer support), **không thay thế chẩn đoán hay điều trị y khoa từ bác sĩ hoặc chuyên gia tâm lý**.
   - Nhấp nút **"Tham gia" (Join)** đối với nhóm công khai để vào ngay nhóm, hoặc **"Yêu cầu tham gia"** đối với nhóm riêng tư để chờ ban quản trị duyệt.
 
 - **Nhóm của tôi (`/groups/my-groups`):**
@@ -62,6 +63,10 @@ Mục **"Nhóm" (`/groups`)** là không gian giao lưu theo sở thích, học 
 - **Trang chi tiết Nhóm (`/groups/[groupId]`):**
   - **Bảng tin nhóm:** Đăng bài, bình luận và chia sẻ nội dung riêng biệt dành riêng cho các thành viên trong nhóm.
   - **Tab Thành viên (`/groups/[groupId]/members`):** Xem danh sách quản trị viên, người kiểm duyệt và các thành viên tham gia.
+  - **Cách Mời bạn bè vào nhóm:**
+    - Truy cập trang chi tiết nhóm (`/groups/[groupId]`) mà bạn vừa tạo hoặc đang tham gia (hoặc vào từ **Nhóm của tôi** `/groups/my-groups`).
+    - Chọn chức năng **"Mời bạn bè" / "Mời thành viên"** và chọn người bạn muốn mời từ danh sách bạn bè để gửi lời mời (`POST /groups/:groupId/invites/:inviteeId`).
+    - **Quyền mời & trạng thái lời mời:** Quản trị viên (người tạo nhóm) luôn có quyền mời thành viên; các thành viên thường có thể mời nếu nhóm bật tùy chọn cho phép thành viên mời (`allowMemberInvite`) hoặc được cấp quyền mời (`INVITE_MEMBERS`). Người được mời sẽ nhận thông báo và có thể vào mục **Lời mời vào nhóm (`/groups/invites`)** để bấm **"Chấp nhận"** hoặc **"Từ chối"** (lời mời có hiệu lực trong 7 ngày; nếu bạn bè đã gửi yêu cầu tham gia trước đó, lời mời sẽ tự động duyệt họ vào nhóm).
   - **Cách Rời khỏi nhóm cộng đồng:**
     - Truy cập trang chi tiết nhóm bạn muốn rời.
     - Tại phần tiêu đề nhóm, nhấp vào nút trạng thái thành viên **"Đã tham gia"** $\to$ Hộp thoại xác nhận hiển thị $\to$ chọn **"Rời nhóm"** (`POST /groups/:groupId/members/leave`). Bạn sẽ không còn là thành viên và không nhận thông báo bài viết mới từ nhóm này nữa.

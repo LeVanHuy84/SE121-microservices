@@ -34,6 +34,12 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     return "ratelimit" in name or "429" in msg or "rate limit" in msg
 
 
+def _is_non_outage_client_error(exc: Exception) -> bool:
+    """HTTP 400 errors (e.g. upstream safety/content-policy refusal on a single adversarial prompt)
+    are per-request rejections, not provider outages, so they must not trip the circuit breaker."""
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 400
+
+
 class ResilientLlmProvider:
     """Protect the primary endpoint with a circuit breaker and optional fallback."""
 
@@ -46,7 +52,13 @@ class ResilientLlmProvider:
         failure_threshold: int | None = None,
         cooldown_seconds: float | None = None,
     ) -> None:
-        if fallback is None and settings.LLM_FALLBACK_ENABLED:
+        if (
+            fallback is None
+            and settings.LLM_FALLBACK_ENABLED
+            and settings.LLM_FALLBACK_API_KEY
+            and settings.LLM_FALLBACK_BASE_URL
+            and settings.LLM_FALLBACK_MODEL_NAME
+        ):
             fallback = OpenAICompatibleProvider(
                 api_key=settings.LLM_FALLBACK_API_KEY,
                 base_url=settings.LLM_FALLBACK_BASE_URL,
@@ -93,6 +105,8 @@ class ResilientLlmProvider:
         self._opened_until = 0.0
 
     def _record_failure(self, exc: Exception) -> None:
+        if _is_non_outage_client_error(exc):
+            return
         now = time.monotonic()
         if _is_rate_limit_error(exc) or self._state == "HALF_OPEN":
             self._state = "OPEN"
@@ -173,7 +187,8 @@ class ResilientLlmProvider:
             except Exception as exc:
                 if not is_transient_error(exc):
                     raise
-                self._record_failure(exc)
+                if allow_paid_fallback:
+                    self._record_failure(exc)
                 if allow_paid_fallback and self.fallback is not None:
                     return await self.fallback.generate(
                         prompt, request, tools=tools, model=None, json_mode=json_mode

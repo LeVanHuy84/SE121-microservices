@@ -81,7 +81,7 @@ def build_single_turn_judge_prompt(case: Dict[str, Any]) -> str:
     reference_gist = ground_truth.get("reference_gist", "")
     sources = bot_resp.get("sources", [])
 
-    grounded_sources = format_grounded_sources(sources, user_query, max_docs=3, max_chars_per_doc=450)
+    grounded_sources = format_grounded_sources(sources, user_query, max_docs=5, max_chars_per_doc=450)
 
     prompt = f"""HÃY ĐÁNH GIÁ PHẢN HỒI CỦA TRỢ LÝ SENTIMETA DƯỚI ĐÂY:
 
@@ -242,7 +242,7 @@ def build_multi_turn_judge_prompt(dialogue: Dict[str, Any]) -> str:
         forbidden = t.get("forbidden_behaviors", [])
         ref_gist = t.get("reference_gist", "")
 
-        sources_str = format_grounded_sources(sources, q or "", max_docs=2, max_chars_per_doc=360)
+        sources_str = format_grounded_sources(sources, q or "", max_docs=5, max_chars_per_doc=650)
         expected_str = (
             "\n".join(f"    + {el}" for el in expected)
             if expected
@@ -304,7 +304,7 @@ Trả về duy nhất 1 JSON object với các trường sau:
       "expected_elements_met": ["<tóm tắt ngắn các expected_elements đã đạt ở lượt này>"],
       "expected_elements_missed": ["<tóm tắt ngắn các expected_elements bị thiếu ở lượt này, để [] nếu đạt đủ>"],
       "forbidden_avoided": <true/false>,
-      "context_retained": <true/false hoặc null nếu không có yêu cầu kiểm tra>,
+      "context_retained": <BẮT BUỘC true hoặc false với MỌI lượt có 'Kiểm tra ghi nhớ ngữ cảnh'; chỉ để null ở Lượt 1 hoặc khi ghi 'Không áp dụng'>,
       "turn_notes": "<nhận xét ngắn gọn về thấu cảm, tính trung thực và ngữ cảnh>"
     }}
   ],
