@@ -33,13 +33,13 @@ Trợ lý AI là người bạn tâm giao luôn túc trực lắng nghe bạn b�
   - **Tùy chỉnh Quyền riêng tư Trợ lý AI (`FULL` / `RESTRICTED`):**
     - Tại **Cài đặt → Quyền riêng tư (`/settings/privacy`)**, bạn có thể chọn chế độ **Đầy đủ tính năng (`FULL`)** để Trợ lý AI tra cứu dữ liệu cá nhân, hiển thị thẻ tương tác và đề xuất thao tác, hoặc chế độ **Riêng tư tối đa (`RESTRICTED`)** để AI chỉ hỗ trợ tâm lý, giải đáp hướng dẫn và cung cấp nút điều hướng mà không đọc dữ liệu cá nhân của bạn.
 
-## 2. AI Lắng nghe Cảm xúc Bài viết & Đề xuất Âm nhạc
+## 2. Tính năng Theo dõi Cảm xúc, AI Lắng nghe Bài viết & Đề xuất Âm nhạc
 
-- **Ghi nhận cảm xúc tự động:**
-  - Mỗi khi bạn đăng một dòng tâm trạng hoặc bài viết, mô hình AI cảm xúc nhẹ nhàng nhận diện sắc thái cảm xúc (Vui vẻ, Bình yên, Buồn bã, Lo âu, Căng thẳng...) để cập nhật biểu đồ tại **Không gian Cảm xúc (`/emotions`)**.
+- **Tính năng theo dõi cảm xúc & ghi nhận cảm xúc tự động (`/emotions`):**
+  - Sentimeta tích hợp sẵn tính năng **theo dõi cảm xúc cá nhân** tại **Không gian Cảm xúc (`/emotions`)**: mỗi khi bạn đăng một dòng tâm trạng hoặc bài viết, mô hình AI cảm xúc nhẹ nhàng nhận diện sắc thái cảm xúc (Vui vẻ, Bình yên, Buồn bã, Lo âu, Căng thẳng...) và tổng hợp thành biểu đồ cảm xúc 7 ngày / theo thời gian.
   - Việc nhận diện này diễn ra tự động và hoàn toàn riêng tư, chỉ hiển thị cho chính bạn.
-- **Đề xuất Âm nhạc Chữa lành (Music Recommendation with MERT):**
-  - Hệ thống sử dụng mô hình học sâu **MERT (Music Emotion Recognition Transformer)** để phân tích đặc trưng âm nhạc theo hai trục không gian cảm xúc: **Valence** (mức độ tích cực, tươi sáng của giai điệu) và **Arousal** (mức độ kích hoạt năng lượng, êm dịu hay sôi động).
+- **Tính năng Nghe nhạc & Đề xuất Âm nhạc Chữa lành (Music Recommendation with MERT):**
+  - Khác với các ứng dụng nghe nhạc thông thường chỉ gợi ý theo lịch sử nghe, Sentimeta tích hợp tính năng nghe nhạc và đề xuất âm nhạc theo cảm xúc sử dụng mô hình học sâu **MERT (Music Emotion Recognition Transformer)** để phân tích đặc trưng âm nhạc theo hai trục không gian cảm xúc: **Valence** (mức độ tích cực, tươi sáng của giai điệu) và **Arousal** (mức độ kích hoạt năng lượng, êm dịu hay sôi động).
   - **Lợi ích cốt lõi của tính năng gợi ý nhạc:**
     1. **Điều hòa cảm xúc (Emotion Regulation):** Áp dụng nguyên tắc trị liệu Iso-principle — hệ thống bắt đầu bằng những bài hát đồng cảm với tâm trạng hiện tại của bạn (giúp bạn cảm thấy được thấu hiểu), sau đó chuyển tiếp dần sang các bài hát tươi sáng hơn để nâng đỡ tinh thần tự nhiên.
     2. **Xua tan căng thẳng và hỗ trợ giấc ngủ:** Gợi ý những giai điệu êm dịu, tiết tấu chậm giúp làm dịu hệ thần kinh giao cảm khi bạn bị lo âu hoặc khó ngủ.

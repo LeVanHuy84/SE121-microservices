@@ -72,7 +72,12 @@ Khi mở thanh thông tin cuộc trò chuyện ở góc trên bên phải khung 
   4. Lựa chọn khoảng thời gian tắt thông báo (1 giờ, 8 giờ, 1 tuần hoặc Cho đến khi bạn bật lại).
   - *Lưu ý phân biệt:* Việc tắt thông báo cuộc trò chuyện chỉ áp dụng cho riêng cuộc trò chuyện đó. Bạn vẫn nhận được tin nhắn bình thường khi mở ứng dụng và các thông báo khác (kết bạn, thông báo bài viết) vẫn hoạt động nguyên vẹn.
 
-### 6. Lưu ý về Quyền Riêng tư & Bảo mật Tin nhắn
+### 6. Chặn người dùng nhắn tin làm phiền & Quyền riêng tư Tin nhắn
+- **Chặn người dùng đang làm phiền (Block):**
+  - Nếu có người liên tục nhắn tin quấy rối hoặc làm phiền, bạn có thể vào **Trang cá nhân (`/profile/[id]`)** của họ hoặc mở mục **Bạn bè (`/friends`)** → bấm vào menu tùy chọn → chọn **"Chặn" (Block)** để ngăn họ tiếp tục nhắn tin hay tương tác với bạn.
+  - Bạn có thể xem lại hoặc bỏ chặn bất cứ lúc nào tại **Danh sách đã chặn (`/friends/blocked`)**.
+- **Ngăn người lạ nhắn tin:**
+  - Truy cập **Cài đặt → Quyền riêng tư (`/settings/privacy`)** → mục **Ai có thể nhắn tin cho bạn?** (`messagePrivacy`) → chọn **"Chỉ bạn bè"** để chỉ những người đã kết bạn mới có thể gửi tin nhắn cho bạn.
 - Tin nhắn cá nhân chỉ hiển thị cho các thành viên trong cuộc trò chuyện trong ứng dụng.
 - **Lưu ý về Mã hóa:** Sentimeta **hiện chưa hỗ trợ mã hóa đầu cuối (End-to-End Encryption - E2EE)**. Do đó, trong một số trường hợp cần thiết để vận hành hệ thống hoặc xử lý các vi phạm tiêu chuẩn cộng đồng nghiêm trọng, đội ngũ kỹ thuật có thẩm quyền có thể truy cập nội dung. Bạn vui lòng tránh chia sẻ mật khẩu tài khoản ngân hàng hoặc dữ liệu quá nhạy cảm qua tin nhắn.
 

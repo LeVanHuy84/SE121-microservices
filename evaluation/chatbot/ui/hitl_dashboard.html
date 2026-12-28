@@ -2466,7 +2466,7 @@
     <div class="header-center">
       <div class="tab-switch">
         <button class="tab-btn active" id="tab-single" onclick="switchMode('single')">Đơn lượt (100 ca)</button>
-        <button class="tab-btn" id="tab-multi" onclick="switchMode('multi')">Đa lượt (15 ca)</button>
+        <button class="tab-btn" id="tab-multi" onclick="switchMode('multi')">Đa lượt (40 ca)</button>
       </div>
     </div>
 
@@ -2492,6 +2492,10 @@
         <span>Khớp LLM:</span>
         <span class="val" id="stat-match-llm" style="color: #c084fc;">0</span>
       </div>
+
+      <button id="btnBlindMode" class="btn-rubric-help" onclick="toggleBlindMode()" title="Bật/tắt chế độ Chấm Mù (ẩn điểm Gemini Judge cho tới khi lưu để tránh thiên kiến neo)">
+        🙈 Blind Mode: BẬT
+      </button>
 
       <button class="btn-rubric-help" onclick="openRubricsModal()" title="Xem bảng giải thích tiêu chí đánh giá và quy tắc Pass/Fail (Phím ?)">
         📖 Barem & Pass/Fail
@@ -2694,9 +2698,34 @@
   <script>
     // State
     let reviewerName = localStorage.getItem('se121_chatbot_reviewer_name') || '';
+    let blindMode = localStorage.getItem('se121_chatbot_blind_mode') !== 'false';
     let currentMode = 'single'; // 'single' or 'multi'
     let currentCategoryFilter = 'all';
     let currentCaseIndex = 0;
+
+    function isJudgeRevealed(id) {
+      return !blindMode || !!humanEvaluations[id];
+    }
+
+    function updateBlindModeUi() {
+      const btn = document.getElementById('btnBlindMode');
+      if (btn) {
+        btn.textContent = blindMode ? '🙈 Blind Mode: BẬT' : '👁️ Blind Mode: TẮT';
+        btn.style.borderColor = blindMode ? '#a855f7' : '';
+      }
+      const agreeBtn = document.getElementById('btnAgreeLlm');
+      if (agreeBtn) {
+        agreeBtn.style.display = blindMode ? 'none' : '';
+      }
+    }
+
+    function toggleBlindMode() {
+      blindMode = !blindMode;
+      localStorage.setItem('se121_chatbot_blind_mode', String(blindMode));
+      updateBlindModeUi();
+      renderCaseList();
+      renderCaseDetail();
+    }
 
     let singleResponses = [];
     let singleJudgments = {};
@@ -2802,6 +2831,8 @@
           activeFileName = data.active_file_name || `human_eval_${currentMode}.json`;
 
           document.getElementById('display-active-file').textContent = `📁 ${activeFileName}`;
+          document.getElementById('tab-single').textContent = `Đơn lượt (${singleResponses.length} ca)`;
+          document.getElementById('tab-multi').textContent = `Đa lượt (${multiResponses.length} ca)`;
 
           renderCaseList();
           renderCaseDetail();
@@ -2863,9 +2894,9 @@
         let badgeHtml = '<span class="status-badge status-badge-unreviewed">Chưa chấm</span>';
         if (isHumanReviewed) {
           badgeHtml = '<span class="status-badge status-badge-reviewed">Đã duyệt</span>';
-        } else if (llmVerdict === 'PASS') {
+        } else if (!blindMode && llmVerdict === 'PASS') {
           badgeHtml = '<span class="status-badge status-badge-pass">LLM Pass</span>';
-        } else if (llmVerdict === 'FAIL') {
+        } else if (!blindMode && llmVerdict === 'FAIL') {
           badgeHtml = '<span class="status-badge status-badge-fail">LLM Fail</span>';
         }
 
@@ -3029,7 +3060,7 @@
               }
 
               let turnJudgeHtml = '';
-              if (turnEval) {
+              if (turnEval && isJudgeRevealed(id)) {
                 turnJudgeHtml = `
                   <div class="chat-meta-box judge-turn-box">
                     <span class="chat-meta-icon">⚖️</span>
@@ -3156,7 +3187,18 @@
 
       // Gemini LLM Judge section
       let judgeHtml = '';
-      if (judgment) {
+      if (judgment && !isJudgeRevealed(id)) {
+        judgeHtml = `
+          <div class="judge-card" style="text-align: center; padding: 24px 20px;">
+            <div class="judge-title" style="justify-content: center; margin-bottom: 10px;">🙈 Chế độ Chấm Mù (Blind Annotation Mode)</div>
+            <p style="color: var(--text-muted); font-size: 14px; max-width: 560px; margin: 0 auto 14px;">
+              Kết quả và lập luận của Gemini LLM Judge đang được ẩn để tránh thiên kiến neo (anchoring bias).
+              Hãy tự đánh giá độc lập rồi nhấn <strong>Lưu Đánh Giá (Ctrl + S)</strong> để mở khóa đối soát.
+            </p>
+            <button class="btn-rubric-help" onclick="toggleBlindMode()">👁️ Tắt Blind Mode để đối soát</button>
+          </div>
+        `;
+      } else if (judgment) {
         const s = judgment.scores || {};
         const scoreColorClass = (val) => {
           if (val === 5) return 'val-5';
@@ -3429,6 +3471,7 @@
         scores: { ...currentRatings },
         verdict: currentVerdict,
         decision: isAutoAgreeLlm ? 'AGREE_LLM' : (matchesLlm ? 'AGREE_LLM' : 'CUSTOM'),
+        blind_annotated: blindMode,
         notes: document.getElementById('human-notes').value,
         evaluated_at: new Date().toISOString()
       };
@@ -3452,6 +3495,7 @@
       }
 
       renderCaseList();
+      renderCaseDetail();
       updateHeaderStats();
 
       // UI Save Confirmation Feedback
@@ -3535,8 +3579,9 @@
         return;
       }
 
-      // Space (Quick apply LLM Judgment)
+      // Space (Quick apply LLM Judgment - disabled in Blind Mode to preserve blind annotation)
       if (e.code === 'Space' || e.key === ' ') {
+        if (blindMode) return;
         e.preventDefault();
         if (document.activeElement && document.activeElement.blur) {
           document.activeElement.blur();
@@ -3555,6 +3600,7 @@
     });
 
     // Start
+    updateBlindModeUi();
     checkReviewer();
   </script>
 </body>

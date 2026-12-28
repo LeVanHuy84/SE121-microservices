@@ -59,16 +59,46 @@ class RagDocumentService:
         self._index_exists_cache: bool | None = None
         self._index_exists_cache_expires_at: float = 0.0
 
-    async def index_assistant_docs(self, force_reindex: bool = False) -> dict[str, int]:
+    async def index_assistant_docs(
+        self,
+        force_reindex: bool = False,
+        file_filters: list[str] | None = None,
+    ) -> dict[str, int]:
         chunks, manifest_signature = self._load_markdown_chunks_with_signature()
         if not chunks:
             return {"documents": 0, "chunks": 0}
 
-        if not force_reindex and await self._is_index_signature_unchanged(
-            manifest_signature
+        normalized_filters = [
+            f.strip().replace("\\", "/").lower()
+            for f in (file_filters or [])
+            if f and f.strip()
+        ]
+        is_partial = bool(normalized_filters)
+
+        if (
+            not is_partial
+            and not force_reindex
+            and await self._is_index_signature_unchanged(manifest_signature)
         ):
             logger.info("RAG index skipped: assistant docs signature unchanged")
             return {"documents": len({chunk.doc_id for chunk in chunks}), "chunks": 0}
+
+        if is_partial:
+            chunks = [
+                c
+                for c in chunks
+                if any(
+                    c.source_path.replace("\\", "/").lower().endswith(flt)
+                    or c.doc_id.lower() == flt.removesuffix(".md")
+                    for flt in normalized_filters
+                )
+            ]
+            if not chunks:
+                logger.warning(
+                    "[RAG Index] No chunks matched --files filter: %s",
+                    normalized_filters,
+                )
+                return {"documents": 0, "chunks": 0}
 
         # Probe embedding dimension using sample query
         sample_emb = await embedding_service.encode_query_async("dimension_probe")
@@ -76,12 +106,37 @@ class RagDocumentService:
             return {"documents": 0, "chunks": 0}
         await self._ensure_index(len(sample_emb))
 
+        if is_partial:
+            target_doc_ids = sorted({chunk.doc_id for chunk in chunks})
+            await self.es.delete_by_query(
+                index=settings.RAG_INDEX_NAME,
+                query={"terms": {"docId": target_doc_ids}},
+                conflicts="proceed",
+            )
+            logger.info(
+                "[RAG Index] Partial reindex for %d doc(s): %s (%d chunks)",
+                len(target_doc_ids),
+                target_doc_ids,
+                len(chunks),
+            )
+
         batch_size = 512
         total_chunks = len(chunks)
+        total_batches = (total_chunks + batch_size - 1) // batch_size
         indexed_count = 0
         all_batches_clean = True
+        started_at = time.perf_counter()
 
-        for i in range(0, total_chunks, batch_size):
+        logger.info(
+            "[RAG Index] Starting indexing: %d documents, %d chunks (%d batches of %d)",
+            len({chunk.doc_id for chunk in chunks}),
+            total_chunks,
+            total_batches,
+            batch_size,
+        )
+
+        for batch_idx, i in enumerate(range(0, total_chunks, batch_size), start=1):
+            batch_start = time.perf_counter()
             chunk_batch = chunks[i : i + batch_size]
             batch_embeddings = await embedding_service.encode_documents_async(
                 [c.text for c in chunk_batch]
@@ -118,10 +173,21 @@ class RagDocumentService:
             if bulk_resp.get("errors"):
                 all_batches_clean = False
             indexed_count += len(chunk_batch)
+            pct = (indexed_count / total_chunks) * 100.0
+            logger.info(
+                "[RAG Index] Batch %d/%d done: %d/%d chunks (%.1f%%) in %.1fs (total %.1fs)",
+                batch_idx,
+                total_batches,
+                indexed_count,
+                total_chunks,
+                pct,
+                time.perf_counter() - batch_start,
+                time.perf_counter() - started_at,
+            )
             del operations
             del batch_embeddings
 
-        if all_batches_clean and indexed_count > 0:
+        if not is_partial and all_batches_clean and indexed_count > 0:
             await self.es.delete_by_query(
                 index=settings.RAG_INDEX_NAME,
                 query={
@@ -188,13 +254,7 @@ class RagDocumentService:
         )
         hybrid_candidates = self._rrf_merge([vector_hits, bm25_hits])
 
-        from app.modules.chatbot.services.assistant_support.turn_mode import (
-            is_system_guide_only_tiers,
-        )
-
         per_doc_limit = settings.RAG_DOC_MAX_CHUNKS_PER_DOC
-        if is_system_guide_only_tiers(allowed_tiers):
-            per_doc_limit = max(per_doc_limit, 3)
         contexts: list[AssistantContextItem] = []
         chunk_count_by_doc: dict[str, int] = {}
         for hit in hybrid_candidates:

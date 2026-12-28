@@ -58,8 +58,14 @@ class GeminiJudgeClient:
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "temperature": 0.1,
-                "maxOutputTokens": 3000,
+                "maxOutputTokens": 8192,
             },
+            "safetySettings": [
+                {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
+            ],
         }
 
         if system_instruction:
@@ -81,8 +87,17 @@ class GeminiJudgeClient:
                         if not candidates:
                             raise ValueError(f"No candidates returned: {res_data}")
 
-                        part = candidates[0].get("content", {}).get("parts", [{}])[0]
-                        text_content = part.get("text", "").strip()
+                        parts = candidates[0].get("content", {}).get("parts", [])
+                        text_parts = [
+                            p.get("text", "")
+                            for p in parts
+                            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+                        ]
+                        text_content = (
+                            text_parts[-1].strip()
+                            if text_parts
+                            else (parts[0].get("text", "").strip() if parts else "")
+                        )
 
                         # Parse JSON from model
                         parsed = json.loads(text_content)
