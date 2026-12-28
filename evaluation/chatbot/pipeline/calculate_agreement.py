@@ -276,6 +276,24 @@ def _describe_kappa(kappa: float) -> str:
     return "Đồng thuận thấp / Hiện tượng Kappa Paradox (Do tỷ lệ Pass áp đảo)"
 
 
+def _compute_score_proximity(
+    metric_pairs: Dict[str, Tuple[List[float], List[float]]],
+) -> Tuple[float, float, float]:
+    """Computes MAE, Exact Match (%), and Within-±1 (%) across all rated rubric axes."""
+    diffs = [
+        abs(a - b)
+        for vals_a, vals_b in metric_pairs.values()
+        for a, b in zip(vals_a, vals_b)
+    ]
+    if not diffs:
+        return 0.0, 0.0, 0.0
+    total = len(diffs)
+    mae = sum(diffs) / total
+    exact_pct = (sum(1 for d in diffs if d == 0) / total) * 100.0
+    within1_pct = (sum(1 for d in diffs if d <= 1.0) / total) * 100.0
+    return mae, exact_pct, within1_pct
+
+
 def evaluate_pair(
     name_a: str,
     map_a: Dict[str, Any],
@@ -321,6 +339,7 @@ def evaluate_pair(
     pabak = calculate_pabak(po)
     r_overall = calculate_spearman_correlation(scores_overall_a, scores_overall_b)
     qwk_overall = calculate_quadratic_weighted_kappa(scores_overall_a, scores_overall_b)
+    mae, exact_pct, within1_pct = _compute_score_proximity(metric_pairs)
     agree_cnt = sum(1 for a, b in zip(verdicts_a, verdicts_b) if a == b)
 
     print(f"    - Tỷ lệ đồng thuận quan sát (Po) : {po * 100:.1f}% ({agree_cnt}/{n} ca)")
@@ -329,13 +348,16 @@ def evaluate_pair(
     print(f"    - Chỉ số PABAK (Hiệu chỉnh tỷ lệ): PABAK = {pabak:.3f}")
     print(f"    - Quadratic Weighted Kappa (QWK)  : QWK = {qwk_overall:.3f} (thang Likert 1-5)")
     print(f"    - Tương quan Spearman điểm tổng   : r_s = {r_overall:.3f}")
+    print(
+        f"    - Sai lệch thang 1-5 (Ceiling check): MAE = {mae:.2f} | Exact = {exact_pct:.1f}% | Within ±1 = {within1_pct:.1f}%"
+    )
     for m in metrics:
         r_m = calculate_spearman_correlation(metric_pairs[m][0], metric_pairs[m][1])
         qwk_m = calculate_quadratic_weighted_kappa(metric_pairs[m][0], metric_pairs[m][1])
         print(f"      * Trục {m:<20}: QWK = {qwk_m:6.3f} | r_s = {r_m:6.3f}")
 
     md_lines.append(
-        f"| {name_a} vs {name_b} | {n} | {po*100:.1f}% ({agree_cnt}/{n}) | {kappa:.3f} | {pabak:.3f} | {qwk_overall:.3f} | {r_overall:.3f} |"
+        f"| {name_a} vs {name_b} | {n} | {po*100:.1f}% ({agree_cnt}/{n}) | {kappa:.3f} | {pabak:.3f} | {qwk_overall:.3f} | {r_overall:.3f} | {mae:.2f} | {exact_pct:.1f}% | {within1_pct:.1f}% |"
     )
 
 
@@ -494,8 +516,8 @@ def run_benchmark_mode(
     md_lines.extend([
         f"#### Inter-Rater Reliability — {mode_name}",
         "",
-        "| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s | MAE | Exact (%) | Within ±1 (%) |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ])
 
     _evaluate_human_pairs(reviewers, metrics, md_lines)
