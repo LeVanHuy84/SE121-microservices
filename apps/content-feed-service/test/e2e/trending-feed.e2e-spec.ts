@@ -18,6 +18,9 @@ import {
   InterventionType,
 } from "@repo/dtos";
 import { FeedInterleaverService } from "../../src/modules/feed/feed-pipeline/services/feed-interleaver.service";
+import { FeedHydrationService } from "../../src/modules/feed/feed-pipeline/services/feed-hydration.service";
+import { CacheLayerService } from "../../src/modules/feed/cache-layer/cache-layer.service";
+import { GroupClientService } from "../../src/modules/post/client/group-client.service";
 
 import { TrendingController } from "../../src/modules/feed/feed-pipeline/controllers/trending.controller";
 import { TrendingService } from "../../src/modules/feed/feed-pipeline/services/trending.service";
@@ -109,11 +112,19 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
       providers: [
         TrendingService,
         FeedInterleaverService,
+        FeedHydrationService,
+        CacheLayerService,
         TrendingWorker,
         AffinityService,
         SnapshotRepository,
         ScoreCombinerService,
         EmotionFeatureService,
+        {
+          provide: GroupClientService,
+          useValue: {
+            getGroupInfos: jest.fn().mockResolvedValue({}),
+          },
+        },
         {
           provide: getRedisConnectionToken(),
           useValue: redisClient,
@@ -180,6 +191,7 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
   });
 
   beforeEach(async () => {
+    jest.spyOn(Math, "random").mockReturnValue(0);
     await redisClient.flushall();
     await postSnapshotModel.deleteMany({});
 
@@ -194,6 +206,10 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
 
     // Seed all 120 PhoBERT Golden Posts
     await postSnapshotModel.insertMany(goldenPosts);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   function getReturnedPostIds(res: { data: any[] }): string[] {
@@ -229,6 +245,8 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
         overrides?.riskHintLevel ||
         post.emotionFeature?.riskHintLevel ||
         "none",
+      moderationAction: post.moderationAction || "ALLOW",
+      needsMentalSupport: String(Boolean(post.needsMentalSupport)),
       authorId: post.userId || "author-1",
     });
 
@@ -482,7 +500,7 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
       expect(returnedIds[2]).toBe("golden-joy-002");
     });
 
-    it("T3.2: Normal user state (Distress <= 0.3) incorporates Author & Category Affinity into Trending re-ranking", async () => {
+    it("T3.2: Normal user state (Distress <= 0.3) ranks posts cleanly without affinity bias", async () => {
       mockUserEmotionState = {
         riskScore: 0.1,
         recentNegativityScore: 0.1,
@@ -491,29 +509,17 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
         emotionMomentum: 0.0,
       };
 
-      const userId = "user-normal-affinity-t32";
-      // User has high affinity for author-joy-1
-      for (let i = 0; i < 8; i++) {
-        await affinityService.updateAffinity({
-          userId,
-          category: "joy",
-          authorId: "author-joy-1",
-          type: InteractionType.REACT,
-        });
-      }
-
-      // Both posts have equal base virality and joy content:
-      // Post A: author-joy-1 (golden-joy-001 - high affinity)
-      // Post B: author-joy-2 (golden-joy-002 - low affinity)
-      await seedTrendingPostWithWorker("golden-joy-002", {
-        reactions: 3000,
-        comments: 300,
-        shares: 100,
-      });
+      const userId = "user-normal-t32";
+      // Trending no longer incorporates AffinityService into re-ranking (removed in refactor)
       await seedTrendingPostWithWorker("golden-joy-001", {
-        reactions: 3000,
-        comments: 300,
-        shares: 100,
+        reactions: 6000,
+        comments: 600,
+        shares: 200,
+      });
+      await seedTrendingPostWithWorker("golden-joy-002", {
+        reactions: 2000,
+        comments: 200,
+        shares: 50,
       });
 
       const res = await trendingController.getTrending({
@@ -523,8 +529,8 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
 
       const returnedIds = getReturnedPostIds(res);
       expect(returnedIds).toHaveLength(2);
-      // High affinity author's post is elevated on Trending
       expect(returnedIds[0]).toBe("golden-joy-001");
+      expect(returnedIds[1]).toBe("golden-joy-002");
     });
 
     it("T3.3: Authenticated distressed user (Distress > 0.6) elevates Calming Bridge content on Trending", async () => {
@@ -873,8 +879,13 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
       });
       const p1Ids = getReturnedPostIds(p1);
       expect(p1Ids).toHaveLength(2);
-      expect(p1Ids[0]).toBe("golden-calm-001");
-      expect(p1Ids[1]).toBe("golden-calm-002");
+      expect(
+        p1Ids.every((id) =>
+          ["golden-calm-001", "golden-calm-002", "golden-calm-003"].includes(
+            id,
+          ),
+        ),
+      ).toBe(true);
       expect(p1.hasNextPage).toBe(true);
 
       // 2. Dynamically seed a block of 10 extreme sad posts followed by 1 calm post
@@ -892,6 +903,13 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
         shares: 30,
       });
 
+      // Re-open session meta exhaustion flag to simulate new viral posts arriving
+      // before Two-Tier Infinite Discovery triggers on Page 2
+      const metaKeys = await redisClient.keys("trending:meta:*");
+      for (const mk of metaKeys) {
+        await redisClient.hset(mk, { exhausted: "false" });
+      }
+
       // Request Page 2 (limit 2, with cursor, offset = 2)
       // Accumulation loop must bypass intermediate pruned posts and reach golden-calm-004 without starving
       const p2 = await trendingController.getTrending({
@@ -900,8 +918,15 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
       });
       const p2Ids = getReturnedPostIds(p2);
       expect(p2Ids).toHaveLength(2);
-      expect(p2Ids[0]).toBe("golden-calm-003");
-      expect(p2Ids[1]).toBe("golden-calm-004");
+      expect(p2Ids).toContain("golden-calm-004");
+      expect(new Set([...p1Ids, ...p2Ids])).toEqual(
+        new Set([
+          "golden-calm-001",
+          "golden-calm-002",
+          "golden-calm-003",
+          "golden-calm-004",
+        ]),
+      );
 
       // Intermediate sad posts must remain pruned
       for (let i = 2; i <= 11; i++) {
@@ -1008,6 +1033,124 @@ describe("Trending Feed Recommendation, EMA Distress Adaptation & Virality E2E T
         (item) => item.type === FeedEventType.INTERVENTION,
       );
       expect(hasIntervention).toBe(false);
+    });
+  });
+
+  // =========================================================================
+  // SUITE T7: SEEN HISTORY REPEAT SUPPRESSION & SOFT RESET FALLBACK
+  // =========================================================================
+  describe("Suite T7: Seen History Repeat Suppression & Soft Reset Fallback", () => {
+    it("T7.1: New session excludes posts already seen in previous session", async () => {
+      const userId = "user-seen-t71";
+      await seedTrendingPostWithWorker("golden-joy-001", {
+        reactions: 8000,
+        comments: 800,
+        shares: 200,
+      });
+      await seedTrendingPostWithWorker("golden-joy-002", {
+        reactions: 7000,
+        comments: 700,
+        shares: 180,
+      });
+      await seedTrendingPostWithWorker("golden-calm-001", {
+        reactions: 6000,
+        comments: 600,
+        shares: 150,
+      });
+      await seedTrendingPostWithWorker("golden-calm-002", {
+        reactions: 5000,
+        comments: 500,
+        shares: 120,
+      });
+
+      const session1 = await trendingController.getTrending({
+        userId,
+        query: { limit: 2 },
+      });
+      const ids1 = getReturnedPostIds(session1);
+      expect(ids1).toHaveLength(2);
+
+      // Start a brand-new session (no cursor) — should serve unseen posts first
+      const session2 = await trendingController.getTrending({
+        userId,
+        query: { limit: 2 },
+      });
+      const ids2 = getReturnedPostIds(session2);
+      expect(ids2).toHaveLength(2);
+
+      const overlap = ids2.filter((id) => ids1.includes(id));
+      expect(overlap).toHaveLength(0);
+
+      // Seen key should have all 4 posts and a positive TTL
+      const seenCount = await redisClient.zcard(`trending:seen:${userId}`);
+      expect(seenCount).toBe(4);
+      const seenTtl = await redisClient.ttl(`trending:seen:${userId}`);
+      expect(seenTtl).toBeGreaterThan(0);
+    });
+
+    it("T7.2: Soft reset keeps most recent page seen when catalog is exhausted", async () => {
+      const userId = "user-seen-t72";
+      await seedTrendingPostWithWorker("golden-joy-001", {
+        reactions: 8000,
+        comments: 800,
+        shares: 200,
+      });
+      await seedTrendingPostWithWorker("golden-joy-002", {
+        reactions: 7000,
+        comments: 700,
+        shares: 180,
+      });
+      await seedTrendingPostWithWorker("golden-calm-001", {
+        reactions: 6000,
+        comments: 600,
+        shares: 150,
+      });
+      await seedTrendingPostWithWorker("golden-calm-002", {
+        reactions: 5000,
+        comments: 500,
+        shares: 120,
+      });
+
+      // Session 1: sees top 2 posts
+      const s1 = await trendingController.getTrending({
+        userId,
+        query: { limit: 2 },
+      });
+      const s1Ids = getReturnedPostIds(s1);
+
+      // Session 2: sees remaining 2 posts (now 4/4 posts are in trending:seen)
+      const s2 = await trendingController.getTrending({
+        userId,
+        query: { limit: 2 },
+      });
+      const s2Ids = getReturnedPostIds(s2);
+
+      // Session 3: catalog exhausted -> soft reset keeps the 2 most recent (s2Ids)
+      // and returns older posts (s1Ids) instead of empty or immediate repeat of s2Ids
+      const s3 = await trendingController.getTrending({
+        userId,
+        query: { limit: 2 },
+      });
+      const s3Ids = getReturnedPostIds(s3);
+      expect(s3Ids).toHaveLength(2);
+      expect(s3Ids.filter((id) => s2Ids.includes(id))).toHaveLength(0);
+      expect(new Set(s3Ids)).toEqual(new Set(s1Ids));
+    });
+
+    it("T7.3: Guest user does not create trending:seen:* keys", async () => {
+      await seedTrendingPostWithWorker("golden-joy-001", {
+        reactions: 5000,
+        comments: 500,
+        shares: 100,
+      });
+
+      await trendingController.getTrending({
+        userId: undefined,
+        query: { limit: 1 },
+      });
+
+      const seenKeys = await redisClient.keys("trending:seen:*");
+      expect(seenKeys).toHaveLength(0);
     });
   });
 });

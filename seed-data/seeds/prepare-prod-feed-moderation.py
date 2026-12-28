@@ -13,7 +13,7 @@ SOURCE = (
     ROOT / "evaluation/emotion/data/phobert_finetune_merged_dataset_full_results.json"
 )
 OUTPUT = ROOT / "seed-data/data/prod-feed-moderated.json"
-MODEL_REPO = "huyleit/phobert-vi-moderation-v1.1"
+MODEL_REPO = "huyleit/phobert-vi-moderation-v1.2"
 MODEL_FILE = "onnx/phobert_moderation_int8.onnx"
 DEFAULT_TOKENIZER = "huyleit/phobert-emotion-social"
 EMOTIONS = ("anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise")

@@ -156,6 +156,112 @@ describe('ProfileService', () => {
         commentLowConf.emotionVectorEMA.sadness,
       );
     });
+
+    it('should clamp effective adaptive alpha to alphaFloor (0.05) for burst low-confidence COMMENT', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const now = new Date('2026-11-06T10:00:00Z');
+
+      // deltaMs = 0 => timeAlpha = 0.08, sourceWeight (COMMENT) = 0.7, confWeight = max(0.4, 0.1) = 0.4
+      // raw combined = 0.08 * 0.7 * 0.4 = 0.0224 => clamped to alphaFloor = 0.05
+      const result = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            finalConfidence: 0.1,
+            targetType: 'COMMENT',
+            createdAt: now,
+          },
+        ],
+        0,
+        now,
+      );
+
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.05, 4);
+      expect(result.emotionVectorEMA.neutral).toBeCloseTo(0.95, 4);
+    });
+
+    it('should preserve source weight ordering: DIARY (1.2) > POST (1.0) > COMMENT (0.7)', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const t0 = new Date('2026-11-06T00:00:00Z');
+      const t1 = new Date('2026-11-06T12:00:00Z'); // delta = tau = 12h
+
+      const run = (targetType: string) =>
+        service.applyEventLevelUpdate(
+          previousEma,
+          0,
+          [
+            {
+              finalEmotion: 'sadness',
+              finalScores: { sadness: 1.0 },
+              finalConfidence: 0.8,
+              targetType,
+              createdAt: t1,
+            },
+          ],
+          0,
+          t0,
+        ).emotionVectorEMA.sadness;
+
+      const diaryVal = run('DIARY');
+      const postVal = run('POST');
+      const commentVal = run('COMMENT');
+
+      expect(diaryVal).toBeGreaterThan(postVal);
+      expect(postVal).toBeGreaterThan(commentVal);
+    });
+
+    it('should fallback to max event score when finalConfidence is missing or non-finite', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const now = new Date('2026-11-06T10:00:00Z');
+
+      const result = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 0.8, neutral: 0.2 },
+            finalConfidence: Number.NaN,
+            targetType: 'POST',
+            createdAt: now,
+          },
+        ],
+        0,
+        now,
+      );
+
+      // deltaMs = 0 => timeAlpha = 0.08, sourceWeight = 1.0, conf fallback = 0.8 => alpha = 0.064
+      // sadness = 0.064 * 0.8 + 0.936 * 0 = 0.0512
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.0512, 4);
+      expect(Number.isFinite(result.emotionVectorEMA.sadness)).toBe(true);
+    });
   });
 
   describe('applyEventLevelUpdate - Time Decay (TC-EI-02)', () => {

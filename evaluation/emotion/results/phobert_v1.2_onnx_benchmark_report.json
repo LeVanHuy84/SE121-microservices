@@ -1,0 +1,214 @@
+{
+  "model": "phobert_emotion_v1.2",
+  "test_dataset": "D:\\VsCode\\NestJS\\projects\\SE121-microservices\\evaluation\\emotion\\data\\v1.2\\phobert_test.json",
+  "total_samples": 693,
+  "disk_sizes_mb": {
+    "pytorch": 515.02,
+    "fp32": 515.26,
+    "int8": 129.56
+  },
+  "pytorch_fp32": {
+    "accuracy": 64.07,
+    "macro_precision": 61.88,
+    "macro_recall": 61.18,
+    "macro_f1": 61.31,
+    "weighted_f1": 64.18,
+    "avg_latency_ms": 183.07,
+    "p95_latency_ms": 195.24,
+    "throughput_fps": 5.5,
+    "ram_footprint_mb": 25.62,
+    "report_dict": {
+      "Enjoyment": {
+        "precision": 0.7388888888888889,
+        "recall": 0.689119170984456,
+        "f1-score": 0.7131367292225201,
+        "support": 193.0
+      },
+      "Sadness": {
+        "precision": 0.7403846153846154,
+        "recall": 0.6637931034482759,
+        "f1-score": 0.7,
+        "support": 116.0
+      },
+      "Disgust": {
+        "precision": 0.6115107913669064,
+        "recall": 0.6439393939393939,
+        "f1-score": 0.6273062730627307,
+        "support": 132.0
+      },
+      "Anger": {
+        "precision": 0.4838709677419355,
+        "recall": 0.375,
+        "f1-score": 0.4225352112676056,
+        "support": 40.0
+      },
+      "Fear": {
+        "precision": 0.6808510638297872,
+        "recall": 0.6956521739130435,
+        "f1-score": 0.6881720430107527,
+        "support": 46.0
+      },
+      "Surprise": {
+        "precision": 0.55,
+        "recall": 0.5945945945945946,
+        "f1-score": 0.5714285714285714,
+        "support": 37.0
+      },
+      "Other": {
+        "precision": 0.5263157894736842,
+        "recall": 0.6201550387596899,
+        "f1-score": 0.5693950177935944,
+        "support": 129.0
+      },
+      "accuracy": 0.6406926406926406,
+      "macro avg": {
+        "precision": 0.6188317309551169,
+        "recall": 0.611750496519922,
+        "f1-score": 0.6131391208265392,
+        "support": 693.0
+      },
+      "weighted avg": {
+        "precision": 0.6466498122489979,
+        "recall": 0.6406926406926406,
+        "f1-score": 0.6418354309547714,
+        "support": 693.0
+      }
+    }
+  },
+  "onnx_fp32": {
+    "accuracy": 64.07,
+    "macro_precision": 61.88,
+    "macro_recall": 61.18,
+    "macro_f1": 61.31,
+    "weighted_f1": 64.18,
+    "avg_latency_ms": 132.19,
+    "p95_latency_ms": 167.5,
+    "throughput_fps": 7.6,
+    "ram_footprint_mb": 542.88,
+    "report_dict": {
+      "Enjoyment": {
+        "precision": 0.7388888888888889,
+        "recall": 0.689119170984456,
+        "f1-score": 0.7131367292225201,
+        "support": 193.0
+      },
+      "Sadness": {
+        "precision": 0.7403846153846154,
+        "recall": 0.6637931034482759,
+        "f1-score": 0.7,
+        "support": 116.0
+      },
+      "Disgust": {
+        "precision": 0.6115107913669064,
+        "recall": 0.6439393939393939,
+        "f1-score": 0.6273062730627307,
+        "support": 132.0
+      },
+      "Anger": {
+        "precision": 0.4838709677419355,
+        "recall": 0.375,
+        "f1-score": 0.4225352112676056,
+        "support": 40.0
+      },
+      "Fear": {
+        "precision": 0.6808510638297872,
+        "recall": 0.6956521739130435,
+        "f1-score": 0.6881720430107527,
+        "support": 46.0
+      },
+      "Surprise": {
+        "precision": 0.55,
+        "recall": 0.5945945945945946,
+        "f1-score": 0.5714285714285714,
+        "support": 37.0
+      },
+      "Other": {
+        "precision": 0.5263157894736842,
+        "recall": 0.6201550387596899,
+        "f1-score": 0.5693950177935944,
+        "support": 129.0
+      },
+      "accuracy": 0.6406926406926406,
+      "macro avg": {
+        "precision": 0.6188317309551169,
+        "recall": 0.611750496519922,
+        "f1-score": 0.6131391208265392,
+        "support": 693.0
+      },
+      "weighted avg": {
+        "precision": 0.6466498122489979,
+        "recall": 0.6406926406926406,
+        "f1-score": 0.6418354309547714,
+        "support": 693.0
+      }
+    }
+  },
+  "onnx_int8": {
+    "accuracy": 61.04,
+    "macro_precision": 65.16,
+    "macro_recall": 56.85,
+    "macro_f1": 59.39,
+    "weighted_f1": 61.47,
+    "avg_latency_ms": 155.06,
+    "p95_latency_ms": 222.17,
+    "throughput_fps": 6.4,
+    "ram_footprint_mb": 159.76,
+    "report_dict": {
+      "Enjoyment": {
+        "precision": 0.7741935483870968,
+        "recall": 0.6217616580310881,
+        "f1-score": 0.6896551724137931,
+        "support": 193.0
+      },
+      "Sadness": {
+        "precision": 0.6698113207547169,
+        "recall": 0.6120689655172413,
+        "f1-score": 0.6396396396396397,
+        "support": 116.0
+      },
+      "Disgust": {
+        "precision": 0.564625850340136,
+        "recall": 0.6287878787878788,
+        "f1-score": 0.5949820788530465,
+        "support": 132.0
+      },
+      "Anger": {
+        "precision": 0.5925925925925926,
+        "recall": 0.4,
+        "f1-score": 0.47761194029850745,
+        "support": 40.0
+      },
+      "Fear": {
+        "precision": 0.75,
+        "recall": 0.5869565217391305,
+        "f1-score": 0.6585365853658537,
+        "support": 46.0
+      },
+      "Surprise": {
+        "precision": 0.7619047619047619,
+        "recall": 0.43243243243243246,
+        "f1-score": 0.5517241379310345,
+        "support": 37.0
+      },
+      "Other": {
+        "precision": 0.44776119402985076,
+        "recall": 0.6976744186046512,
+        "f1-score": 0.5454545454545454,
+        "support": 129.0
+      },
+      "accuracy": 0.6103896103896104,
+      "macro avg": {
+        "precision": 0.6515556097155936,
+        "recall": 0.5685259821589174,
+        "f1-score": 0.5939434428509173,
+        "support": 693.0
+      },
+      "weighted avg": {
+        "precision": 0.6432950277275403,
+        "recall": 0.6103896103896104,
+        "f1-score": 0.6147386304307598,
+        "support": 693.0
+      }
+    }
+  }
+}

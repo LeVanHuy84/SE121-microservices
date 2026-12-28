@@ -82,7 +82,7 @@ class Settings:
             os.getenv("PHOBERT_EMOTION_PRECISION", "fp32").strip().lower()
         )
         self.PHOBERT_MODERATION_MODEL_PATH: str = os.getenv(
-            "PHOBERT_MODERATION_MODEL_PATH", "huyleit/phobert-vi-moderation-v1.1"
+            "PHOBERT_MODERATION_MODEL_PATH", "huyleit/phobert-vi-moderation-v1.2"
         ).strip()
         self.PHOBERT_MODERATION_PRECISION: str = (
             os.getenv("PHOBERT_MODERATION_PRECISION", "int8").strip().lower()
