@@ -67,7 +67,6 @@ class OutboxEmitter:
         }
 
         if emotion:
-            risk_level = emotion.get("mentalHealthRiskLevel", "none")
             payload.update(
                 {
                     "modelVersion": emotion.get("modelVersion"),
@@ -80,27 +79,17 @@ class OutboxEmitter:
                     "scores": emotion.get("finalScores", {}),
                     "confidence": emotion.get("finalConfidence", 1.0),
                     "isSarcasmOrConflict": emotion.get("isSarcasmOrConflict", False),
-                    "mentalHealthRiskLevel": risk_level,
                     "createdAt": emotion.get("createdAt").isoformat()
                     if emotion.get("createdAt")
                     else None,
                 }
             )
         else:
-            # Khi emotion là None (vi phạm bị chặn hoặc skip): tính toán riskLevel dựa trên moderation
-            if label == "SELF_HARM":
-                fallback_risk = "critical"
-            elif label == "EMOTIONAL_CRISIS" or mental_health_support:
-                fallback_risk = "high"
-            else:
-                fallback_risk = "none"
-
             payload.update(
                 {
                     "modelVersion": moderation.get("modelVersion", "1.0.0"),
                     "scores": {},
                     "confidence": confidence_val,
-                    "mentalHealthRiskLevel": fallback_risk,
                 }
             )
 

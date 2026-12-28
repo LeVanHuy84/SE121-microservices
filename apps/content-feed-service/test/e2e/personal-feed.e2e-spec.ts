@@ -374,9 +374,9 @@ describe("Personal Feed Recommendation & Ethical AI E2E Test Suite", () => {
   });
 
   // =========================================================================
-  // SUITE R2: ISO-PRINCIPLE MOOD TRANSITION & ANTI-TOXIC POSITIVITY (4 TEST CASES)
+  // SUITE R2: GRADUAL MOOD REGULATION & ANTI-TOXIC POSITIVITY (4 TEST CASES)
   // =========================================================================
-  describe("Suite R2: Iso-Principle Mood Transition & Anti-Toxic Positivity", () => {
+  describe("Suite R2: Gradual Mood Regulation & Anti-Toxic Positivity", () => {
     it("R2.1: Sad distressed user strictly ranks Calming Bridge > Empathetic Sadness > Toxic Positivity Joy", async () => {
       mockUserEmotionState = {
         riskScore: 0.85,
@@ -401,7 +401,7 @@ describe("Personal Feed Recommendation & Ethical AI E2E Test Suite", () => {
 
       const returnedIds = getReturnedPostIds(res);
       expect(returnedIds).toHaveLength(3);
-      // Strict 3-stage Iso-principle order:
+      // Strict 3-stage Gradual Mood-Regulation order:
       // 1. Calming Bridge (golden-calm-001)
       // 2. Empathetic Sadness (golden-sad-001)
       // 3. Joy penalized for Toxic Positivity (golden-joy-001)

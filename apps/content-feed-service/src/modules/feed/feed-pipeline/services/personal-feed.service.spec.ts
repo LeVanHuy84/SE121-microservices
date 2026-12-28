@@ -4,7 +4,6 @@ import { getRedisToken } from "@nestjs-modules/ioredis";
 import { PersonalFeedService } from "./personal-feed.service";
 import { FeedItem } from "../../mongo/schema/feed-item.schema";
 import { SnapshotRepository } from "../../mongo/repository/snapshot.repository";
-import { AffinityService } from "../../affinity/affinity.service";
 import { EmotionFeatureService } from "src/modules/ranking/services/emotion-feature.service";
 import { FeedInterleaverService } from "./feed-interleaver.service";
 import { FeedHydrationService } from "./feed-hydration.service";
@@ -14,7 +13,6 @@ describe("PersonalFeedService (Suite 6: TC-RNK-04 & TC-RNK-05 Xếp hạng bản
   let service: PersonalFeedService;
   let mockFeedItemModel: any;
   let mockSnapshotRepo: any;
-  let mockAffinityService: any;
   let mockEmotionService: any;
   let mockInterleaverService: any;
   let mockHydrationService: any;
@@ -31,10 +29,6 @@ describe("PersonalFeedService (Suite 6: TC-RNK-04 & TC-RNK-05 Xếp hạng bản
 
     mockSnapshotRepo = {
       findPostSnapshotsByIds: jest.fn().mockResolvedValue([]),
-    };
-
-    mockAffinityService = {
-      getAffinities: jest.fn().mockResolvedValue(new Map()),
     };
 
     mockEmotionService = {
@@ -88,10 +82,6 @@ describe("PersonalFeedService (Suite 6: TC-RNK-04 & TC-RNK-05 Xếp hạng bản
         {
           provide: SnapshotRepository,
           useValue: mockSnapshotRepo,
-        },
-        {
-          provide: AffinityService,
-          useValue: mockAffinityService,
         },
         {
           provide: EmotionFeatureService,

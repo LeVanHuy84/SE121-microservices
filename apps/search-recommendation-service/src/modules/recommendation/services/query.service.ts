@@ -44,6 +44,7 @@ export class QueryService {
     }
 
     // Cache Check
+    const startedAt = Date.now();
     const cachedResponse = await this.cacheService.get(request);
     if (cachedResponse) return cachedResponse;
 
@@ -63,7 +64,9 @@ export class QueryService {
       if (sessionResponse) return sessionResponse;
     }
 
+    const viewerStartedAt = Date.now();
     const viewerProfile = await this.repository.getProfileEmbedding(viewerId);
+    const viewerMs = Date.now() - viewerStartedAt;
     const viewerProfileText = viewerProfile
       ? viewerProfile.semanticProfileText
       : null;
@@ -75,12 +78,14 @@ export class QueryService {
     const pageSpan = Math.max(windowSize, this.rerankTopK);
 
     let primaryBatch: any = null;
+    const retrieveStartedAt = Date.now();
     if (cursorSource === '' || cursorSource === 'semantic_online') {
       try {
         primaryBatch = await this.retrievalService.getSemanticOnlineBatch(
           viewerId,
           cursorOffset,
           pageSpan,
+          viewerProfile,
         );
       } catch (err) {
         this.logger.warn(
@@ -91,6 +96,7 @@ export class QueryService {
         primaryBatch = null;
       }
     }
+    const retrieveMs = Date.now() - retrieveStartedAt;
 
     if (!primaryBatch) {
       return this.buildFallbackOnlyResponse(
@@ -104,12 +110,14 @@ export class QueryService {
       );
     }
 
+    const rankStartedAt = Date.now();
     const rankedPrimary = await this.rankingService.rankCandidates(
       viewerId,
       viewerProfileText,
       primaryBatch.candidates,
       viewerQueryEmbedding,
     );
+    const rankMs = Date.now() - rankStartedAt;
 
     const sessionCandidates = [...rankedPrimary];
     let responseSource = primaryBatch.source;
@@ -176,6 +184,13 @@ export class QueryService {
       hasNext,
       nextCursor,
     );
+
+    const totalMs = Date.now() - startedAt;
+    if (totalMs >= 200) {
+      this.logger.warn(
+        `Slow suggest_friends viewer=${viewerId} viewerMs=${viewerMs} retrieveMs=${retrieveMs} rankMs=${rankMs} totalMs=${totalMs} candidates=${responseCandidates.length}`,
+      );
+    }
 
     return this.cacheService.set(request, response);
   }

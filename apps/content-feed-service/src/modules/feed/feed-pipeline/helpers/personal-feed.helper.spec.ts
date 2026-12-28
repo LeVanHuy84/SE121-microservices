@@ -65,24 +65,22 @@ describe("PersonalFeedHelper", () => {
   });
 
   describe("Dynamic Adaptive Multi-Objective Ranking", () => {
-    it("should favor recency and social affinity when user is in normal state (distress = 0)", () => {
+    it("should favor recency and emotion when user is in normal state (distress = 0)", () => {
       const score = PersonalFeedHelper.calcAdaptiveScore({
         recency: 0.9,
-        affinity: 0.8,
         emotion: 0.5,
         engagement: 0.4,
         distress: 0,
       });
 
-      // At d = 0: wRec=0.4, wAff=0.2, wEmo=0.35, wEng=0.05
-      // Expected = 0.4*0.9 + 0.2*0.8 + 0.35*0.5 + 0.05*0.4 - 0.3*0 = 0.36 + 0.16 + 0.175 + 0.02 = 0.715
-      expect(score).toBeCloseTo(0.715, 3);
+      // At d = 0: wRec=0.5, wEmo=0.4, wEng=0.1
+      // Expected = 0.5*0.9 + 0.4*0.5 + 0.1*0.4 - 0.3*0 = 0.45 + 0.20 + 0.04 = 0.69
+      expect(score).toBeCloseTo(0.69, 3);
     });
 
     it("should heavily shift weight to emotion and penalize toxicity when user is under distress (distress > 0.6)", () => {
       const scoreWithoutToxicity = PersonalFeedHelper.calcAdaptiveScore({
         recency: 0.5,
-        affinity: 0.5,
         emotion: 0.9,
         engagement: 0.5,
         distress: 0.8,
@@ -91,7 +89,6 @@ describe("PersonalFeedHelper", () => {
 
       const scoreWithToxicity = PersonalFeedHelper.calcAdaptiveScore({
         recency: 0.5,
-        affinity: 0.5,
         emotion: 0.9,
         engagement: 0.5,
         distress: 0.8,

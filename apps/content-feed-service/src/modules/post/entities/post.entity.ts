@@ -38,12 +38,18 @@ export class Post {
   @Column({ type: "enum", enum: Audience, default: Audience.PUBLIC })
   audience: Audience;
 
-  @Column({ type: "enum", enum: Emotion, nullable: true })
+  @Column({
+    type: "enum",
+    enum: Emotion,
+    name: "main_emotion",
+    nullable: true,
+  })
   mainEmotion: Emotion;
 
   @Column({
     type: "enum",
     enum: Emotion,
+    name: "secondary_emotions",
     array: true,
     nullable: true,
     default: [],

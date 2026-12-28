@@ -11,6 +11,7 @@ import { ProactiveInterventionService } from './proactive-intervention.service';
 
 const PROACTIVE_CRON_EXPRESSION =
   process.env.PROACTIVE_SWEEP_CRON || CronExpression.EVERY_DAY_AT_9AM;
+const PRIVACY_BATCH_SIZE = 20;
 
 @Injectable()
 export class ProactiveCron {
@@ -49,14 +50,15 @@ export class ProactiveCron {
 
       let interventionCount = 0;
 
-      for (const userRiskDoc of activeRiskUsers) {
-        const userId = userRiskDoc.userId;
-        const result =
-          await this.proactiveInterventionService.evaluatePassiveUser(userId);
-
-        if (result) {
-          interventionCount++;
-        }
+      for (
+        let index = 0;
+        index < activeRiskUsers.length;
+        index += PRIVACY_BATCH_SIZE
+      ) {
+        interventionCount +=
+          await this.proactiveInterventionService.evaluatePassiveBatch(
+            activeRiskUsers.slice(index, index + PRIVACY_BATCH_SIZE),
+          );
       }
 
       this.logger.log(

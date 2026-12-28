@@ -13,10 +13,17 @@ export default registerAs(
       PostgresProcessedEvent,
     ],
     migrations: [path.resolve(__dirname, "..") + "/migrations/*{.ts,.js}"],
+    migrationsRun:
+      process.env.TYPEORM_MIGRATIONS_RUN !== "false" &&
+      (process.env.SERVICE_ROLE || "all").toLowerCase() !== "worker",
     extra: {
       max: process.env.POSTGRES_POOL_MAX
         ? parseInt(process.env.POSTGRES_POOL_MAX, 10)
         : 100,
+      min: 1,
+      idleTimeoutMillis: 60_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
       connectionTimeoutMillis: 5000,
     },
     synchronize:

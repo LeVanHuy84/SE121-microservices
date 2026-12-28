@@ -1,7 +1,7 @@
 import { EmotionFeatureService } from "./emotion-feature.service";
 import { EmotionRankingFeaturesDto } from "@repo/dtos";
 
-describe("EmotionFeatureService - Iso-Principle & Safety", () => {
+describe("EmotionFeatureService - Mood Regulation & Safety", () => {
   let service: EmotionFeatureService;
   let mockRedis: any;
   let mockClient: any;
@@ -18,8 +18,8 @@ describe("EmotionFeatureService - Iso-Principle & Safety", () => {
     service = new EmotionFeatureService(mockRedis, mockClient);
   });
 
-  describe("calcIsoPrincipleScore", () => {
-    it("should prioritize joy, neutral, and novelty when user is normal (distress <= 0.3)", () => {
+  describe("calcMoodRegulationScore", () => {
+    it("should prioritize joy and neutral when user is normal (distress <= 0.3)", () => {
       const normalFeatures: EmotionRankingFeaturesDto = {
         userEmotionPreference: { joy: 0.5, neutral: 0.5 },
         last24hEmotionDistribution: { joy: 0.2, neutral: 0.2 },
@@ -31,12 +31,12 @@ describe("EmotionFeatureService - Iso-Principle & Safety", () => {
       };
 
       const positivePost = { joy: 0.8, neutral: 0.2 };
-      const score = service.calcIsoPrincipleScore(normalFeatures, positivePost);
+      const score = service.calcMoodRegulationScore(normalFeatures, positivePost);
 
       expect(score).toBeGreaterThan(0.4);
     });
 
-    it("should prioritize Calming Bridge (neutral) and avoid Toxic Positivity when user is distressed", () => {
+    it("should prioritize Calming Bridge (neutral) over sadness and gentle joy when user is distressed", () => {
       const distressedFeatures: EmotionRankingFeaturesDto = {
         userEmotionPreference: { sadness: 0.8, neutral: 0.1 },
         last24hEmotionDistribution: { sadness: 0.7, neutral: 0.3 },
@@ -49,21 +49,30 @@ describe("EmotionFeatureService - Iso-Principle & Safety", () => {
 
       // Calming post with high neutral score (7-class PhoBERT canonical)
       const calmingPost = { neutral: 0.8 };
-      const calmingScore = service.calcIsoPrincipleScore(
+      const calmingScore = service.calcMoodRegulationScore(
         distressedFeatures,
         calmingPost,
       );
 
-      // Sad post that amplifies depression (Echo chamber)
-      const depressingPost = { sadness: 0.9 };
-      const depressingScore = service.calcIsoPrincipleScore(
+      // Sad post offers mild empathy but ranks below calming neutral content
+      const sadPost = { sadness: 0.9 };
+      const sadScore = service.calcMoodRegulationScore(
         distressedFeatures,
-        depressingPost,
+        sadPost,
+      );
+
+      // Positive post gets gentle weight without unfair negative penalty
+      const joyPost = { joy: 0.9 };
+      const joyScore = service.calcMoodRegulationScore(
+        distressedFeatures,
+        joyPost,
       );
 
       expect(calmingScore).toBeGreaterThan(0.4);
-      expect(depressingScore).toBeLessThan(0.1);
-      expect(calmingScore).toBeGreaterThan(depressingScore);
+      expect(sadScore).toBeGreaterThan(0);
+      expect(joyScore).toBeGreaterThan(0);
+      expect(calmingScore).toBeGreaterThan(sadScore);
+      expect(calmingScore).toBeGreaterThan(joyScore);
     });
   });
 

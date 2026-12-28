@@ -131,7 +131,7 @@ describe("Feed Plumbing & Infrastructure E2E Test Suite (Testcontainers)", () =>
               emotionMomentum: 0.0,
             }),
             calcDistress: jest.fn().mockReturnValue(0.1),
-            calcIsoPrincipleScore: jest.fn().mockReturnValue(0.5),
+            calcMoodRegulationScore: jest.fn().mockReturnValue(0.5),
             calcEmotionScore: jest.fn().mockReturnValue(0.5),
           },
         },

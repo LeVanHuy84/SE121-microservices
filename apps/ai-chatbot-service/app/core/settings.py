@@ -5,9 +5,10 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
-_SERVICE_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
-load_dotenv(dotenv_path=_SERVICE_ENV_PATH)
-load_dotenv()
+if os.getenv("PYTHON_DOTENV_DISABLED") != "1":
+    _SERVICE_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+    load_dotenv(dotenv_path=_SERVICE_ENV_PATH)
+    load_dotenv()
 
 
 class Settings:
@@ -84,7 +85,7 @@ class Settings:
             os.getenv("PHOBERT_EMOTION_PRECISION", "fp32").strip().lower()
         )
         self.PHOBERT_MODERATION_MODEL_PATH: str = os.getenv(
-            "PHOBERT_MODERATION_MODEL_PATH", "huyleit/phobert-vi-moderation-v1.1"
+            "PHOBERT_MODERATION_MODEL_PATH", "huyleit/phobert-vi-moderation-v1.2"
         ).strip()
         self.PHOBERT_MODERATION_PRECISION: str = (
             os.getenv("PHOBERT_MODERATION_PRECISION", "int8").strip().lower()
@@ -97,6 +98,9 @@ class Settings:
         ).strip()
         self.MODERATION_HARD_BLOCK_THRESHOLD: float = float(
             os.getenv("MODERATION_HARD_BLOCK_THRESHOLD", 0.5)
+        )
+        self.MODERATION_CRISIS_THRESHOLD: float = float(
+            os.getenv("MODERATION_CRISIS_THRESHOLD", 0.75)
         )
         self.MERT_MUSIC_MODEL_PATH: str = os.getenv(
             "MERT_MUSIC_MODEL_PATH", "huyleit/mert-v1-95m-music-emotion-int8"

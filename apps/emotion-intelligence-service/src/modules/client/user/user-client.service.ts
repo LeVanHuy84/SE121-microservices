@@ -1,16 +1,40 @@
 import { InjectRedis } from '@nestjs-modules/ioredis';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
-import { BaseUserDTO } from '@repo/dtos';
+import { BaseUserDTO, UserResponseDTO } from '@repo/dtos';
 import Redis from 'ioredis';
-import { lastValueFrom } from 'rxjs';
+import { lastValueFrom, timeout } from 'rxjs';
 
 @Injectable()
 export class UserClientService {
+  private readonly logger = new Logger(UserClientService.name);
+
   constructor(
     @InjectRedis() private readonly redis: Redis,
     @Inject('USER_SERVICE') private readonly userClient: ClientProxy,
   ) {}
+
+  async getProactiveOptedInUserIds(userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+
+    try {
+      const users = await lastValueFrom(
+        this.userClient
+          .send<UserResponseDTO[]>('getUsersBatch', userIds)
+          .pipe(timeout(1500)),
+      );
+      return new Set(
+        users
+          .filter(
+            (user) => user.privacySettings?.allowProactiveIntervention === true,
+          )
+          .map((user) => user.id),
+      );
+    } catch {
+      this.logger.warn('Could not verify proactive intervention preferences');
+      return new Set();
+    }
+  }
 
   async getUserInfo(userId: string): Promise<BaseUserDTO | null> {
     if (!userId) return null;

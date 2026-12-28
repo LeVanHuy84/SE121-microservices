@@ -14,7 +14,51 @@ const ENV_CANDIDATES = [
   path.resolve(ROOT_DIR, '.env.local'),
 ];
 
-function loadEnv() {
+function resolveEnvFileArg(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i].startsWith('--env=')) {
+      return args[i].slice('--env='.length).trim();
+    }
+    if (args[i] === '--env' && args[i + 1]) {
+      return args[i + 1].trim();
+    }
+  }
+  return process.env.ENV_FILE ? process.env.ENV_FILE.trim() : '';
+}
+
+function getPositionalArgs(args) {
+  const positionals = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--env') {
+      i += 1;
+      continue;
+    }
+    if (args[i].startsWith('--')) {
+      continue;
+    }
+    positionals.push(args[i]);
+  }
+  return positionals;
+}
+
+function loadEnv(explicitEnvFile) {
+  if (explicitEnvFile) {
+    const cwdCandidate = path.resolve(process.cwd(), explicitEnvFile);
+    const rootCandidate = path.resolve(ROOT_DIR, explicitEnvFile);
+    const resolvedPath = fs.existsSync(cwdCandidate)
+      ? cwdCandidate
+      : fs.existsSync(rootCandidate)
+        ? rootCandidate
+        : '';
+
+    if (!resolvedPath) {
+      throw new Error(`Không tìm thấy file env chỉ định: ${explicitEnvFile}`);
+    }
+
+    dotenv.config({ path: resolvedPath, override: true });
+    return resolvedPath;
+  }
+
   for (const envFile of ENV_CANDIDATES) {
     if (fs.existsSync(envFile)) {
       dotenv.config({ path: envFile });
@@ -41,14 +85,15 @@ function promptUser(query) {
 }
 
 async function main() {
-  const loadedEnv = loadEnv();
+  // Parse command line arguments
+  const args = process.argv.slice(2);
+  const explicitEnvFile = resolveEnvFileArg(args);
+  const loadedEnv = loadEnv(explicitEnvFile);
   const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/emotion_intelligence_service';
   const redisHost = process.env.REDIS_HOST || process.env.POST_REDIS_HOST || 'localhost';
   const redisPort = Number(process.env.REDIS_PORT || process.env.POST_REDIS_PORT || 6379);
 
-  // Parse command line arguments
-  const args = process.argv.slice(2);
-  let userId = args.find((arg) => !arg.startsWith('--'));
+  let userId = getPositionalArgs(args)[0];
   const isReset = args.includes('--reset') || args.includes('--normal');
 
   console.log('\n================================================================');
@@ -71,9 +116,12 @@ async function main() {
   const maskedUri = mongoUri.replace(/\/\/[^:]+:[^@]+@/, '//***:***@');
   console.log(`\n⏳ Đang kết nối MongoDB: ${maskedUri}`);
   
+  const isLocalHost = /^mongodb:\/\/([^/@]+@)?(localhost|127\.0\.0\.1)(:|\/|\?|$)/i.test(mongoUri);
+  const hasDirectConnection = /[?&]directConnection=/i.test(mongoUri);
   const mongooseInstance = await mongoose.connect(mongoUri, {
     dbName: 'emotion_intelligence_service',
     serverSelectionTimeoutMS: 5000,
+    ...(isLocalHost && !hasDirectConnection ? { directConnection: true } : {}),
   });
   const db = mongooseInstance.connection.db;
   if (!db) {

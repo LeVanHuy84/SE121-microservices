@@ -155,7 +155,7 @@ describe("PostCommandService (Suite 4: TC-POST-01 -> TC-POST-04)", () => {
   // ============================================================
   // TC-POST-02: Tạo bài viết chế độ riêng tư (ONLY_ME)
   // ============================================================
-  it("TC-POST-02: should create private post without POST outbox event, but still emit ANALYSIS event", async () => {
+  it("TC-POST-02: should create private post without POST or ANALYSIS outbox events", async () => {
     const userId = "user-alice";
     const dto: CreatePostDTO = {
       content: "Private healing diary - only for me",
@@ -172,12 +172,8 @@ describe("PostCommandService (Suite 4: TC-POST-01 -> TC-POST-04)", () => {
     );
     expect(postEvent).toBeUndefined();
 
-    // But ANALYSIS is still performed for mental health risk tracking
-    expect(mockOutboxService.createAnalysisEvent).toHaveBeenCalledWith(
-      mockManager,
-      TargetType.POST,
-      expect.anything(),
-    );
+    // ANALYSIS is skipped for ONLY_ME posts
+    expect(mockOutboxService.createAnalysisEvent).not.toHaveBeenCalled();
   });
 
   // ============================================================

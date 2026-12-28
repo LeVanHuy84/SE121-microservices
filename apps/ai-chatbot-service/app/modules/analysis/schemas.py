@@ -128,8 +128,6 @@ class EmotionAggregate(BaseModel):
     # Multimodal VLM specific features
     isSarcasmOrConflict: bool = False
     conflictExplanation: Optional[str] = ""
-    mentalHealthRiskLevel: Optional[str] = "none"
-    suggestedAction: Optional[str] = "NO_ACTION"
 
     content: Optional[str] = ""
     imageUrls: List[str] = Field(default_factory=list)

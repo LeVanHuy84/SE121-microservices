@@ -42,7 +42,7 @@ export class PostCacheService {
 
     const post = await this.postRepo.findOne({
       where: { id: postId },
-      relations: ["postStat"],
+      relations: ["postStat", "postGroupInfo"],
     });
 
     if (!post) return null;
@@ -84,7 +84,7 @@ export class PostCacheService {
     if (missingIds.length > 0) {
       const dbPosts = await this.postRepo.find({
         where: { id: In(missingIds) },
-        relations: ["postStat"],
+        relations: ["postStat", "postGroupInfo"],
       });
 
       const pipeline = this.redis.pipeline();

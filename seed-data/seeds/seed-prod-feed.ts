@@ -5,6 +5,12 @@ import * as dotenv from 'dotenv';
 import * as mongoose from 'mongoose';
 import Redis from 'ioredis';
 import { Client as PgClient } from 'pg';
+import { loadGeneratedUsers } from './generated-users';
+import {
+  ModerationAction,
+  ModerationLabel,
+  Severity,
+} from '../../packages/dtos/src/social/enums/moderation.enum';
 import {
   POST_INDEX,
   PostMapping,
@@ -15,20 +21,23 @@ import {
 } from '../../apps/search-recommendation-service/src/modules/search/user/user.mapping';
 
 const ROOT_DIR = resolve(__dirname, '../..');
-const GENERATED_USERS_FILE = resolve(__dirname, '../data/generated-users.json');
-const DATASET_PATH = resolve(
-  ROOT_DIR,
-  'evaluation/emotion/data/phobert_finetune_merged_dataset_full_results.json',
-);
+const DATASET_PATH = resolve(__dirname, '../data/prod-feed-moderated.json');
 const MUSIC_DATA_PATH = resolve(__dirname, '../data/music-feature.json');
 
-type GeneratedUserRow = {
-  userId: string;
-  email?: string;
-};
-
 interface PhobertSample {
-  input_text: string;
+  sourceIndex: number;
+  content: string;
+  moderation: {
+    action: ModerationAction;
+    label: ModerationLabel;
+    isViolation: boolean;
+    mentalHealthSupport: boolean;
+    confidence: number;
+    violations: { category: string; reason: string }[];
+    maxSeverity: Severity;
+    displayMessage: string;
+    source: string;
+  };
   prediction: {
     dominantEmotion: string;
     primaryEmotion: string;
@@ -50,20 +59,7 @@ interface PhobertResultsFile {
   results: PhobertSample[];
 }
 
-const SEARCH_KEYWORDS = [
-  'tâm lý',
-  'chữa lành',
-  'áp lực học tập',
-  'mệt mỏi',
-  'sinh viên',
-  'âm nhạc',
-  'lo âu',
-  'thư giãn',
-  'đồ án tốt nghiệp',
-  'hạnh phúc',
-];
-
-const DEFAULT_POST_COUNT = 400;
+const DEFAULT_POST_COUNT = 1400;
 const DEFAULT_FEED_ITEMS_PER_USER = 50;
 
 function parseNumericArg(flagName: string, fallback: number): number {
@@ -138,9 +134,40 @@ function resolveHostForRunner(urlOrHost: string, dockerHost: string): string {
   if (urlOrHost === dockerHost) {
     return '127.0.0.1';
   }
-  return urlOrHost
-    .replace(`://${dockerHost}:`, '://127.0.0.1:')
-    .replace(`@${dockerHost}:`, '@127.0.0.1:');
+
+  return urlOrHost.replace(
+    /^([a-z][a-z\d+.-]*:\/\/)([^/?#]+)/i,
+    (original: string, scheme: string, authority: string) => {
+      const hostStart = authority.lastIndexOf('@') + 1;
+      const hostAndPort = authority.slice(hostStart);
+      if (
+        hostAndPort !== dockerHost &&
+        !hostAndPort.startsWith(`${dockerHost}:`)
+      ) {
+        return original;
+      }
+
+      const userInfo = authority.slice(0, hostStart);
+      const port = hostAndPort.slice(dockerHost.length);
+      return `${scheme}${userInfo}127.0.0.1${port}`;
+    },
+  );
+}
+
+function connectMongoForRunner(uri: string, dbName: string) {
+  const resolvedUri = resolveHostForRunner(uri, 'mongodb');
+  const isLoopback =
+    /^mongodb:\/\/(?:[^/?#]*@)?(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?=[/?#]|$)/i.test(
+      resolvedUri,
+    );
+
+  // The replica set advertises Docker DNS, which is unavailable to a host runner.
+  return mongoose
+    .createConnection(resolvedUri, {
+      dbName,
+      ...(isLoopback ? { directConnection: true } : {}),
+    })
+    .asPromise();
 }
 
 function buildRedisConfig(env: Record<string, string>) {
@@ -162,49 +189,23 @@ function chunkArray<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-function loadGeneratedUsers(): GeneratedUserRow[] {
-  if (!fs.existsSync(GENERATED_USERS_FILE)) {
-    throw new Error(
-      `Missing generated-users.json at ${GENERATED_USERS_FILE}. Run seed:clerk first.`,
-    );
-  }
-
-  const content = fs
-    .readFileSync(GENERATED_USERS_FILE, 'utf-8')
-    .replace(/^\uFEFF/, '');
-  const parsed = JSON.parse(content) as unknown;
-
-  if (!Array.isArray(parsed)) {
-    throw new Error('generated-users.json must contain an array of users');
-  }
-
-  const users = (parsed as GeneratedUserRow[]).filter((u) =>
-    Boolean(u?.userId?.trim()),
-  );
-
-  if (users.length === 0) {
-    throw new Error('generated-users.json does not contain any valid userId');
-  }
-
-  return users;
-}
-
 function deterministicPostId(index: number): string {
   return `99999999-9999-4999-8999-${String(index + 1).padStart(12, '0')}`;
 }
 
+const PG_EMOTIONS = new Set([
+  'JOY',
+  'SADNESS',
+  'ANGER',
+  'FEAR',
+  'SURPRISE',
+  'DISGUST',
+  'NEUTRAL',
+]);
+
 function normalizePgEmotion(label?: string): string {
   const normalized = (label || 'neutral').trim().toUpperCase();
-  const allowed = new Set([
-    'JOY',
-    'SADNESS',
-    'ANGER',
-    'FEAR',
-    'SURPRISE',
-    'DISGUST',
-    'NEUTRAL',
-  ]);
-  return allowed.has(normalized) ? normalized : 'NEUTRAL';
+  return PG_EMOTIONS.has(normalized) ? normalized : 'NEUTRAL';
 }
 
 async function main() {
@@ -261,31 +262,53 @@ async function main() {
 
   const users = loadGeneratedUsers();
   const userIds = users.map((u) => u.userId.trim());
-  const effectiveFeedItemsPerUser = Math.min(feedItemsPerUser, numPosts);
-
   console.log('================================================================');
   console.log('  SEED PRODUCTION DATA (GENERATED USERS)');
   console.log('================================================================');
   console.log(`Generated users:     ${userIds.length}`);
   console.log(`Posts to seed:       ${numPosts}`);
-  console.log(`Feed items / user:   ${effectiveFeedItemsPerUser}`);
+  console.log(`Feed items / user:   ${feedItemsPerUser}`);
   console.log(`Reset mode:          ${reset ? 'ON' : 'OFF'}`);
   console.log(`Redis:               ${redisCfg.host}:${redisCfg.port}`);
   console.log(`Elasticsearch:       ${esNode}`);
 
   if (!fs.existsSync(DATASET_PATH)) {
-    throw new Error(`Dataset file not found at: ${DATASET_PATH}`);
+    throw new Error(`Moderated dataset missing at ${DATASET_PATH}. Run prepare-prod-feed-moderation.py first.`);
   }
 
   const parsedDataset = JSON.parse(
     fs.readFileSync(DATASET_PATH, 'utf-8'),
   ) as PhobertResultsFile;
+  if (!Array.isArray(parsedDataset.results)) {
+    throw new Error('Moderated dataset must contain a results array.');
+  }
   const samples = parsedDataset.results.slice(0, numPosts);
 
   if (samples.length < numPosts) {
     throw new Error(
       `Expected at least ${numPosts} samples in dataset, got ${samples.length}`,
     );
+  }
+
+  const sourceIndices = new Set<number>();
+  for (const [index, sample] of samples.entries()) {
+    const moderation = sample?.moderation;
+    if (
+      !Number.isSafeInteger(sample?.sourceIndex) || sample.sourceIndex < 0 ||
+      sourceIndices.has(sample.sourceIndex) ||
+      typeof sample.content !== 'string' || !sample.content.trim() ||
+      !sample.prediction || !moderation ||
+      !Object.values(ModerationAction).includes(moderation.action) ||
+      !Object.values(ModerationLabel).includes(moderation.label) ||
+      !Object.values(Severity).includes(moderation.maxSeverity) ||
+      typeof moderation.source !== 'string' || !moderation.source || moderation.source === 'keyword_only' ||
+      typeof moderation.isViolation !== 'boolean' || typeof moderation.mentalHealthSupport !== 'boolean' ||
+      !Number.isFinite(moderation.confidence) ||
+      !Array.isArray(moderation.violations) || typeof moderation.displayMessage !== 'string'
+    ) {
+      throw new Error(`Missing or invalid moderation at dataset row ${index + 1}.`);
+    }
+    sourceIndices.add(sample.sourceIndex);
   }
 
   const redis = new Redis({
@@ -296,18 +319,13 @@ async function main() {
   await redis.connect();
   console.log('Connected to Redis.');
 
-  const feedConn = await mongoose
-    .createConnection(resolveHostForRunner(feedMongoUri, 'mongodb'), {
-      dbName: 'se121_content_feed',
-    })
-    .asPromise();
+  const feedConn = await connectMongoForRunner(feedMongoUri, 'se121_content_feed');
   console.log('Connected to MongoDB [se121_content_feed].');
 
-  const emotionConn = await mongoose
-    .createConnection(resolveHostForRunner(emotionMongoUri, 'mongodb'), {
-      dbName: 'emotion_intelligence_service',
-    })
-    .asPromise();
+  const emotionConn = await connectMongoForRunner(
+    emotionMongoUri,
+    'emotion_intelligence_service',
+  );
   console.log('Connected to MongoDB [emotion_intelligence_service].');
 
   const feedPg = new PgClient({
@@ -432,8 +450,9 @@ async function main() {
     const now = Date.now();
 
     const snapshotDocs = samples.map((sample, idx) => {
-      const postId = deterministicPostId(idx);
-      const authorId = userIds[idx % userIds.length];
+      const postId = deterministicPostId(sample.sourceIndex);
+      const authorId = userIds[sample.sourceIndex % userIds.length];
+      const moderation = sample.moderation;
       const pred = sample.prediction;
       const dominant = (pred.dominantEmotion || 'neutral').toLowerCase();
       const confidence = pred.confidence || 0.8;
@@ -469,10 +488,7 @@ async function main() {
         postId,
         userId: authorId,
         audience: 'PUBLIC',
-        content:
-          idx < 100
-            ? `${sample.input_text} (${SEARCH_KEYWORDS[idx % SEARCH_KEYWORDS.length]})`
-            : sample.input_text,
+        content: sample.content,
         mediaPreviews: [],
         mediaRemaining: 0,
         emotionFeature: {
@@ -485,9 +501,15 @@ async function main() {
           mentalHealthRiskLevel:
             dominant === 'sadness' && confidence > 0.8 ? 'medium' : 'none',
         },
-        moderationAction: 'ALLOW',
-        hasWarning: false,
-        needsMentalSupport: false,
+        moderation,
+        moderationAction: moderation.action,
+        hasWarning:
+          moderation.action === ModerationAction.ALLOW_WITH_WARNING ||
+          moderation.action === ModerationAction.ALLOW_WITH_SUPPORT,
+        needsMentalSupport:
+          moderation.mentalHealthSupport ||
+          moderation.action === ModerationAction.ALLOW_WITH_SUPPORT,
+        warningReason: moderation.displayMessage || null,
         postCreatedAt,
         stats: {
           reactions,
@@ -505,32 +527,79 @@ async function main() {
       };
     });
 
-    // Upsert into content-feed-service PostgreSQL (posts & post_stats)
+    // Upsert the post, stats and its moderation record in the same transaction.
+    const hiddenPostIds: string[] = [];
     for (const chunk of chunkArray(snapshotDocs, 100)) {
       await feedPg.query('BEGIN');
       try {
         for (const snap of chunk) {
           const pgEmotion = normalizePgEmotion(snap.emotionFeature.label);
-          await feedPg.query(
+          const post = await feedPg.query<{ is_deleted: boolean }>(
             `INSERT INTO posts (
               id, user_id, group_id, feeling, content, media, audience,
-              "mainEmotion", is_deleted, created_at, updated_at
+              "mainEmotion", moderation_action, has_warning, needs_mental_support,
+              warning_reason, is_deleted, created_at, updated_at
             ) VALUES (
               $1::uuid, $2::varchar, NULL, $3, $4, '[]'::jsonb, 'PUBLIC',
-              $5, false, $6, $7
+              $5, $6, $7, $8, $9, $10, $11, $11
             )
             ON CONFLICT (id) DO UPDATE SET
               user_id = EXCLUDED.user_id,
               content = EXCLUDED.content,
               "mainEmotion" = EXCLUDED."mainEmotion",
-              updated_at = EXCLUDED.updated_at`,
+              moderation_action = EXCLUDED.moderation_action,
+              has_warning = EXCLUDED.has_warning,
+              needs_mental_support = EXCLUDED.needs_mental_support,
+              warning_reason = EXCLUDED.warning_reason,
+              is_deleted = posts.is_deleted OR EXCLUDED.is_deleted,
+              updated_at = EXCLUDED.updated_at
+            RETURNING is_deleted`,
             [
               snap.postId,
               snap.userId,
               pgEmotion,
               snap.content,
               pgEmotion,
+              snap.moderationAction,
+              snap.hasWarning,
+              snap.needsMentalSupport,
+              snap.warningReason,
+              snap.moderationAction === ModerationAction.HARD_BLOCK,
               snap.postCreatedAt,
+            ],
+          );
+          if (post.rows[0].is_deleted) hiddenPostIds.push(snap.postId);
+
+          await feedPg.query(
+            `INSERT INTO content_moderations (
+              id, user_id, target_id, target_type, is_violation, action, label,
+              mental_health_support, violations, max_severity, confidence,
+              display_message, created_at
+            ) VALUES (
+              $1::uuid, $2, $1::uuid, 'POST', $3, $4, $5,
+              $6, $7::jsonb, $8, $9, $10, $11
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              user_id = EXCLUDED.user_id,
+              is_violation = EXCLUDED.is_violation,
+              action = EXCLUDED.action,
+              label = EXCLUDED.label,
+              mental_health_support = EXCLUDED.mental_health_support,
+              violations = EXCLUDED.violations,
+              max_severity = EXCLUDED.max_severity,
+              confidence = EXCLUDED.confidence,
+              display_message = EXCLUDED.display_message`,
+            [
+              snap.postId,
+              snap.userId,
+              snap.moderation.isViolation,
+              snap.moderationAction,
+              snap.moderation.label,
+              snap.needsMentalSupport,
+              JSON.stringify(snap.moderation.violations),
+              snap.moderation.maxSeverity,
+              snap.moderation.confidence,
+              snap.warningReason,
               snap.postCreatedAt,
             ],
           );
@@ -569,11 +638,52 @@ async function main() {
         throw err;
       }
     }
-    console.log(`Upserted ${snapshotDocs.length} posts & post_stats in PostgreSQL.`);
+    console.log(`Upserted ${snapshotDocs.length} posts, stats & moderation records in PostgreSQL.`);
+
+    const hiddenPosts = new Set(hiddenPostIds);
+    const visibleSnapshots = snapshotDocs.filter((post) => !hiddenPosts.has(post.postId));
+    const effectiveFeedItemsPerUser = Math.min(feedItemsPerUser, visibleSnapshots.length);
+
+    if (hiddenPostIds.length) {
+      // Remove copies that may have been published by a seed run before moderation.
+      const filter = { postId: { $in: hiddenPostIds } };
+      await Promise.all([
+        postSnapshotCol.deleteMany(filter),
+        feedItemCol.deleteMany(filter),
+        feedConn.collection('share_snapshots').deleteMany(filter),
+      ]);
+      if (await elasticClient.indices.exists({ index: POST_INDEX })) {
+        const deleted = await elasticClient.deleteByQuery({
+          index: POST_INDEX,
+          query: { ids: { values: hiddenPostIds } },
+          refresh: true,
+        });
+        if (deleted.timed_out || deleted.failures?.length) {
+          throw new Error('Failed to remove hidden posts from Elasticsearch.');
+        }
+      }
+      for (const ids of chunkArray(hiddenPostIds, 250)) {
+        const pipeline = redis.pipeline();
+        pipeline.zrem('post:score', ...ids);
+        pipeline.zrem('post:fresh', ...ids);
+        for (const emotion of PG_EMOTIONS) {
+          pipeline.zrem(`post:emotion:${emotion.toLowerCase()}:score`, ...ids);
+          pipeline.zrem(`post:score:emotion:${emotion.toLowerCase()}`, ...ids);
+        }
+        for (const id of ids) {
+          pipeline.del(`post:rank:${id}`, `post:meta:${id}`, `post:engagement:${id}`, `cache:post:${id}`, `emotion:post:${id}`, `share:post:${id}`);
+        }
+        const replies = await pipeline.exec();
+        if (!replies || replies.some(([error]) => error)) {
+          throw new Error('Failed to remove hidden posts from Redis.');
+        }
+      }
+      console.log(`Excluded ${hiddenPostIds.length} hidden posts from feed, trending & search.`);
+    }
 
     // Upsert into MongoDB post_snapshots
     const snapshotMap = new Map<string, mongoose.Types.ObjectId>();
-    for (const chunk of chunkArray(snapshotDocs, 250)) {
+    for (const chunk of chunkArray(visibleSnapshots, 250)) {
       await postSnapshotCol.bulkWrite(
         chunk.map((snap) => ({
           updateOne: {
@@ -589,6 +699,7 @@ async function main() {
                 moderationAction: snap.moderationAction,
                 hasWarning: snap.hasWarning,
                 needsMentalSupport: snap.needsMentalSupport,
+                warningReason: snap.warningReason,
                 postCreatedAt: snap.postCreatedAt,
                 stats: snap.stats,
                 updatedAt: snap.updatedAt,
@@ -608,18 +719,18 @@ async function main() {
 
     const storedSnapshots = await postSnapshotCol
       .find(
-        { postId: { $in: snapshotDocs.map((s) => s.postId) } },
+        { postId: { $in: visibleSnapshots.map((s) => s.postId) } },
         { projection: { _id: 1, postId: 1 } },
       )
       .toArray();
     for (const doc of storedSnapshots) {
       snapshotMap.set(String(doc.postId), doc._id as mongoose.Types.ObjectId);
     }
-    console.log(`Upserted ${snapshotDocs.length} post_snapshots in MongoDB.`);
+    console.log(`Upserted ${visibleSnapshots.length} post_snapshots in MongoDB.`);
 
     // 3. Prewarm Redis Trending ZSETs and Hashes
     console.log('\nPrewarming Redis Trending ZSETs & Hashes...');
-    for (const chunk of chunkArray(snapshotDocs, 250)) {
+    for (const chunk of chunkArray(visibleSnapshots, 250)) {
       const pipeline = redis.pipeline();
       for (const snap of chunk) {
         const postId = snap.postId;
@@ -630,6 +741,7 @@ async function main() {
         );
 
         pipeline.zadd('post:score', trendingScore, postId);
+        pipeline.del(`cache:post:${postId}`);
         pipeline.hset(`post:rank:${postId}`, {
           label: dominant,
           scores: JSON.stringify(snap.emotionFeature.scores),
@@ -641,8 +753,8 @@ async function main() {
               : 'NONE',
           mentalHealthRiskLevel: snap.emotionFeature.mentalHealthRiskLevel,
           authorId: snap.userId,
-          moderationAction: 'ALLOW',
-          needsMentalSupport: 'false',
+          moderationAction: snap.moderationAction,
+          needsMentalSupport: String(snap.needsMentalSupport),
         });
         pipeline.expire(`post:rank:${postId}`, 86400 * 30);
 
@@ -667,7 +779,7 @@ async function main() {
       }
       await pipeline.exec();
     }
-    console.log(`Prewarmed ${snapshotDocs.length} trending posts in Redis.`);
+    console.log(`Prewarmed ${visibleSnapshots.length} trending posts in Redis.`);
 
     // 4. Personal Feed (feed_items) for generated users
     console.log('\nSeeding personal feed_items for generated users...');
@@ -691,9 +803,9 @@ async function main() {
 
     for (let u = 0; u < userIds.length; u++) {
       const userId = userIds[u];
-      const maxStart = Math.max(0, snapshotDocs.length - effectiveFeedItemsPerUser);
+      const maxStart = Math.max(0, visibleSnapshots.length - effectiveFeedItemsPerUser);
       const startIdx = maxStart > 0 ? (u * 11) % maxStart : 0;
-      const userSnapshots = snapshotDocs.slice(
+      const userSnapshots = visibleSnapshots.slice(
         startIdx,
         startIdx + effectiveFeedItemsPerUser,
       );
@@ -900,7 +1012,7 @@ async function main() {
 
     // 7. Index posts & users into Elasticsearch
     console.log(
-      `\nIndexing ${snapshotDocs.length} posts and active users into Elasticsearch at ${esNode}...`,
+      `\nIndexing ${visibleSnapshots.length} posts and active users into Elasticsearch at ${esNode}...`,
     );
 
     const ensureElasticIndex = async (
@@ -954,7 +1066,7 @@ async function main() {
     );
     await bulkIndexElastic(
       POST_INDEX,
-      snapshotDocs.map((snap) => ({
+      visibleSnapshots.map((snap) => ({
         id: snap.postId,
         userId: snap.userId,
         groupId: null,
@@ -963,7 +1075,7 @@ async function main() {
         createdAt: snap.postCreatedAt,
       })),
     );
-    console.log(`Indexed ${snapshotDocs.length} posts into Elasticsearch [${POST_INDEX}].`);
+    console.log(`Indexed ${visibleSnapshots.length} posts into Elasticsearch [${POST_INDEX}].`);
 
     const userRows = await userSocialPg.query<{
       id: string;
@@ -1017,7 +1129,7 @@ async function main() {
 
     console.log('\n================================================================');
     console.log('  SEED PRODUCTION FEED HOAN TAT!');
-    console.log(`  - ${snapshotDocs.length} Posts & Post Snapshots (PG + Mongo + Redis Trending + ES)`);
+    console.log(`  - ${snapshotDocs.length} Posts with moderation records (${visibleSnapshots.length} visible)`);
     console.log(`  - ${userElasticDocs.length} Users indexed in Elasticsearch [${USER_INDEX}]`);
     console.log(`  - ${feedItemDocs.length} Personal Feed Items (${userIds.length} generated users)`);
     console.log(`  - ${userIds.length} Emotion Profiles & Snapshots`);
