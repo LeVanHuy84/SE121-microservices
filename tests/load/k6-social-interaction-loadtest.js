@@ -68,7 +68,7 @@ export const options = {
 const BASE_URL = __ENV.TARGET_URL || 'http://api-gateway:4000';
 const NUM_TEST_USERS = __ENV.NUM_USERS ? parseInt(__ENV.NUM_USERS, 10) : 350;
 
-const REACTION_TYPES = ['LIKE', 'LOVE', 'SADNESS', 'ANGER', 'FEAR', 'JOY', 'DISGUST'];
+const REACTION_TYPES = ['LIKE', 'LOVE', 'HAHA', 'WOW', 'SAD', 'ANGRY'];
 const SAMPLE_COMMENTS = [
   'Đồng cảm với bạn!',
   'Bài viết rất hay và ý nghĩa ❤️',
@@ -77,16 +77,39 @@ const SAMPLE_COMMENTS = [
   'Cảm ơn bạn đã chia sẻ câu chuyện này.',
 ];
 
-// Fallback seed post UUIDs in case feed discovery has cold cache
-const FALLBACK_POST_IDS = [
-  'a0000000-0000-0000-0000-000000000001',
-  'a0000000-0000-0000-0000-000000000002',
-  'a0000000-0000-0000-0000-000000000003',
-  'a0000000-0000-0000-0000-000000000004',
-  'a0000000-0000-0000-0000-000000000005',
-];
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export default function () {
+export function setup() {
+  const discoveryUser = `load_setup_${Date.now()}`;
+  const res = http.get(`${BASE_URL}/api/v1/feeds/trending?limit=100`, {
+    headers: {
+      'Content-Type': 'application/json',
+      'x-mock-user-id': discoveryUser,
+      'Authorization': `Bearer mock_user_${discoveryUser}`,
+    },
+    tags: { name: '00_SetupDiscoverPosts' },
+  });
+
+  if (res.status !== 200) {
+    throw new Error(`setup() failed to fetch trending posts: HTTP ${res.status}`);
+  }
+
+  const body = res.json();
+  const items = body.items || (Array.isArray(body.data) ? body.data : body.data?.items) || [];
+  const postIds = items
+    .filter((entry) => !entry.type || entry.type === 'POST')
+    .map((entry) => entry.item?.postId || entry.postId || entry.id)
+    .filter((id) => typeof id === 'string' && UUID_V4_RE.test(id));
+
+  if (postIds.length === 0) {
+    throw new Error('setup() found 0 valid UUID v4 POST IDs from /api/v1/feeds/trending');
+  }
+
+  console.log(`[setup] Loaded ${postIds.length} valid UUID v4 POST IDs for LT-03`);
+  return { postIds };
+}
+
+export default function (data) {
   const vuId = (__VU && __VU > 0) ? __VU : 1;
   const userNum = ((vuId - 1) % NUM_TEST_USERS) + 1;
   const userId = `load_user_${userNum}`;
@@ -97,28 +120,10 @@ export default function () {
     'Authorization': `Bearer mock_user_${userId}`,
   };
 
-  // 1. Discover active post IDs from Trending Feed
-  let targetPostId = FALLBACK_POST_IDS[vuId % FALLBACK_POST_IDS.length];
-  const feedRes = http.get(`${BASE_URL}/api/v1/feeds/trending?limit=5`, {
-    headers,
-    tags: { name: '01_DiscoverPosts' },
-  });
-
-  if (feedRes.status === 200) {
-    try {
-      const body = feedRes.json();
-      const items = body.items || (Array.isArray(body.data) ? body.data : body.data?.items) || [];
-      if (items.length > 0) {
-        const picked = items[Math.floor(Math.random() * items.length)];
-        const discoveredId = picked.item?.postId || picked.postId || picked.id;
-        if (discoveredId) {
-          targetPostId = discoveredId;
-        }
-      }
-    } catch (e) {
-      // Use fallback post ID
-    }
-  }
+  // Pick directly from the real UUID v4 POST pool discovered in setup()
+  // so LT-03 measures pure Reaction/Comment engagement without trending read noise.
+  const postIds = data.postIds;
+  const targetPostId = postIds[Math.floor(Math.random() * postIds.length)];
 
   // 2. Perform 60% Reaction / 40% Comment action
   const isReaction = Math.random() < 0.6;
@@ -147,7 +152,8 @@ export default function () {
   } else {
     const commentContent = SAMPLE_COMMENTS[Math.floor(Math.random() * SAMPLE_COMMENTS.length)];
     const payload = JSON.stringify({
-      postId: targetPostId,
+      rootId: targetPostId,
+      rootType: 'POST',
       content: `${commentContent} [u:${userNum}]`,
     });
 

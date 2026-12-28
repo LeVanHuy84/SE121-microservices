@@ -8,6 +8,11 @@ export interface RetrievalBatch {
   scoreVersion: string;
 }
 
+export interface ViewerEmbeddingInput {
+  embedding?: number[] | null;
+  queryEmbedding?: number[] | null;
+}
+
 @Injectable()
 export class CandidateRetrievalService {
   constructor(private readonly repository: RecommendationStateRepository) {}
@@ -16,6 +21,7 @@ export class CandidateRetrievalService {
     viewerId: string,
     offset: number,
     size: number,
+    viewerProfile?: ViewerEmbeddingInput | null,
   ): Promise<RetrievalBatch> {
     const safeOffset = Math.max(0, offset);
     const safeSize = Math.max(1, size);
@@ -23,9 +29,10 @@ export class CandidateRetrievalService {
 
     const rows = await this.repository.searchSemanticCandidates(
       viewerId,
-      [], // We pass empty vector as placeholder; actual embedding retrieval is handled inside repository
+      viewerProfile?.embedding || [],
       requestLimit,
-      Math.max(requestLimit * 3, safeSize * 3),
+      requestLimit,
+      viewerProfile?.queryEmbedding || null,
     );
     const pageRows = rows.slice(safeOffset, safeOffset + safeSize + 1);
 
@@ -35,11 +42,14 @@ export class CandidateRetrievalService {
         candidateId: String(row.candidateId),
         candidateProfileText: row.candidateProfileText,
         retrievalScore: Number(row.retrievalScore || 0.0),
-        embedding: row.embedding,
+        ...(typeof row.modelCosSim === 'number'
+          ? { modelCosSim: row.modelCosSim }
+          : {}),
+        ...(Array.isArray(row.embedding) ? { embedding: row.embedding } : {}),
         source: 'semantic_online',
       })),
       hasNext: pageRows.length > safeSize,
-      scoreVersion: 'recommendation-query-pipeline-v1',
+      scoreVersion: 'recommendation-query-pipeline-v2',
     };
   }
 

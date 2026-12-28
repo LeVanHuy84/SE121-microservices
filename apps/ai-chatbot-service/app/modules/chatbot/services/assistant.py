@@ -12,6 +12,7 @@ from app.core.metrics import (
     record_empty_reply,
     record_token_usage,
     record_truncation,
+    record_ttft,
     record_turn_latency,
 )
 from app.core.settings import settings
@@ -864,6 +865,7 @@ class RespondCommand:
         request_id = str(uuid4())
 
         turn = await self._prepare_turn(request, started_at, request_id)
+        prepared_at = time.perf_counter()
         if turn.guard_data is None:
             turn.guard_data = await self._read_friends(turn)
             if turn.guard_data is not None:
@@ -881,10 +883,10 @@ class RespondCommand:
             final_data = self._finalize_stream_data(
                 turn.guard_data, request_id, started_at, request, conv_id=turn.conv_id
             )
-            record_turn_latency(
-                time.perf_counter() - started_at,
-                scenario=turn.guard_intent or "guard",
-            )
+            elapsed = time.perf_counter() - started_at
+            guard_scenario = turn.guard_intent or "guard"
+            record_ttft(elapsed, scenario=guard_scenario)
+            record_turn_latency(elapsed, scenario=guard_scenario)
             yield final_data
             return
 
@@ -898,11 +900,18 @@ class RespondCommand:
         full_reply_parts: list[str] = []
         stream_model = settings.LLM_MODEL_NAME
         stream_provider = "openai-compatible"
+        ttft_seconds: float | None = None
+        collected_tool_calls: list[ToolCallInfo] = []
+
+        def _mark_ttft(scenario: str = "stream") -> None:
+            nonlocal ttft_seconds
+            if ttft_seconds is None:
+                ttft_seconds = time.perf_counter() - started_at
+                record_ttft(ttft_seconds, scenario=scenario)
 
         try:
             tools_for_stream = turn.active_tools if turn.supports_tools else None
             first_yield = True
-            collected_tool_calls: list[ToolCallInfo] = []
             filter_stream = ActionFenceStreamFilter()
             tool_markup = ToolMarkupFilter()
 
@@ -937,6 +946,8 @@ class RespondCommand:
                             if buffer_pass1:
                                 pass1_buffered_chunks.append(filtered_text)
                             else:
+                                if first_yield:
+                                    _mark_ttft("stream")
                                 yield AssistantRespondData(
                                     reply=filtered_text,
                                     sources=sources if first_yield else [],
@@ -962,6 +973,8 @@ class RespondCommand:
                     full_reply_parts.clear()
                 else:
                     for buffered_text in pass1_buffered_chunks:
+                        if first_yield:
+                            _mark_ttft("stream_buffered")
                         yield AssistantRespondData(
                             reply=buffered_text,
                             sources=sources if first_yield else [],
@@ -1024,6 +1037,8 @@ class RespondCommand:
                                 emit_meta = (
                                     first_yield or not post_tool_metadata_emitted
                                 )
+                                if first_yield:
+                                    _mark_ttft("stream_tool")
                                 yield AssistantRespondData(
                                     reply=filtered_text,
                                     sources=sources if first_yield else [],
@@ -1091,6 +1106,8 @@ class RespondCommand:
                     )
                     else (stream_proposals if stream_proposals else [])
                 )
+                if first_yield:
+                    _mark_ttft("stream")
                 yield AssistantRespondData(
                     reply=trailing_text,
                     sources=sources if first_yield else [],
@@ -1210,9 +1227,20 @@ class RespondCommand:
             conv_id=turn.conv_id,
             session_emotional_state=turn.session_emotional_state,
         )
+        total_seconds = time.perf_counter() - started_at
         record_turn_latency(
-            time.perf_counter() - started_at,
+            total_seconds,
             scenario="fallback" if is_empty_fallback else "answer",
+        )
+        logger.info(
+            "assistant.stream.timing requestId=%s mode=%s prepareMs=%.1f ttftMs=%.1f totalMs=%.1f toolCalls=%d fallback=%s",
+            request_id,
+            getattr(turn, "turn_mode", "unknown"),
+            (prepared_at - started_at) * 1000,
+            (ttft_seconds * 1000) if ttft_seconds is not None else -1.0,
+            total_seconds * 1000,
+            len(collected_tool_calls),
+            is_empty_fallback,
         )
         if is_blocked:
             yield AssistantRespondData(

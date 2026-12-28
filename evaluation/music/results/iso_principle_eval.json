@@ -1,0 +1,472 @@
+{
+  "catalog_source": "data\\splits\\test.csv",
+  "catalog_size": 386,
+  "alpha": 0.4,
+  "window_range": 0.15,
+  "top_k": 5,
+  "scenarios": [
+    {
+      "id": "STRESS_VECTOR",
+      "label": "Căng thẳng / lo âu (vector 7 cảm xúc)",
+      "user_va": [
+        0.235,
+        0.615
+      ],
+      "classified_state": "STRESS",
+      "base_va": [
+        0.6,
+        0.3
+      ],
+      "target_va": [
+        0.381,
+        0.489
+      ],
+      "in_window_count": 102,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.3825,
+        0.4825
+      ],
+      "mae_v_to_target": 0.0137,
+      "mae_a_to_target": 0.0065,
+      "mean_dist_to_target": 0.0174,
+      "iso_jump_from_user": 0.1987,
+      "direct_happy_jump_from_user": 0.574,
+      "progress_toward_base_pct": 41.05,
+      "top_track_ids": [
+        "deam_22",
+        "deam_353",
+        "deam_44",
+        "deam_1505",
+        "pmemo_968"
+      ]
+    },
+    {
+      "id": "STRESS_HIGH_RISK",
+      "label": "Căng thẳng (ghi đè HIGH_RISK)",
+      "user_va": [
+        0.34,
+        0.42
+      ],
+      "classified_state": "STRESS",
+      "base_va": [
+        0.6,
+        0.3
+      ],
+      "target_va": [
+        0.444,
+        0.372
+      ],
+      "in_window_count": 125,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.45,
+        0.3725
+      ],
+      "mae_v_to_target": 0.0136,
+      "mae_a_to_target": 0.0081,
+      "mean_dist_to_target": 0.0168,
+      "iso_jump_from_user": 0.1204,
+      "direct_happy_jump_from_user": 0.5576,
+      "progress_toward_base_pct": 41.69,
+      "top_track_ids": [
+        "deam_1347",
+        "deam_1449",
+        "pmemo_63",
+        "pmemo_279",
+        "deam_1115"
+      ]
+    },
+    {
+      "id": "ANGRY_VECTOR",
+      "label": "Tức giận / bức xúc (vector 7 cảm xúc)",
+      "user_va": [
+        0.195,
+        0.8
+      ],
+      "classified_state": "ANGRY",
+      "base_va": [
+        0.5,
+        0.4
+      ],
+      "target_va": [
+        0.317,
+        0.64
+      ],
+      "in_window_count": 33,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.3475,
+        0.6375
+      ],
+      "mae_v_to_target": 0.0305,
+      "mae_a_to_target": 0.0205,
+      "mean_dist_to_target": 0.0388,
+      "iso_jump_from_user": 0.2233,
+      "direct_happy_jump_from_user": 0.6024,
+      "progress_toward_base_pct": 43.83,
+      "top_track_ids": [
+        "deam_1788",
+        "deam_1054",
+        "deam_1055",
+        "deam_985",
+        "pmemo_796"
+      ]
+    },
+    {
+      "id": "SAD_VECTOR_ACTUAL",
+      "label": "Thuần buồn qua vector (kiểm tra biên phân lớp)",
+      "user_va": [
+        0.18,
+        0.34
+      ],
+      "classified_state": "STRESS",
+      "base_va": [
+        0.6,
+        0.3
+      ],
+      "target_va": [
+        0.348,
+        0.324
+      ],
+      "in_window_count": 105,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.3425,
+        0.3175
+      ],
+      "mae_v_to_target": 0.0129,
+      "mae_a_to_target": 0.0123,
+      "mean_dist_to_target": 0.0209,
+      "iso_jump_from_user": 0.1645,
+      "direct_happy_jump_from_user": 0.7347,
+      "progress_toward_base_pct": 38.75,
+      "top_track_ids": [
+        "deam_1994",
+        "deam_698",
+        "deam_1737",
+        "deam_370",
+        "deam_1103"
+      ]
+    },
+    {
+      "id": "SAD_DIRECT_VA",
+      "label": "Buồn bã sâu (tọa độ V-A trực tiếp)",
+      "user_va": [
+        0.15,
+        0.25
+      ],
+      "classified_state": "SAD",
+      "base_va": [
+        0.7,
+        0.4
+      ],
+      "target_va": [
+        0.37,
+        0.31
+      ],
+      "in_window_count": 104,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.3582,
+        0.3141
+      ],
+      "mae_v_to_target": 0.0188,
+      "mae_a_to_target": 0.0139,
+      "mean_dist_to_target": 0.0253,
+      "iso_jump_from_user": 0.2182,
+      "direct_happy_jump_from_user": 0.8112,
+      "progress_toward_base_pct": 38.14,
+      "top_track_ids": [
+        "deam_1994",
+        "deam_1803",
+        "deam_370",
+        "deam_698",
+        "pmemo_530"
+      ]
+    },
+    {
+      "id": "CALM_DIRECT_VA",
+      "label": "Bình ổn / thư giãn (tọa độ V-A trực tiếp)",
+      "user_va": [
+        0.7,
+        0.3
+      ],
+      "classified_state": "CALM",
+      "base_va": [
+        0.6,
+        0.5
+      ],
+      "target_va": [
+        0.66,
+        0.38
+      ],
+      "in_window_count": 56,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.6425,
+        0.39
+      ],
+      "mae_v_to_target": 0.0185,
+      "mae_a_to_target": 0.019,
+      "mean_dist_to_target": 0.0287,
+      "iso_jump_from_user": 0.1079,
+      "direct_happy_jump_from_user": 0.4528,
+      "progress_toward_base_pct": 46.92,
+      "top_track_ids": [
+        "pmemo_40",
+        "deam_81",
+        "pmemo_810",
+        "deam_317",
+        "deam_1394"
+      ]
+    },
+    {
+      "id": "NEUTRAL_COLD_START",
+      "label": "Trung tính / người dùng mới",
+      "user_va": [
+        0.5,
+        0.5
+      ],
+      "classified_state": "NEUTRAL",
+      "base_va": [
+        0.55,
+        0.5
+      ],
+      "target_va": [
+        0.52,
+        0.5
+      ],
+      "in_window_count": 150,
+      "top_k": 5,
+      "top_k_mean_va": [
+        0.5175,
+        0.5
+      ],
+      "mae_v_to_target": 0.0065,
+      "mae_a_to_target": 0.01,
+      "mean_dist_to_target": 0.0127,
+      "iso_jump_from_user": 0.0208,
+      "direct_happy_jump_from_user": 0.382,
+      "progress_toward_base_pct": 31.02,
+      "top_track_ids": [
+        "deam_1699",
+        "deam_1575",
+        "deam_1252",
+        "deam_1285",
+        "deam_1862"
+      ]
+    }
+  ],
+  "trajectories_3_steps": {
+    "STRESS": {
+      "start_va": [
+        0.235,
+        0.615
+      ],
+      "base_va": [
+        0.6,
+        0.3
+      ],
+      "initial_dist_to_base": 0.4821,
+      "steps": [
+        {
+          "step": 1,
+          "from_va": [
+            0.235,
+            0.615
+          ],
+          "target_va": [
+            0.381,
+            0.489
+          ],
+          "recommended_mean_va": [
+            0.3825,
+            0.4825
+          ],
+          "in_window_count": 102,
+          "dist_to_base": 0.2839,
+          "reduction_from_start_pct": 41.11
+        },
+        {
+          "step": 2,
+          "from_va": [
+            0.3825,
+            0.4825
+          ],
+          "target_va": [
+            0.4695,
+            0.4095
+          ],
+          "recommended_mean_va": [
+            0.4625,
+            0.405
+          ],
+          "in_window_count": 128,
+          "dist_to_base": 0.173,
+          "reduction_from_start_pct": 64.12
+        },
+        {
+          "step": 3,
+          "from_va": [
+            0.4625,
+            0.405
+          ],
+          "target_va": [
+            0.5175,
+            0.363
+          ],
+          "recommended_mean_va": [
+            0.5225,
+            0.3575
+          ],
+          "in_window_count": 108,
+          "dist_to_base": 0.0965,
+          "reduction_from_start_pct": 79.98
+        }
+      ]
+    },
+    "ANGRY": {
+      "start_va": [
+        0.195,
+        0.8
+      ],
+      "base_va": [
+        0.5,
+        0.4
+      ],
+      "initial_dist_to_base": 0.503,
+      "steps": [
+        {
+          "step": 1,
+          "from_va": [
+            0.195,
+            0.8
+          ],
+          "target_va": [
+            0.317,
+            0.64
+          ],
+          "recommended_mean_va": [
+            0.3475,
+            0.6375
+          ],
+          "in_window_count": 33,
+          "dist_to_base": 0.2822,
+          "reduction_from_start_pct": 43.89
+        },
+        {
+          "step": 2,
+          "from_va": [
+            0.3475,
+            0.6375
+          ],
+          "target_va": [
+            0.4085,
+            0.5425
+          ],
+          "recommended_mean_va": [
+            0.42,
+            0.54
+          ],
+          "in_window_count": 98,
+          "dist_to_base": 0.1612,
+          "reduction_from_start_pct": 67.94
+        },
+        {
+          "step": 3,
+          "from_va": [
+            0.42,
+            0.54
+          ],
+          "target_va": [
+            0.452,
+            0.484
+          ],
+          "recommended_mean_va": [
+            0.455,
+            0.48
+          ],
+          "in_window_count": 137,
+          "dist_to_base": 0.0918,
+          "reduction_from_start_pct": 81.75
+        }
+      ]
+    },
+    "SAD_DIRECT": {
+      "start_va": [
+        0.15,
+        0.25
+      ],
+      "base_va": [
+        0.7,
+        0.4
+      ],
+      "initial_dist_to_base": 0.5701,
+      "steps": [
+        {
+          "step": 1,
+          "from_va": [
+            0.15,
+            0.25
+          ],
+          "target_va": [
+            0.37,
+            0.31
+          ],
+          "recommended_mean_va": [
+            0.3582,
+            0.3141
+          ],
+          "in_window_count": 104,
+          "dist_to_base": 0.3524,
+          "reduction_from_start_pct": 38.18
+        },
+        {
+          "step": 2,
+          "from_va": [
+            0.3582,
+            0.3141
+          ],
+          "target_va": [
+            0.4949,
+            0.3485
+          ],
+          "recommended_mean_va": [
+            0.4875,
+            0.3525
+          ],
+          "in_window_count": 102,
+          "dist_to_base": 0.2177,
+          "reduction_from_start_pct": 61.81
+        },
+        {
+          "step": 3,
+          "from_va": [
+            0.4875,
+            0.3525
+          ],
+          "target_va": [
+            0.5725,
+            0.3715
+          ],
+          "recommended_mean_va": [
+            0.5575,
+            0.37
+          ],
+          "in_window_count": 92,
+          "dist_to_base": 0.1456,
+          "reduction_from_start_pct": 74.46
+        }
+      ]
+    }
+  },
+  "edge_case_finding": {
+    "pure_sadness_va": [
+      0.1,
+      0.3
+    ],
+    "classified_state": "STRESS",
+    "note": "Do EMOTION_WEIGHTS gán arousal >= 0.30 cho mọi cảm xúc và EmotionStateService kiểm tra arousal < 0.30 (nghiêm ngặt), nên vector 7 cảm xúc thuần sadness vẫn rơi vào STRESS thay vì SAD."
+  }
+}

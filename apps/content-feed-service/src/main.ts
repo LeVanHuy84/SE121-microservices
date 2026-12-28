@@ -46,8 +46,19 @@ async function ensureKafkaTopics() {
 }
 
 async function bootstrap() {
-  // Ensure required Kafka topics are created to avoid connection exceptions
-  await ensureKafkaTopics();
+  const serviceRole = (process.env.SERVICE_ROLE || "all").toLowerCase();
+  if (!["all", "api", "worker"].includes(serviceRole)) {
+    throw new Error(
+      `Invalid SERVICE_ROLE="${serviceRole}". Expected "all", "api", or "worker".`,
+    );
+  }
+  const runApi = serviceRole === "all" || serviceRole === "api";
+  const runWorker = serviceRole === "all" || serviceRole === "worker";
+
+  // Ensure required Kafka topics are created only when running Kafka consumers.
+  if (runWorker) {
+    await ensureKafkaTopics();
+  }
 
   const app = await NestFactory.create(AppModule, {
     logger: new StructuredLoggerService("content-feed-service"),
@@ -60,91 +71,101 @@ async function bootstrap() {
     new RpcMetricsInterceptor("content-feed-service"),
   );
 
-  // 1) TCP Microservice for API Gateway communication
-  app.connectMicroservice<MicroserviceOptions>(
-    {
-      transport: Transport.TCP,
-      options: {
-        host: "0.0.0.0",
-        port: parseInt(process.env.PORT || "4002", 10),
+  if (runApi) {
+    // 1) TCP Microservice for API Gateway communication
+    app.connectMicroservice<MicroserviceOptions>(
+      {
+        transport: Transport.TCP,
+        options: {
+          host: "0.0.0.0",
+          port: parseInt(process.env.PORT || "4002", 10),
+        },
       },
-    },
-    { inheritAppConfig: true },
-  );
+      { inheritAppConfig: true },
+    );
 
-  // 2) Redis Microservice if needed by post controllers
-  app.connectMicroservice<MicroserviceOptions>(
-    {
-      transport: Transport.REDIS,
-      options: {
-        port: parseInt(process.env.REDIS_PORT || "6379", 10),
-        host: process.env.REDIS_HOST || "localhost",
+    // 2) Redis Microservice if needed by post controllers
+    app.connectMicroservice<MicroserviceOptions>(
+      {
+        transport: Transport.REDIS,
+        options: {
+          port: parseInt(process.env.REDIS_PORT || "6379", 10),
+          host: process.env.REDIS_HOST || "localhost",
+        },
       },
-    },
-    { inheritAppConfig: true },
-  );
+      { inheritAppConfig: true },
+    );
+  }
 
-  // 3) RabbitMQ Microservice for Realtime Notifications Queue
-  app.connectMicroservice<MicroserviceOptions>(
-    {
-      transport: Transport.RMQ,
-      options: {
-        urls: [
-          `amqp://${process.env.RABBITMQ_USER || "guest"}:${process.env.RABBITMQ_PASS || "guest"}` +
-            `@${process.env.RABBITMQ_HOST || "localhost"}:${process.env.RABBITMQ_PORT || "5672"}`,
-        ],
-        queue: process.env.RABBITMQ_QUEUE || "create_notification_queue",
-        queueOptions: {
-          durable: true,
+  if (runWorker) {
+    // 3) RabbitMQ Microservice for Realtime Notifications Queue
+    app.connectMicroservice<MicroserviceOptions>(
+      {
+        transport: Transport.RMQ,
+        options: {
+          urls: [
+            `amqp://${process.env.RABBITMQ_USER || "guest"}:${process.env.RABBITMQ_PASS || "guest"}` +
+              `@${process.env.RABBITMQ_HOST || "localhost"}:${process.env.RABBITMQ_PORT || "5672"}`,
+          ],
+          queue: process.env.RABBITMQ_QUEUE || "create_notification_queue",
+          queueOptions: {
+            durable: true,
+          },
+          noAck: false,
         },
-        noAck: false,
       },
-    },
-    { inheritAppConfig: true },
-  );
+      { inheritAppConfig: true },
+    );
 
-  // 4) Kafka Microservice for cross-domain Async Event Patterns
-  const kafkaFromBeginning = process.env.KAFKA_FROM_BEGINNING === "true";
-  app.connectMicroservice<MicroserviceOptions>(
-    {
-      transport: Transport.KAFKA,
-      options: {
-        client: {
-          brokers: (process.env.KAFKA_BROKERS || "localhost:9092").split(","),
-          clientId: process.env.KAFKA_CLIENT_ID || "content-feed-service",
+    // 4) Kafka Microservice for cross-domain Async Event Patterns
+    const kafkaFromBeginning = process.env.KAFKA_FROM_BEGINNING === "true";
+    app.connectMicroservice<MicroserviceOptions>(
+      {
+        transport: Transport.KAFKA,
+        options: {
+          client: {
+            brokers: (process.env.KAFKA_BROKERS || "localhost:9092").split(","),
+            clientId: process.env.KAFKA_CLIENT_ID || "content-feed-service",
+          },
+          consumer: {
+            groupId: process.env.KAFKA_GROUP_ID
+              ? `${process.env.KAFKA_GROUP_ID}-content-feed`
+              : "content-feed-service-group",
+            sessionTimeout: 10000,
+            heartbeatInterval: 3000,
+          },
+          subscribe: {
+            fromBeginning: kafkaFromBeginning,
+          },
+          run: {
+            autoCommit: false,
+            eachBatchAutoResolve: false,
+          },
+          commitAfterFunctionCompleted: false,
         },
-        consumer: {
-          groupId: process.env.KAFKA_GROUP_ID
-            ? `${process.env.KAFKA_GROUP_ID}-content-feed`
-            : "content-feed-service-group",
-          sessionTimeout: 10000,
-          heartbeatInterval: 3000,
-        },
-        subscribe: {
-          fromBeginning: kafkaFromBeginning,
-        },
-        run: {
-          autoCommit: false,
-          eachBatchAutoResolve: false,
-        },
-        commitAfterFunctionCompleted: false,
       },
-    },
-    { inheritAppConfig: true },
-  );
+      { inheritAppConfig: true },
+    );
+  }
 
   // Start all connected microservices
   await app.startAllMicroservices();
 
-  // Listen HTTP on 4200 (Media upload gateway target)
-  const httpPort = parseInt(process.env.HTTP_PORT || "4200", 10);
-  await app.listen(httpPort);
-
-  console.log(`[Content Feed Service] Hybrid Application Started.`);
-  console.log(` - HTTP API listening on port ${httpPort}`);
-  console.log(
-    ` - TCP Microservice listening on port ${process.env.PORT || "4002"}`,
-  );
+  if (runApi) {
+    // Listen HTTP on 4200 (Media upload gateway target)
+    const httpPort = parseInt(process.env.HTTP_PORT || "4200", 10);
+    await app.listen(httpPort);
+    console.log(
+      `[Content Feed Service] Started (role=${serviceRole}) - HTTP: ${httpPort}, TCP: ${process.env.PORT || "4002"}`,
+    );
+  } else {
+    // Trigger full lifecycle hooks (onModuleInit / onApplicationBootstrap)
+    // so @nestjs/schedule registers and starts all @Cron jobs in worker mode.
+    await app.init();
+    console.log(
+      `[Content Feed Service] Worker Started (role=${serviceRole}) - Kafka/RMQ/Cron active`,
+    );
+  }
 }
 
 bootstrap();

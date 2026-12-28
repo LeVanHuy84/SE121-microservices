@@ -628,7 +628,7 @@ describe("Feed Module E2E & Integration Test Suite", () => {
   // SUITE 3: DUAL-TIER HARD SAFETY GUARDRAILS (ETHICAL AI)
   // =========================================================================
   describe("Suite 3: Dual-tier Hard Safety Guardrails (Ethical AI)", () => {
-    it("TC9: Tier 1 Hard Drop: Posts with mentalHealthRiskLevel === 'HIGH' are 100% excluded from candidates", async () => {
+    it("TC9: Tier 1 Hard Drop: Posts with moderationAction === HARD_BLOCK are 100% excluded from candidates", async () => {
       mockFeedItems.push(
         {
           _id: "item-safe",
@@ -649,20 +649,20 @@ describe("Feed Module E2E & Integration Test Suite", () => {
       mockPostSnapshots.set("post-safe", {
         postId: "post-safe",
         content: "Safe daily sharing",
+        moderationAction: ModerationAction.ALLOW,
         emotionFeature: {
           label: "neutral",
           scores: { neutral: 0.8 },
-          mentalHealthRiskLevel: "none",
         },
       });
 
       mockPostSnapshots.set("post-high-risk", {
         postId: "post-high-risk",
-        content: "Dangerous self-harm content",
+        content: "Blocked unsafe content",
+        moderationAction: ModerationAction.HARD_BLOCK,
         emotionFeature: {
           label: "sadness",
           scores: { sadness: 0.99 },
-          mentalHealthRiskLevel: "HIGH",
         },
       });
 

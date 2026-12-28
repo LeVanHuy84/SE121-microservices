@@ -1,0 +1,90 @@
+ Starting PhoBERT Fine-Tuning...
+
+    
+      
+      
+      [4430/4430 22:13, Epoch 10/10]
+    
+    
+  
+ 
+      Epoch
+      Training Loss
+      Validation Loss
+      Accuracy
+      F1
+    
+  
+  
+    
+      1
+      1.526644
+      1.408753
+      0.491113
+      0.437232
+    
+    
+      2
+      1.094178
+      1.105681
+      0.607637
+      0.603980
+    
+    
+      3
+      0.876523
+      1.056231
+      0.616195
+      0.613258
+    
+    
+      4
+      0.689372
+      1.080373
+      0.630020
+      0.626512
+    
+    
+      5
+      0.467041
+      1.171144
+      0.619487
+      0.618877
+    
+    
+      6
+      0.380458
+      1.271314
+      0.616195
+      0.608439
+    
+    
+      7
+      0.285701
+      1.354526
+      0.627386
+      0.627005
+    
+    
+      8
+      0.206945
+      1.496271
+      0.624753
+      0.620146
+    
+    
+      9
+      0.150918
+      1.615085
+      0.625411
+      0.621828
+    
+    
+      10
+      0.138388
+      1.660631
+      0.631995
+      0.627787
+    
+  
+Writing model shards: 100% 1/1 [00:06<00:00,  6.54s/it]Writing model shards: 100% 1/1 [00:49<00:00, 49.36s/it]Writing model shards: 100% 1/1 [00:38<00:00, 38.66s/it]Writing model shards: 100% 1/1 [00:44<00:00, 44.94s/it]Writing model shards: 100% 1/1 [00:38<00:00, 38.34s/it]Writing model shards: 100% 1/1 [00:38<00:00, 38.42s/it]Writing model shards: 100% 1/1 [00:44<00:00, 44.72s/it]Writing model shards: 100% 1/1 [00:40<00:00, 40.29s/it]Writing model shards: 100% 1/1 [00:43<00:00, 43.96s/it]Writing model shards: 100% 1/1 [00:44<00:00, 44.46s/it]Writing model shards: 100% 1/1 [00:30<00:00, 30.40s/it]Best model saved to ./phobert_emotion_final

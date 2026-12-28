@@ -23,13 +23,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -40,13 +39,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -57,12 +55,12 @@
       "Sadness"
     ],
     "predicted_labels": [
+      "Sadness",
       "Fear",
-      "Surprise",
-      "Sadness"
+      "Surprise"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -75,13 +73,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -143,9 +140,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Surprise",
-      "Sadness"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -161,11 +156,12 @@
       "Disgust"
     ],
     "predicted_labels": [
+      "Anger",
       "Fear",
-      "Anger"
+      "Disgust"
     ],
     "baseline_labels": [
-      "Fear"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -179,11 +175,11 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Anger",
+      "Fear",
       "Disgust"
     ],
     "baseline_labels": [
-      "Anger"
+      "Disgust"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -311,13 +307,13 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Anger"
+      "Sadness"
     ],
     "baseline_labels": [
       "Fear"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0020",
@@ -393,14 +389,13 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
       "Disgust",
-      "Fear"
-    ],
-    "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": false,
+    "baseline_labels": [
+      "Disgust"
+    ],
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -462,13 +457,13 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Anger"
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0029",
@@ -497,14 +492,13 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Surprise",
-      "Sadness"
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0031",
@@ -578,7 +572,8 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -594,8 +589,7 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear",
-      "Anger"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -628,14 +622,13 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Sadness",
-      "Surprise"
+      "Sadness"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Fear"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0040",
@@ -662,14 +655,14 @@
       "Anger"
     ],
     "predicted_labels": [
-      "Disgust",
-      "Fear"
-    ],
-    "baseline_labels": [
+      "Anger",
       "Disgust"
     ],
+    "baseline_labels": [
+      "Anger"
+    ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0042",
@@ -696,13 +689,14 @@
       "Sadness"
     ],
     "predicted_labels": [
+      "Sadness",
       "Fear",
-      "Sadness"
+      "Surprise"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -716,7 +710,7 @@
       "Other"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Fear"
     ],
     "is_exact_match": false,
     "is_hit": false
@@ -730,8 +724,8 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Surprise",
-      "Anger"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
       "Sadness"
@@ -747,13 +741,14 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Fear"
+      "Fear",
+      "Anger"
     ],
     "baseline_labels": [
       "Fear"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0048",
@@ -764,7 +759,7 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Surprise"
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
@@ -780,12 +775,13 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Sadness"
+      "Sadness",
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -796,8 +792,7 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear",
-      "Anger"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -814,8 +809,7 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Anger",
-      "Surprise"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -831,7 +825,8 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Surprise"
+      "Surprise",
+      "Fear"
     ],
     "baseline_labels": [
       "Surprise"
@@ -847,8 +842,7 @@
       "Surprise"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Surprise"
@@ -864,8 +858,7 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Surprise"
@@ -982,14 +975,13 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Sadness",
-      "Anger"
+      "Anger",
+      "Sadness"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Anger"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -1001,7 +993,7 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -1018,8 +1010,7 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Surprise",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -1036,11 +1027,11 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear",
-      "Anger"
+      "Anger",
+      "Fear"
     ],
     "baseline_labels": [
-      "Fear"
+      "Surprise"
     ],
     "is_exact_match": false,
     "is_hit": false
@@ -1054,7 +1045,7 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Disgust"
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -1071,7 +1062,8 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Surprise"
+      "Surprise",
+      "Anger"
     ],
     "baseline_labels": [
       "Fear"
@@ -1091,7 +1083,7 @@
       "Disgust"
     ],
     "baseline_labels": [
-      "Disgust"
+      "Fear"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1139,13 +1131,12 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Fear",
       "Sadness"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -1239,14 +1230,13 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Sadness",
       "Fear"
     ],
     "baseline_labels": [
       "Surprise"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0077",
@@ -1256,8 +1246,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Fear"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -1274,7 +1263,8 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Surprise"
+      "Surprise",
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
@@ -1290,8 +1280,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Surprise"
@@ -1325,14 +1314,14 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Sadness",
+      "Anger"
     ],
     "baseline_labels": [
-      "Disgust"
+      "Sadness"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0082",
@@ -1358,8 +1347,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Fear"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -1375,12 +1363,11 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Enjoyment",
-      "Sadness",
-      "Surprise"
+      "Surprise",
+      "Sadness"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Surprise"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1394,8 +1381,9 @@
     ],
     "predicted_labels": [
       "Anger",
+      "Surprise",
       "Fear",
-      "Surprise"
+      "Disgust"
     ],
     "baseline_labels": [
       "Anger"
@@ -1411,8 +1399,8 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Anger"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -1428,11 +1416,11 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Disgust"
+      "Disgust",
+      "Sadness"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Disgust"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1462,13 +1450,12 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear",
-      "Anger"
-    ],
-    "baseline_labels": [
       "Fear"
     ],
-    "is_exact_match": false,
+    "baseline_labels": [
+      "Surprise"
+    ],
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -1529,11 +1516,11 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Fear"
+      "Fear",
+      "Sadness"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Fear"
     ],
     "is_exact_match": false,
     "is_hit": false
@@ -1546,8 +1533,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Surprise"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -1564,11 +1550,11 @@
       "Enjoyment"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Anger"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1581,13 +1567,12 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Fear",
-      "Sadness"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -1615,11 +1600,12 @@
       "Sadness"
     ],
     "predicted_labels": [
+      "Sadness",
       "Fear",
-      "Sadness"
+      "Surprise"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1632,8 +1618,7 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Fear"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -1665,8 +1650,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Surprise"
+      "Sadness"
     ],
     "baseline_labels": [
       "Sadness"
@@ -1700,13 +1684,12 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Surprise",
       "Disgust"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -1718,6 +1701,7 @@
     ],
     "predicted_labels": [
       "Fear",
+      "Surprise",
       "Anger"
     ],
     "baseline_labels": [
@@ -1750,12 +1734,13 @@
       "Surprise"
     ],
     "predicted_labels": [
-      "Surprise"
+      "Surprise",
+      "Anger"
     ],
     "baseline_labels": [
       "Surprise"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -1766,12 +1751,12 @@
       "Disgust"
     ],
     "predicted_labels": [
+      "Anger",
       "Fear",
-      "Disgust",
-      "Anger"
+      "Disgust"
     ],
     "baseline_labels": [
-      "Disgust"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1800,13 +1785,14 @@
       "Anger"
     ],
     "predicted_labels": [
+      "Anger",
       "Enjoyment",
-      "Anger"
+      "Disgust"
     ],
     "baseline_labels": [
       "Disgust"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -1817,8 +1803,7 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Surprise"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -1834,8 +1819,7 @@
       "Surprise"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Anger"
+      "Sadness"
     ],
     "baseline_labels": [
       "Sadness"
@@ -1852,12 +1836,13 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Surprise"
+      "Surprise",
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -1884,12 +1869,12 @@
       "Enjoyment"
     ],
     "predicted_labels": [
-      "Fear",
+      "Anger",
       "Sadness",
-      "Anger"
+      "Surprise"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1903,12 +1888,12 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Sadness"
+      "Fear"
     ],
     "baseline_labels": [
       "Surprise"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -1924,7 +1909,7 @@
       "Disgust"
     ],
     "baseline_labels": [
-      "Anger"
+      "Surprise"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1941,7 +1926,7 @@
       "Anger"
     ],
     "baseline_labels": [
-      "Fear"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -1955,13 +1940,13 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear"
+      "Enjoyment"
     ],
     "baseline_labels": [
-      "Fear"
+      "Surprise"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0119",
@@ -1989,13 +1974,14 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Fear"
+      "Fear",
+      "Sadness"
     ],
     "baseline_labels": [
       "Anger"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0121",
@@ -2027,7 +2013,7 @@
       "Surprise"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -2074,10 +2060,10 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Disgust"
+      "Surprise"
     ],
     "baseline_labels": [
-      "Disgust"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -2090,13 +2076,12 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear",
-      "Anger"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -2125,7 +2110,8 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Sadness"
+      "Sadness",
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
@@ -2159,7 +2145,8 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Fear"
+      "Fear",
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
@@ -2175,8 +2162,7 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -2192,14 +2178,15 @@
       "Anger"
     ],
     "predicted_labels": [
+      "Disgust",
       "Surprise",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Disgust"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0133",
@@ -2209,15 +2196,14 @@
       "Anger"
     ],
     "predicted_labels": [
-      "Surprise",
       "Fear",
-      "Anger"
+      "Surprise"
     ],
     "baseline_labels": [
       "Fear"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0134",
@@ -2227,7 +2213,8 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -2276,8 +2263,8 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Disgust",
-      "Anger"
+      "Anger",
+      "Disgust"
     ],
     "baseline_labels": [
       "Anger"
@@ -2294,14 +2281,13 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear",
-      "Sadness"
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
     ],
     "is_exact_match": false,
-    "is_hit": true
+    "is_hit": false
   },
   {
     "id": "GO_LONG_0139",
@@ -2328,13 +2314,14 @@
       "Anger"
     ],
     "predicted_labels": [
-      "Surprise"
+      "Surprise",
+      "Anger"
     ],
     "baseline_labels": [
       "Surprise"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0141",
@@ -2378,10 +2365,12 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger"
+      "Anger",
+      "Sadness",
+      "Fear"
     ],
     "baseline_labels": [
-      "Anger"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -2412,7 +2401,6 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Surprise",
       "Anger",
       "Disgust"
     ],
@@ -2481,7 +2469,8 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear"
+      "Fear",
+      "Sadness"
     ],
     "baseline_labels": [
       "Fear"
@@ -2498,8 +2487,8 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear",
-      "Sadness"
+      "Sadness",
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -2550,6 +2539,7 @@
     ],
     "predicted_labels": [
       "Fear",
+      "Anger",
       "Surprise"
     ],
     "baseline_labels": [
@@ -2567,13 +2557,14 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear"
+      "Fear",
+      "Anger"
     ],
     "baseline_labels": [
       "Fear"
     ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0155",
@@ -2615,7 +2606,8 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
       "Fear"
@@ -2649,10 +2641,11 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Fear"
+      "Fear",
+      "Anger"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -2665,7 +2658,8 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
       "Fear"
@@ -2681,8 +2675,7 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Fear"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -2715,8 +2708,8 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Sadness"
+      "Sadness",
+      "Fear"
     ],
     "baseline_labels": [
       "Sadness"
@@ -2753,7 +2746,7 @@
       "Surprise"
     ],
     "baseline_labels": [
-      "Fear"
+      "Anger"
     ],
     "is_exact_match": true,
     "is_hit": true
@@ -2815,8 +2808,7 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Fear"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -2867,14 +2859,14 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Disgust",
-      "Fear"
-    ],
-    "baseline_labels": [
+      "Anger",
       "Disgust"
     ],
+    "baseline_labels": [
+      "Anger"
+    ],
     "is_exact_match": false,
-    "is_hit": false
+    "is_hit": true
   },
   {
     "id": "GO_LONG_0173",
@@ -2950,9 +2942,9 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Surprise",
       "Anger",
-      "Sadness"
+      "Sadness",
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -2968,7 +2960,8 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger"
+      "Anger",
+      "Disgust"
     ],
     "baseline_labels": [
       "Anger"
@@ -2984,13 +2977,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -3018,8 +3010,7 @@
       "Enjoyment"
     ],
     "predicted_labels": [
-      "Fear",
-      "Surprise"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -3052,9 +3043,9 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Fear",
+      "Sadness",
       "Surprise",
-      "Sadness"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -3121,6 +3112,7 @@
     ],
     "predicted_labels": [
       "Anger",
+      "Fear",
       "Disgust"
     ],
     "baseline_labels": [
@@ -3235,11 +3227,11 @@
       "Anger"
     ],
     "predicted_labels": [
-      "Fear",
-      "Surprise"
+      "Surprise",
+      "Fear"
     ],
     "baseline_labels": [
-      "Fear"
+      "Surprise"
     ],
     "is_exact_match": false,
     "is_hit": false
@@ -3253,7 +3245,8 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Disgust"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
@@ -3270,12 +3263,12 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Sadness"
+      "Surprise"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -3287,10 +3280,11 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Fear"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
-      "Anger"
+      "Fear"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -3321,11 +3315,10 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Anger",
-      "Surprise"
+      "Anger"
     ],
     "baseline_labels": [
-      "Anger"
+      "Fear"
     ],
     "is_exact_match": false,
     "is_hit": false
@@ -3338,14 +3331,13 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Sadness",
-      "Fear",
-      "Anger"
+      "Anger",
+      "Fear"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Anger"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {
@@ -3390,13 +3382,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Surprise",
-      "Sadness",
-      "Fear",
-      "Anger"
+      "Anger",
+      "Disgust",
+      "Sadness"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -3428,11 +3419,10 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Sadness",
-      "Anger"
+      "Sadness"
     ],
     "baseline_labels": [
-      "Fear"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -3446,7 +3436,6 @@
     ],
     "predicted_labels": [
       "Surprise",
-      "Fear",
       "Anger"
     ],
     "baseline_labels": [
@@ -3480,11 +3469,10 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Disgust",
-      "Fear"
+      "Disgust"
     ],
     "baseline_labels": [
-      "Anger"
+      "Disgust"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -3498,8 +3486,7 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Sadness",
-      "Surprise"
+      "Sadness"
     ],
     "baseline_labels": [
       "Sadness"
@@ -3549,8 +3536,9 @@
       "Sadness"
     ],
     "predicted_labels": [
+      "Sadness",
       "Surprise",
-      "Sadness"
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
@@ -3587,7 +3575,7 @@
       "Disgust"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Disgust"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -3616,8 +3604,7 @@
       "Enjoyment"
     ],
     "predicted_labels": [
-      "Anger",
-      "Surprise"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -3667,8 +3654,9 @@
       "Anger"
     ],
     "predicted_labels": [
-      "Enjoyment",
-      "Surprise"
+      "Anger",
+      "Surprise",
+      "Enjoyment"
     ],
     "baseline_labels": [
       "Surprise"
@@ -3716,7 +3704,8 @@
       "Surprise"
     ],
     "predicted_labels": [
-      "Surprise"
+      "Surprise",
+      "Sadness"
     ],
     "baseline_labels": [
       "Surprise"
@@ -3732,7 +3721,8 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Fear"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
       "Fear"
@@ -3749,7 +3739,7 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Fear"
+      "Surprise"
     ],
     "baseline_labels": [
       "Sadness"
@@ -3769,7 +3759,7 @@
       "Disgust"
     ],
     "baseline_labels": [
-      "Anger"
+      "Disgust"
     ],
     "is_exact_match": true,
     "is_hit": true
@@ -3834,7 +3824,7 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Sadness"
+      "Disgust"
     ],
     "baseline_labels": [
       "Anger"
@@ -3851,7 +3841,6 @@
     ],
     "predicted_labels": [
       "Anger",
-      "Fear",
       "Disgust"
     ],
     "baseline_labels": [
@@ -3868,8 +3857,9 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Disgust",
+      "Surprise",
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
@@ -3920,13 +3910,12 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Anger"
     ],
-    "is_exact_match": true,
+    "is_exact_match": false,
     "is_hit": true
   },
   {
@@ -3937,12 +3926,12 @@
       "Sadness"
     ],
     "predicted_labels": [
+      "Anger",
       "Surprise",
-      "Sadness",
-      "Anger"
+      "Sadness"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Anger"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -4022,8 +4011,7 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Anger",
-      "Disgust"
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
@@ -4039,11 +4027,11 @@
       "Surprise"
     ],
     "predicted_labels": [
-      "Fear",
-      "Surprise"
+      "Surprise",
+      "Fear"
     ],
     "baseline_labels": [
-      "Fear"
+      "Surprise"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -4073,11 +4061,11 @@
     ],
     "predicted_labels": [
       "Sadness",
-      "Surprise",
-      "Fear"
+      "Fear",
+      "Surprise"
     ],
     "baseline_labels": [
-      "Surprise"
+      "Sadness"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -4090,9 +4078,10 @@
       "Disgust"
     ],
     "predicted_labels": [
-      "Anger",
+      "Fear",
       "Disgust",
-      "Fear"
+      "Anger",
+      "Surprise"
     ],
     "baseline_labels": [
       "Disgust"
@@ -4142,8 +4131,7 @@
       "Fear"
     ],
     "predicted_labels": [
-      "Fear",
-      "Sadness"
+      "Fear"
     ],
     "baseline_labels": [
       "Fear"
@@ -4160,7 +4148,6 @@
     ],
     "predicted_labels": [
       "Fear",
-      "Sadness",
       "Disgust"
     ],
     "baseline_labels": [
@@ -4177,12 +4164,12 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Fear",
       "Disgust",
+      "Fear",
       "Anger"
     ],
     "baseline_labels": [
-      "Fear"
+      "Disgust"
     ],
     "is_exact_match": false,
     "is_hit": true
@@ -4199,7 +4186,7 @@
       "Anger"
     ],
     "baseline_labels": [
-      "Sadness"
+      "Anger"
     ],
     "is_exact_match": true,
     "is_hit": true
@@ -4212,12 +4199,13 @@
       "Sadness"
     ],
     "predicted_labels": [
-      "Sadness"
+      "Sadness",
+      "Anger"
     ],
     "baseline_labels": [
       "Sadness"
     ],
-    "is_exact_match": false,
+    "is_exact_match": true,
     "is_hit": true
   },
   {

@@ -50,7 +50,7 @@ services:
   # ============================================================================
 
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg17
     container_name: postgres-test
     networks:
       - test-network
@@ -75,7 +75,7 @@ services:
     command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=128MB"]
 
   postgres-init:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg17
     container_name: postgres-init-test
     networks:
       - test-network
@@ -272,7 +272,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
+          cpus: '1.0'
           memory: 512M
 
   user-social-service:
@@ -343,6 +343,7 @@ services:
         required: false
     environment:
       - NODE_ENV=test
+      - SERVICE_ROLE=api
       - ENABLE_LOAD_TEST_MODE=true
       - METRICS_PORT=5002
       - PORT=4002
@@ -377,8 +378,61 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
+          cpus: '1.75'
           memory: 512M
+
+  content-feed-worker:
+    image: se121/content-feed-service:latest
+    container_name: content-feed-worker-test
+    networks:
+      - test-network
+    env_file:
+      - path: apps/content-feed-service/.env
+        required: false
+      - path: .env.test
+        required: false
+      - path: .env.test.local
+        required: false
+    environment:
+      - NODE_ENV=test
+      - SERVICE_ROLE=worker
+      - ENABLE_LOAD_TEST_MODE=true
+      - METRICS_PORT=5012
+      - POSTGRES_URL=${CONTENT_FEED_POSTGRES_URL:-postgresql://postgres:postgres@postgres:5432/content_feed_service}
+      - DATABASE_URL=${CONTENT_FEED_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/content_feed_service}
+      - POSTGRES_POOL_MAX=20
+      - MONGODB_URI=${CONTENT_FEED_MONGODB_URI:-mongodb://mongodb:27017/content_feed}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - POST_REDIS_HOST=redis
+      - POST_REDIS_PORT=6379
+      - RABBITMQ_HOST=rabbitmq
+      - KAFKA_BROKERS=kafka:9093
+      - ENABLE_OTEL=${ENABLE_OTEL:-false}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - USER_SOCIAL_SERVICE_HOST=user-social-service
+      - USER_SOCIAL_SERVICE_PORT=4001
+      - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
+      - EMOTION_INTELLIGENCE_SERVICE_PORT=4005
+      - POST_SNAPSHOT_TTL=${POST_SNAPSHOT_TTL:-120}
+    depends_on:
+      content-feed-service:
+        condition: service_started
+      postgres-init:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 384M
 
   search-recommendation-service:
     image: se121/search-recommendation-service:latest

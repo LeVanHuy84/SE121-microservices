@@ -12,7 +12,7 @@ import { MediaItemDTO } from '../../common';
 export class CreatePostDTO {
   @IsOptional()
   @IsEnum(Emotion)
-  feeling: Emotion;
+  feeling?: Emotion;
 
   @IsString()
   @Length(1, 10000)

@@ -83,6 +83,82 @@ class TestONNXModels(unittest.TestCase):
             self.assertGreater(result["confidence"], 0.8)
 
     @patch(
+        "app.modules.analysis.services.ml_models.text_emotion.text_emotion_classifier.detect_language"
+    )
+    def test_phobert_emotion_long_text_neutral_suppression(self, mock_lang):
+        mock_lang.return_value = "vi"
+
+        mock_tok = MagicMock()
+        mock_tok.return_value = {
+            "input_ids": np.ones((1, 8), dtype=np.int64),
+            "attention_mask": np.ones((1, 8), dtype=np.int64),
+        }
+
+        # [Enjoyment, Sadness, Disgust, Anger, Fear, Surprise, Other]
+        neutral_logits = np.array([[-2.0, -2.0, -2.0, -2.0, -2.0, -2.0, 3.0]], dtype=np.float32)
+        sad_logits = np.array([[-2.0, 3.5, -2.0, -2.0, -2.0, -2.0, -1.5]], dtype=np.float32)
+
+        mock_sess = MagicMock()
+        # Call order: 1 global + 4 neutral sentences + 1 sad sentence
+        mock_sess.run.side_effect = [
+            [neutral_logits],
+            [neutral_logits],
+            [neutral_logits],
+            [neutral_logits],
+            [neutral_logits],
+            [sad_logits],
+        ]
+
+        long_text = (
+            "Hôm nay mình đi làm về lúc sáu giờ tối như mọi ngày. "
+            "Trên đường về trời hơi nhiều mây nhưng không mưa. "
+            "Mình ghé qua cửa hàng tiện lợi mua ít đồ ăn tối. "
+            "Về đến phòng mình dọn dẹp lại bàn làm việc một chút. "
+            "Thật sự lúc này mình thấy kiệt sức và buồn tủi vô cùng."
+        )
+
+        with patch.object(
+            phobert_emotion_model, "is_loaded", return_value=True
+        ), patch.object(
+            phobert_emotion_model, "get_tokenizer", return_value=mock_tok
+        ), patch.object(phobert_emotion_model, "get_session", return_value=mock_sess):
+            result = TextEmotionClassifier.classify(long_text)
+            self.assertEqual(result["primaryEmotion"], "sadness")
+            self.assertEqual(result["dominantEmotion"], "sadness")
+            self.assertNotIn("neutral", result["secondaryEmotions"])
+
+    @patch(
+        "app.modules.analysis.services.ml_models.text_emotion.text_emotion_classifier.detect_language"
+    )
+    def test_phobert_emotion_long_text_truly_neutral(self, mock_lang):
+        mock_lang.return_value = "vi"
+
+        mock_tok = MagicMock()
+        mock_tok.return_value = {
+            "input_ids": np.ones((1, 8), dtype=np.int64),
+            "attention_mask": np.ones((1, 8), dtype=np.int64),
+        }
+
+        neutral_logits = np.array([[-2.0, -2.0, -2.0, -2.0, -2.0, -2.0, 3.0]], dtype=np.float32)
+        mock_sess = MagicMock()
+        mock_sess.run.return_value = [neutral_logits]
+
+        neutral_text = (
+            "Hôm nay mình đi làm từ sáng sớm. "
+            "Buổi trưa mình ăn cơm văn phòng cùng đồng nghiệp. "
+            "Chiều mình hoàn thành xong báo cáo tuần."
+        )
+
+        with patch.object(
+            phobert_emotion_model, "is_loaded", return_value=True
+        ), patch.object(
+            phobert_emotion_model, "get_tokenizer", return_value=mock_tok
+        ), patch.object(phobert_emotion_model, "get_session", return_value=mock_sess):
+            result = TextEmotionClassifier.classify(neutral_text)
+            self.assertEqual(result["primaryEmotion"], "neutral")
+            self.assertEqual(result["secondaryEmotions"], [])
+
+    @patch(
         "app.modules.analysis.services.ml_models.music.music_emotion_analyzer.sf.read"
     )
     @patch(

@@ -52,4 +52,6 @@ export const USER_RETRIEVAL_KEYWORDS = [
   "suggestion",
 ] as const;
 
-export const DEFAULT_RETRIEVAL_TARGETS: RetrievalTarget[] = ["post", "group"];
+// Do not trigger expensive search_groups/search_users RPCs on generic turns
+// (e.g., mental health chat, greetings, or app guide queries) that lack entity keywords.
+export const DEFAULT_RETRIEVAL_TARGETS: RetrievalTarget[] = [];

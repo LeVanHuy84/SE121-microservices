@@ -277,11 +277,11 @@ export class ConsumerService {
     // =====================================================
 
     const shouldSendNotification =
-      action === ModerationAction.HARD_BLOCK ||
-      action === ModerationAction.ALLOW_WITH_WARNING ||
-      action === ModerationAction.ALLOW_WITH_SUPPORT ||
-      Boolean(payload.isViolation) ||
-      Boolean(payload.mentalHealthSupport);
+      action !== ModerationAction.ALLOW_WITH_SUPPORT &&
+      (action === ModerationAction.HARD_BLOCK ||
+        action === ModerationAction.ALLOW_WITH_WARNING ||
+        Boolean(payload.isViolation) ||
+        Boolean(payload.mentalHealthSupport));
 
     if (shouldSendNotification) {
       const isSelfHarmOrMentalCrisis =
@@ -295,9 +295,7 @@ export class ConsumerService {
             : "Nội dung của bạn đã bị ẩn do vi phạm quy chuẩn cộng đồng."
           : action === ModerationAction.ALLOW_WITH_WARNING
             ? "Nội dung của bạn có lưu ý về quy chuẩn cộng đồng."
-            : action === ModerationAction.ALLOW_WITH_SUPPORT
-              ? "Nếu bạn đang cảm thấy căng thẳng hoặc cần chia sẻ, chúng tôi luôn ở đây để hỗ trợ bạn."
-              : "Nội dung của bạn có dấu hiệu vi phạm quy chuẩn cộng đồng.";
+            : "Nội dung của bạn có dấu hiệu vi phạm quy chuẩn cộng đồng.";
 
       const message = payload.displayMessage || defaultMessage;
 
@@ -313,10 +311,6 @@ export class ConsumerService {
         eventType = NotificationType.CONTENT_WARNING;
         category = NotificationCategory.MODERATION;
         severity = NotificationSeverity.WARNING;
-      } else if (action === ModerationAction.ALLOW_WITH_SUPPORT) {
-        eventType = NotificationType.CONTENT_SUPPORT;
-        category = NotificationCategory.WELLNESS;
-        severity = NotificationSeverity.INFO;
       } else if (payload.mentalHealthSupport) {
         eventType = NotificationType.CONTENT_SUPPORT;
         category = NotificationCategory.WELLNESS;

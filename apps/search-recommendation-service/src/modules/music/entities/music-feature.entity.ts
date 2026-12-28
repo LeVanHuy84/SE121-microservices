@@ -4,9 +4,12 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  Index,
 } from 'typeorm';
 
 @Entity('music_features')
+@Index('idx_music_features_valence_arousal', ['valence', 'arousal'])
+@Index('idx_music_features_created_at', ['createdAt'])
 export class MusicFeature {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -4,6 +4,7 @@ import { ProactiveInterventionService } from './proactive-intervention.service';
 import { InterventionSelectorService } from './intervention-selector.service';
 import { ProactiveCron } from './proactive.cron';
 import { MusicClientModule } from '../client/music/music-client.module';
+import { UserClientModule } from '../client/user/user-client.module';
 import { RabbitmqModule } from '@repo/common';
 
 import { MongooseModule } from '@nestjs/mongoose';
@@ -36,6 +37,7 @@ import { ProactiveInterventionController } from './proactive-intervention.contro
       { name: InterventionLog.name, schema: InterventionLogSchema },
     ]),
     MusicClientModule,
+    UserClientModule,
     RabbitmqModule.register({
       urls: [process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672'],
       exchanges: [

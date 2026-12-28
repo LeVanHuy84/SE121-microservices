@@ -92,6 +92,20 @@
       "when": 1796436050131,
       "tag": "0012_policy_acceptances",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797041752199,
+      "tag": "0013_default_user_privacy_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797950200000,
+      "tag": "0014_fix_profiles_post_count_type",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import re
 from typing import Any, AsyncIterator, Optional, Sequence
 
 import httpx
+from app.core.settings import settings
 from app.modules.chatbot.schemas import AssistantRespondRequest
 from app.providers.base import LlmChunk, LlmGeneration, ToolCallInfo
 
@@ -119,8 +120,15 @@ class OpenAICompatibleProvider:
                 "LLM API key, base URL and model name must be configured"
             )
         if self._client is None or self._client.is_closed:
+            read_timeout_s = max(settings.CHATBOT_LLM_TIMEOUT_MS, 1) / 1000.0
             self._client = httpx.AsyncClient(
-                timeout=5.0, headers={"Authorization": f"Bearer {self.api_key}"}
+                timeout=httpx.Timeout(
+                    connect=3.0,
+                    read=read_timeout_s,
+                    write=5.0,
+                    pool=3.0,
+                ),
+                headers={"Authorization": f"Bearer {self.api_key}"},
             )
         return self._client
 

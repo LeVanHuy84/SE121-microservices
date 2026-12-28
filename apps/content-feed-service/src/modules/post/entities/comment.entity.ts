@@ -49,19 +49,25 @@ export class Comment {
   @Column("jsonb", { nullable: true })
   media: MediaItemDTO;
 
-  @Column({ type: "enum", enum: Emotion, nullable: true })
+  @Column({
+    type: "enum",
+    enum: Emotion,
+    name: "main_emotion",
+    nullable: true,
+  })
   mainEmotion: Emotion;
 
   @Column({
     type: "enum",
     enum: Emotion,
+    name: "secondary_emotions",
     array: true,
     nullable: true,
     default: [],
   })
   secondaryEmotions: Emotion[];
 
-  @Column({ type: "float", nullable: true })
+  @Column({ type: "float", name: "main_emotion_score", nullable: true })
   mainEmotionScore: number;
 
   @Column({ type: "boolean", name: "is_deleted", default: false })

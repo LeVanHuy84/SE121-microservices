@@ -39,7 +39,7 @@ export class AssistantContextService {
     );
     const retrievalTimeoutMs = this.configService.get<number>(
       "CHATBOT_RAG_RETRIEVAL_TIMEOUT_MS",
-      1800,
+      800,
     );
     const maxContentLength = this.configService.get<number>(
       "CHATBOT_RAG_MAX_CONTENT_LENGTH",
@@ -60,6 +60,10 @@ export class AssistantContextService {
       tasks.push(
         this.retrieveUserContexts(query, perSourceLimit, retrievalTimeoutMs),
       );
+    }
+
+    if (!tasks.length) {
+      return [];
     }
 
     const settled = await Promise.allSettled(tasks);

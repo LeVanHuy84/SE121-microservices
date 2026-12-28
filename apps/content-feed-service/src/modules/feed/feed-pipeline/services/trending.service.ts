@@ -12,7 +12,6 @@ import {
 } from "@repo/dtos";
 import { SnapshotRepository } from "../../mongo/repository/snapshot.repository";
 import { EmotionFeatureService } from "../../ranking/services/emotion-feature.service";
-import { AffinityService } from "../../affinity/affinity.service";
 import { ScoreCombinerService } from "../../ranking/services/score-combiner.service";
 import { FeedInterleaverService } from "./feed-interleaver.service";
 import { FeedHydrationService } from "./feed-hydration.service";
@@ -47,14 +46,18 @@ type ScoredCandidate = {
 export class TrendingService {
   private readonly DEFAULT_PAGE_SIZE = 10;
   private readonly SESSION_TTL = 1200; // 20 minutes in seconds
-  private readonly TRENDING_CANDIDATE_POOL = 100;
+  private readonly SEEN_TTL = 6 * 60 * 60; // 6 hours in seconds
+  private readonly MAX_SEEN_HISTORY = 500;
+  private readonly BATCH_SIZE = 100;
+  private readonly TARGET_UNSEEN_POOL = 50;
+  private readonly MAX_INIT_ATTEMPTS = 5;
+  private readonly EXPLORATION_JITTER = 0.08;
   private readonly logger = new Logger(TrendingService.name);
 
   constructor(
     @InjectRedis() private readonly redis: Redis,
     private readonly snapshotRepo: SnapshotRepository,
     private readonly emotionService: EmotionFeatureService,
-    private readonly affinityService: AffinityService,
     private readonly combiner: ScoreCombinerService,
     private readonly interleaverService: FeedInterleaverService,
     private readonly hydrationService: FeedHydrationService,
@@ -93,11 +96,11 @@ export class TrendingService {
           10,
         );
         const currentIds = new Set(await this.redis.lrange(sessionKey, 0, -1));
+        const seenIds = await this.getSeenPostIds(userId);
 
-        const [emotionFeatures, affinity] = await Promise.all([
-          userId ? this.emotionService.getEmotionFeatures(userId) : null,
-          userId ? this.affinityService.getAffinity(userId) : null,
-        ]);
+        const emotionFeatures = userId
+          ? await this.emotionService.getEmotionFeatures(userId)
+          : null;
         const userDistress = emotionFeatures
           ? this.emotionService.calcDistress(emotionFeatures)
           : 0;
@@ -133,7 +136,7 @@ export class TrendingService {
           }
 
           const newCandidates = nextCandidates.filter(
-            (c) => !currentIds.has(c.postId),
+            (c) => !currentIds.has(c.postId) && !seenIds.has(c.postId),
           );
 
           if (newCandidates.length > 0) {
@@ -141,7 +144,6 @@ export class TrendingService {
               newCandidates,
               userId,
               emotionFeatures,
-              affinity,
               userDistress,
               meta.mainEmotion,
             );
@@ -180,6 +182,8 @@ export class TrendingService {
           userId,
         );
 
+        await this.markPostsAsSeen(userId, pageIds);
+
         const nextOffset = sessionData.offset + pageIds.length;
         let hasMore = nextOffset < totalLen || !isExhausted;
         if (pageIds.length === 0) {
@@ -216,21 +220,44 @@ export class TrendingService {
       key = `post:emotion:${mainEmotion}:score`;
     }
 
-    // Lấy Top 100 bài ứng viên từ Redis ZSET
-    const zset = await this.redis.zrevrangebyscore(
+    // Lấy lịch sử bài đã xem của user để lọc khi tạo session mới
+    let seenIds = await this.getSeenPostIds(userId);
+
+    // Thu thập ứng viên chưa xem qua nhiều batch từ Redis ZSET
+    let {
+      candidates: candidatesRaw,
+      nextOffset: zsetOffset,
+      isExhausted,
+    } = await this.collectUnseenCandidates(
       key,
-      "+inf",
-      "-inf",
-      "WITHSCORES",
-      "LIMIT",
-      0,
-      this.TRENDING_CANDIDATE_POOL,
+      seenIds,
+      this.TARGET_UNSEEN_POOL,
+      this.MAX_INIT_ATTEMPTS,
     );
 
-    const candidatesRaw = this.parseZset(zset);
+    // Fallback khi user đã lướt cạn kho bài (thường gặp khi demo ít dữ liệu)
+    if (
+      candidatesRaw.length === 0 &&
+      isExhausted &&
+      userId &&
+      seenIds.size > 0
+    ) {
+      await this.softResetSeenHistory(userId, limit);
+      seenIds = await this.getSeenPostIds(userId);
+
+      const retryResult = await this.collectUnseenCandidates(
+        key,
+        seenIds,
+        this.TARGET_UNSEEN_POOL,
+        this.MAX_INIT_ATTEMPTS,
+      );
+      candidatesRaw = retryResult.candidates;
+      zsetOffset = retryResult.nextOffset;
+      isExhausted = retryResult.isExhausted;
+    }
 
     this.logger.debug(
-      `[Trending] Initial ZSET candidates count: ${candidatesRaw.length}`,
+      `[Trending] Initial unseen ZSET candidates count: ${candidatesRaw.length}`,
     );
 
     if (!candidatesRaw.length) {
@@ -238,10 +265,9 @@ export class TrendingService {
     }
 
     // Load User Context & Emotion Features
-    const [emotionFeatures, affinity] = await Promise.all([
-      userId ? this.emotionService.getEmotionFeatures(userId) : null,
-      userId ? this.affinityService.getAffinity(userId) : null,
-    ]);
+    const emotionFeatures = userId
+      ? await this.emotionService.getEmotionFeatures(userId)
+      : null;
 
     const userDistress = emotionFeatures
       ? this.emotionService.calcDistress(emotionFeatures)
@@ -251,7 +277,6 @@ export class TrendingService {
       candidatesRaw,
       userId,
       emotionFeatures,
-      affinity,
       userDistress,
       mainEmotion,
     );
@@ -272,8 +297,9 @@ export class TrendingService {
     await this.redis.hset(metaKey, {
       zsetKey: key,
       mainEmotion: mainEmotion || "",
-      zsetOffset: candidatesRaw.length.toString(),
-      fetchedOffset: candidatesRaw.length.toString(),
+      zsetOffset: zsetOffset.toString(),
+      fetchedOffset: zsetOffset.toString(),
+      exhausted: isExhausted ? "true" : "false",
     });
     await this.redis.expire(metaKey, this.SESSION_TTL);
 
@@ -285,6 +311,9 @@ export class TrendingService {
       firstPageIds,
       userId,
     );
+
+    await this.markPostsAsSeen(userId, firstPageIds);
+
     const finalItems = userId
       ? await this.interleaverService.maybeInterleaveSafeSpaceCard(
           userId,
@@ -295,7 +324,7 @@ export class TrendingService {
         )
       : items;
 
-    const hasMore = limit < rankedPostIds.length;
+    const hasMore = limit < rankedPostIds.length || !isExhausted;
     const nextCursor = hasMore
       ? PersonalFeedHelper.encodeSessionCursor(sessionId, limit)
       : null;
@@ -310,7 +339,6 @@ export class TrendingService {
     candidatesRaw: { postId: string; score: number }[],
     userId?: string,
     emotionFeatures?: EmotionRankingFeaturesDto | null,
-    affinity?: any,
     userDistress = 0,
     mainEmotion?: string,
   ): Promise<string[]> {
@@ -395,13 +423,7 @@ export class TrendingService {
     // 2️⃣ Safety Guardrails Filter
     const safeCandidates = candidates.filter((item) => {
       // 🛡️ Tier 1: System-wide Hard Drop
-      if (
-        item.feature.moderationAction === ModerationAction.HARD_BLOCK ||
-        ((item.feature.mentalHealthRiskLevel === "HIGH" ||
-          item.feature.mentalHealthRiskLevel === "high" ||
-          item.feature.riskHintLevel === RiskHintLevel.HIGH) &&
-          item.feature.moderationAction !== ModerationAction.ALLOW_WITH_SUPPORT)
-      ) {
+      if (item.feature.moderationAction === ModerationAction.HARD_BLOCK) {
         return false;
       }
 
@@ -432,14 +454,15 @@ export class TrendingService {
       return [];
     }
 
-    // 3️⃣ Re-rank (Personalized or Base)
+    // 3️⃣ Re-rank (Personalized or Base) + Exploration Jitter
     const scored: ScoredCandidate[] = safeCandidates.map((item) => {
       const base = this.normalize(item.baseScore);
+      const jitter = 1 + Math.random() * this.EXPLORATION_JITTER;
 
       if (mainEmotion || !userId) {
         return {
           postId: item.postId,
-          finalScore: base,
+          finalScore: base * jitter,
           baseScore: item.baseScore,
           feature: item.feature,
         };
@@ -449,21 +472,13 @@ export class TrendingService {
         ? this.emotionService.calcEmotionScore(emotionFeatures, item.feature)
         : 0;
 
-      const affinityScore =
-        affinity && item.feature.authorId
-          ? this.affinityService.calcAffinityScore(affinity, {
-              category: item.feature.dominantScene || "",
-              authorId: item.feature.authorId,
-            })
-          : 0;
-
-      const finalScore = this.combiner.combine({
-        base: item.baseScore,
-        emotion,
-        affinity: affinityScore,
-        riskScore: emotionFeatures?.riskScore,
-        recentNegativityScore: emotionFeatures?.recentNegativityScore,
-      });
+      const finalScore =
+        this.combiner.combine({
+          base: item.baseScore,
+          emotion,
+          riskScore: emotionFeatures?.riskScore,
+          recentNegativityScore: emotionFeatures?.recentNegativityScore,
+        }) * jitter;
 
       return {
         postId: item.postId,
@@ -563,8 +578,121 @@ export class TrendingService {
   }
 
   // ==============================
-  // 🧮 HELPERS
+  // 🧮 HELPERS & SEEN TRACKING
   // ==============================
+  private getSeenKey(userId: string): string {
+    return `trending:seen:${userId}`;
+  }
+
+  private async getSeenPostIds(userId?: string): Promise<Set<string>> {
+    if (!userId) return new Set();
+    const ids = await this.redis.zrange(this.getSeenKey(userId), 0, -1);
+    return new Set(ids);
+  }
+
+  private async markPostsAsSeen(
+    userId: string | undefined,
+    postIds: string[],
+  ): Promise<void> {
+    if (!userId || postIds.length === 0) return;
+
+    const key = this.getSeenKey(userId);
+    const now = Date.now();
+    const pipeline = this.redis.pipeline();
+
+    const zaddArgs: (string | number)[] = [];
+    for (const postId of postIds) {
+      zaddArgs.push(now, postId);
+    }
+
+    pipeline.zadd(key, ...zaddArgs);
+    pipeline.zremrangebyrank(key, 0, -(this.MAX_SEEN_HISTORY + 1));
+    pipeline.expire(key, this.SEEN_TTL);
+    await pipeline.exec();
+  }
+
+  private async softResetSeenHistory(
+    userId: string,
+    recentKeepCount: number,
+  ): Promise<void> {
+    const key = this.getSeenKey(userId);
+    const totalSeen = await this.redis.zcard(key);
+    const keepCount =
+      totalSeen <= recentKeepCount
+        ? 0
+        : Math.min(recentKeepCount, Math.floor(totalSeen / 2));
+
+    if (keepCount === 0) {
+      await this.redis.del(key);
+      this.logger.debug(
+        `[TRENDING SEEN RESET] user=${userId} cleared all ${totalSeen} seen posts`,
+      );
+      return;
+    }
+
+    await this.redis.zremrangebyrank(key, 0, -(keepCount + 1));
+    this.logger.debug(
+      `[TRENDING SEEN SOFT RESET] user=${userId} keptRecent=${keepCount} of ${totalSeen}`,
+    );
+  }
+
+  private async collectUnseenCandidates(
+    zsetKey: string,
+    seenIds: Set<string>,
+    targetCount: number,
+    maxAttempts: number,
+    startOffset = 0,
+  ): Promise<{
+    candidates: { postId: string; score: number }[];
+    nextOffset: number;
+    isExhausted: boolean;
+  }> {
+    let currentOffset = startOffset;
+    let isExhausted = false;
+    let attempt = 0;
+    const candidates: { postId: string; score: number }[] = [];
+    const collectedIds = new Set<string>();
+
+    while (
+      candidates.length < targetCount &&
+      !isExhausted &&
+      attempt < maxAttempts
+    ) {
+      attempt++;
+
+      const raw = await this.redis.zrevrangebyscore(
+        zsetKey,
+        "+inf",
+        "-inf",
+        "WITHSCORES",
+        "LIMIT",
+        currentOffset,
+        this.BATCH_SIZE,
+      );
+
+      if (!raw || raw.length === 0) {
+        isExhausted = true;
+        break;
+      }
+
+      const batch = this.parseZset(raw);
+      currentOffset += batch.length;
+
+      if (batch.length < this.BATCH_SIZE) {
+        isExhausted = true;
+      }
+
+      for (const item of batch) {
+        if (!seenIds.has(item.postId) && !collectedIds.has(item.postId)) {
+          candidates.push(item);
+          collectedIds.add(item.postId);
+        }
+      }
+    }
+
+    return { candidates, nextOffset: currentOffset, isExhausted };
+  }
+
   private parseZset(zset: string[]): { postId: string; score: number }[] {
     const result: { postId: string; score: number }[] = [];
 

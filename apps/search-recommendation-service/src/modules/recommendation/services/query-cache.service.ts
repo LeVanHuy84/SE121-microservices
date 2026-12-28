@@ -16,9 +16,10 @@ export class QueryCacheService {
       process.env.RECOMMENDATION_QUERY_CACHE_REDIS_PREFIX ||
       'recommendation:query-cache';
     this.ttlMs =
-      (Number(process.env.RECOMMENDATION_QUERY_CACHE_TTL_SECONDS) || 30) * 1000;
+      (Number(process.env.RECOMMENDATION_QUERY_CACHE_TTL_SECONDS) || 300) *
+      1000;
     this.sessionTtlMs =
-      (Number(process.env.RECOMMENDATION_QUERY_SESSION_TTL_SECONDS) || 120) *
+      (Number(process.env.RECOMMENDATION_QUERY_SESSION_TTL_SECONDS) || 300) *
       1000;
     this.maxEntries =
       Number(process.env.RECOMMENDATION_QUERY_CACHE_MAX_ENTRIES) || 1000;
@@ -134,11 +135,21 @@ export class QueryCacheService {
       const sessionId = crypto.randomUUID().replace(/-/g, '');
       const sessionKey = this.makeSessionKey(sessionId);
       const viewerKey = this.makeViewerKey(normalized);
+      // Strip large float vectors before persisting candidate sessions in Redis.
+      const sanitizedCandidates = candidates.map((c) => {
+        if (!c || typeof c !== 'object') return c;
+        const {
+          embedding: _embedding,
+          queryEmbedding: _queryEmbedding,
+          ...rest
+        } = c;
+        return rest;
+      });
       const payload = {
         viewerId: normalized,
         source: source || 'semantic_online',
         scoreVersion,
-        candidates,
+        candidates: sanitizedCandidates,
       };
 
       const pipeline = this.redis.pipeline();

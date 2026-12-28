@@ -219,12 +219,12 @@ services:
 
   content-feed-service:
     image: se121/content-feed-service:latest
-    build:
+    build: &content-feed-build
       context: .
       dockerfile: apps/content-feed-service/Dockerfile
     restart: unless-stopped
     logging: *demo-logging
-    env_file:
+    env_file: &content-feed-env-files
       - .env.production.local
       - apps/content-feed-service/.env.production.local
     volumes:
@@ -249,6 +249,8 @@ services:
       - EMOTION_INTELLIGENCE_SERVICE_HOST=emotion-intelligence-service
       - SEARCH_RECOMMENDATION_SERVICE_HOST=search-recommendation-service
     depends_on:
+      content-feed-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -266,6 +268,16 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    networks:
+      - app-network
+
+  content-feed-migrate:
+    image: se121/content-feed-service:latest
+    build: *content-feed-build
+    restart: 'no'
+    logging: *demo-logging
+    command: ['node', 'node_modules/typeorm/cli.js', 'migration:run', '-d', 'dist/config/data-source.js']
+    env_file: *content-feed-env-files
     networks:
       - app-network
 
@@ -334,6 +346,10 @@ services:
         condition: service_healthy
       search-recommendation-service:
         condition: service_healthy
+      user-social-service:
+        condition: service_healthy
+      content-feed-migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:

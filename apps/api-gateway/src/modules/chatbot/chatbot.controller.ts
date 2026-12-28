@@ -15,6 +15,10 @@ import {
 import { IsNotEmpty, IsObject, IsOptional, IsString } from "class-validator";
 import { AssistantMessageDto } from "@repo/dtos";
 import { CurrentUserId } from "src/common/decorators/current-user-id.decorator";
+import {
+  recordSseDuration,
+  recordSseTtft,
+} from "src/common/interceptors/metrics.interceptor";
 import { ChatbotService } from "./chatbot.service";
 import { Observable } from "rxjs";
 import { RequireAiPolicy } from "../policy/policy.guard";
@@ -72,32 +76,13 @@ export class ChatbotController {
     @Res() res: any, // use any or express Response
     @Headers("authorization") authHeader?: string,
   ) {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("Connection", "keep-alive");
-
-    const subscription = this.chatbotService
-      .respondStream(userId, dto, authHeader)
-      .subscribe({
-        next: (event) => {
-          if (event.type) res.write(`event: ${event.type}\n`);
-          res.write(`data: ${JSON.stringify(event.data)}\n\n`);
-        },
-        error: (err) => {
-          res.write(`event: error\n`);
-          res.write(
-            `data: ${JSON.stringify({ code: "ASSISTANT_STREAM_FAILED", message: err.message })}\n\n`,
-          );
-          res.end();
-        },
-        complete: () => {
-          res.end();
-        },
-      });
-
-    res.on("close", () => {
-      subscription.unsubscribe();
-    });
+    this.pipeAssistantStream(
+      res,
+      "/api/v1/assistant/respond-stream",
+      userId,
+      dto,
+      authHeader,
+    );
   }
 
   @Get("messages-stream")
@@ -131,18 +116,63 @@ export class ChatbotController {
       conversationId,
     };
 
+    this.pipeAssistantStream(
+      res,
+      "/api/v1/assistant/messages-stream",
+      userId,
+      dto,
+      authHeader,
+    );
+  }
+
+  private pipeAssistantStream(
+    res: any,
+    routeLabel: string,
+    userId: string,
+    dto: AssistantMessageDto,
+    authHeader?: string,
+  ) {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    if (typeof res.flushHeaders === "function") {
+      res.flushHeaders();
+    }
+
+    // Emit an immediate status event so clients do not sit on an idle socket
+    // while policy/context checks and LLM prefill run.
+    res.write(`event: status\n`);
+    res.write(`data: ${JSON.stringify({ phase: "thinking" })}\n\n`);
+
+    const startedAt = process.hrtime();
+    let firstChunkRecorded = false;
+    let finished = false;
+
+    const elapsedSeconds = () => {
+      const diff = process.hrtime(startedAt);
+      return diff[0] + diff[1] / 1e9;
+    };
+
+    const finalize = (outcome: "complete" | "error" | "client_close") => {
+      if (finished) return;
+      finished = true;
+      recordSseDuration(routeLabel, elapsedSeconds(), outcome);
+    };
 
     const subscription = this.chatbotService
       .respondStream(userId, dto, authHeader)
       .subscribe({
         next: (event) => {
+          if (!firstChunkRecorded) {
+            firstChunkRecorded = true;
+            recordSseTtft(routeLabel, elapsedSeconds());
+          }
           if (event.type) res.write(`event: ${event.type}\n`);
           res.write(`data: ${JSON.stringify(event.data)}\n\n`);
         },
         error: (err) => {
+          finalize("error");
           res.write(`event: error\n`);
           res.write(
             `data: ${JSON.stringify({ code: "ASSISTANT_STREAM_FAILED", message: err.message })}\n\n`,
@@ -150,11 +180,13 @@ export class ChatbotController {
           res.end();
         },
         complete: () => {
+          finalize("complete");
           res.end();
         },
       });
 
     res.on("close", () => {
+      finalize("client_close");
       subscription.unsubscribe();
     });
   }

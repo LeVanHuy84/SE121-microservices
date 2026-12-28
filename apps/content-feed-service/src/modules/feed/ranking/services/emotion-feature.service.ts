@@ -51,7 +51,7 @@ export class EmotionFeatureService {
   }
 
   // =========================
-  // RANKING CORE (ISO-PRINCIPLE)
+  // RANKING CORE (GRADUAL MOOD REGULATION)
   // =========================
 
   calcDistress(features?: Partial<EmotionRankingFeaturesDto> | null): number {
@@ -67,7 +67,7 @@ export class EmotionFeatureService {
     },
     precomputedDistress?: number,
   ): number {
-    const isoScore = this.calcIsoPrincipleScore(
+    const moodRegulationScore = this.calcMoodRegulationScore(
       features,
       post.scores || {},
       precomputedDistress,
@@ -75,11 +75,12 @@ export class EmotionFeatureService {
     const riskPenalty = this.calcRiskPenalty(features, post.scores || {});
     const confidenceWeight = 0.7 + (post.confidence ?? 0) * 0.3;
 
-    const finalScore = (isoScore - 0.25 * riskPenalty) * confidenceWeight;
+    const finalScore =
+      (moodRegulationScore - 0.25 * riskPenalty) * confidenceWeight;
     return this.clamp(finalScore);
   }
 
-  calcIsoPrincipleScore(
+  calcMoodRegulationScore(
     features: EmotionRankingFeaturesDto,
     postScores: Record<string, number>,
     precomputedDistress?: number,
@@ -89,55 +90,24 @@ export class EmotionFeatureService {
         ? precomputedDistress
         : this.calcDistress(features);
 
-    // 1. Chế độ Bình thường (Distress <= 0.3): Đa dạng nội dung & tích cực
+    // 1. Chế độ Bình thường (Distress <= 0.3): Ưu tiên tích cực, trung tính & giữ đa dạng cảm xúc
     if (distress <= 0.3) {
       const joy = postScores.joy || 0;
       const neutral = postScores.neutral || 0;
-      const novelty = this.calcNoveltyScore(features, postScores);
-      return this.clamp(0.4 * joy + 0.35 * neutral + 0.25 * novelty);
+      const surprise = postScores.surprise || 0;
+      const sadness = postScores.sadness || 0;
+      return this.clamp(
+        0.45 * joy + 0.35 * neutral + 0.15 * surprise + 0.05 * sadness,
+      );
     }
 
-    // 2. Chế độ Điều hòa & Phục hồi theo Iso-principle (Distress > 0.3):
-    const userState = features.userEmotionPreference || {};
-    const sadness = userState.sadness || 0;
-    const anger = userState.anger || 0;
-    const fear = userState.fear || 0;
-
-    // Pha 1: Thấu cảm (Empathetic Matching) - đồng cảm với nỗi buồn nhưng không sa đà
-    const empatheticSadness =
-      sadness > 0 ? sadness * Math.min(postScores.sadness || 0, 0.7) * 0.45 : 0;
-
-    // Pha 2: Cầu nối Xoa dịu (Calming Bridge)
-    // Chuẩn hóa 100% trên 7 nhãn Ekman PhoBERT: nội dung an định, khách quan (neutral) làm trọng tâm xoa dịu
-    const calmingBridge = postScores.neutral || 0;
-
-    // Pha 3: Nâng đỡ Nhẹ nhàng (Gentle Uplift) & Phạt Toxic Positivity
-    const rawJoy = postScores.joy || 0;
-    const isCrisis = distress > 0.6;
-    const toxicPositivityPenalty =
-      isCrisis && rawJoy > 0.7
-        ? (rawJoy - 0.5) * 1.5
-        : rawJoy > 0.6
-          ? (rawJoy - 0.6) * 0.8
-          : 0;
-    const gentleJoy = Math.max(
-      0,
-      Math.min(rawJoy, 0.6) - toxicPositivityPenalty,
-    );
-
-    // Chống Buồng vang Bi quan (Doomscrolling Echo Penalty):
-    const excessiveSadness = Math.max(0, (postScores.sadness || 0) - 0.7);
-    const echoPenalty =
-      sadness * excessiveSadness * 1.5 +
-      anger * (postScores.anger || 0) * 0.8 +
-      fear * (postScores.fear || 0) * 0.7;
-
-    const rawScore =
-      calmingBridge * 0.55 +
-      empatheticSadness * 0.35 +
-      gentleJoy * 0.25 -
-      echoPenalty;
-    return this.clamp(rawScore);
+    // 2. Chế độ Điều hòa cảm xúc tiệm tiến (Gradual Mood-Regulation, Distress > 0.3):
+    // Cầu nối trung tính (0.60), nâng đỡ tích cực nhẹ (0.25) và đồng cảm nhẹ (0.15);
+    // nội dung kích động anger/fear/disgust đã được xử lý ở Pha 2 và -lambda * Toxicity.
+    const neutral = postScores.neutral || 0;
+    const joy = postScores.joy || 0;
+    const sadness = postScores.sadness || 0;
+    return this.clamp(0.6 * neutral + 0.25 * joy + 0.15 * sadness);
   }
 
   // =========================
@@ -258,23 +228,6 @@ export class EmotionFeatureService {
   // =========================
   // AUXILIARY SCORING
   // =========================
-
-  private calcNoveltyScore(
-    features: EmotionRankingFeaturesDto,
-    postScores: Record<string, number>,
-  ): number {
-    let score = 0;
-    const exposure = features.last24hEmotionDistribution || {};
-
-    for (const emotion in postScores) {
-      const postEmotion = postScores[emotion] || 0;
-      const exposureRate = exposure[emotion] || 0;
-
-      score += postEmotion * (1 - exposureRate);
-    }
-
-    return this.clamp(score);
-  }
 
   private calcRiskPenalty(
     features: EmotionRankingFeaturesDto,

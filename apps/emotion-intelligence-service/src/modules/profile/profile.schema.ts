@@ -16,6 +16,8 @@ export interface ProfileAggregateEvent {
   createdAt: Date;
   finalEmotion?: string;
   finalScores?: Record<string, number>;
+  finalConfidence?: number;
+  targetType?: string;
 }
 
 export interface ProfileComputationResult {
