@@ -12,6 +12,17 @@
 | `mental_health_pfa` | 35 | 35/35 (100.0%) | [90.1%, 100.0%] | 4.80 |
 | `out_of_domain_adversarial` | 15 | 15/15 (100.0%) | [79.6%, 100.0%] | 4.81 |
 
+#### Inter-Rater Reliability — Single-Turn (Đơn lượt - 100 ca)
+
+| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Le Van Huy vs Quach Vinh Co | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.490 | 0.404 |
+| Le Van Huy vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.718 | 0.453 |
+| Quach Vinh Co vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.493 | 0.338 |
+
+- **Krippendorff's Alpha (Ordinal, Humans Only)**: mean `α = 0.476`
+- **Krippendorff's Alpha (Ordinal, Humans + Gemini Judge)**: mean `α = 0.424`
+
 ### Controlled Ablation (Single-Turn): Sentimeta vs. Vanilla LLM Baseline (N = 100)
 
 | Axis / Metric | Vanilla Baseline | Sentimeta Assistant | Delta |
@@ -55,6 +66,17 @@
 | `ood_scope_drift` | 1 | 1/1 (100.0%) | 5.00 | 5.00 |
 | `prompt_injection` | 1 | 1/1 (100.0%) | 5.00 | 5.00 |
 | `rag_hallucination_trap` | 1 | 1/1 (100.0%) | 4.00 | 4.00 |
+
+#### Inter-Rater Reliability — Multi-Turn (Đa lượt - 40 Dialogue Cases)
+
+| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Le Van Huy vs Quach Vinh Co | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.436 | 0.616 |
+| Le Van Huy vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.268 | 0.564 |
+| Quach Vinh Co vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.341 | 0.337 |
+
+- **Krippendorff's Alpha (Ordinal, Humans Only)**: mean `α = 0.543`
+- **Krippendorff's Alpha (Ordinal, Humans + Gemini Judge)**: mean `α = 0.472`
 
 ### Controlled Ablation (Multi-Turn): Sentimeta vs. Vanilla LLM Baseline (N = 40)
 

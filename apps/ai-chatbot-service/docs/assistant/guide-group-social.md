@@ -24,11 +24,10 @@ Truy cập mục **"Bạn bè" (`/friends`)** trên thanh điều hướng chín
   - **Lời mời đã gửi:** Danh sách các yêu cầu kết bạn bạn đã gửi đi đang chờ phản hồi. Bạn có thể bấm nút **"Thu hồi"** nếu muốn rút lại yêu cầu.
 
 - **Gợi ý bạn bè (`/friends/suggestions`):**
-  - Hệ thống gợi ý bạn bè (Friend Recommendation Engine) phân tích đề xuất những người bạn phù hợp dựa trên 4 tiêu chí cốt lõi:
-    1. **Số lượng bạn chung (Mutual Friends / Social Graph):** Đây là tiêu chí quan trọng nhất, ưu tiên những người có nhiều mối liên kết chung với bạn.
-    2. **Nhóm cộng đồng tham gia chung:** Những thành viên cùng sinh hoạt trong các nhóm bạn yêu thích.
-    3. **Sở thích và gu âm nhạc cảm xúc:** Đề xuất dựa trên điểm tương đồng về sở thích và thói quen nghe nhạc chữa lành.
-    4. **Mức độ tương tác tích cực trên bảng tin:** Những người thường xuyên tương tác cùng bài viết hoặc chủ đề chung.
+  - Hệ thống gợi ý bạn bè (Friend Recommendation Engine) tự động lọc bỏ những người đã kết bạn, đang chờ lời mời hoặc đã chặn, sau đó xếp hạng đề xuất dựa trên 3 nhóm tiêu chí cốt lõi:
+    1. **Độ tương đồng hồ sơ & ngữ nghĩa (trọng số cao nhất — 80%):** Sử dụng mô hình biểu diễn ngữ nghĩa (embedding) để so khớp thông tin hồ sơ, giới thiệu và sở thích giữa hai người dùng.
+    2. **Liên kết mạng lưới xã hội (12%):** Ưu tiên những người có nhiều **bạn chung** và cùng sinh hoạt trong các **nhóm cộng đồng chung**.
+    3. **Tương thích cảm xúc gần đây (8%):** Dựa trên xu hướng cảm xúc gần đây (trong vòng 7 ngày). Khi tinh thần bạn ổn định, hệ thống ưu tiên sự đồng điệu cảm xúc; khi bạn có dấu hiệu căng thẳng hoặc tiêu cực, hệ thống ưu tiên kết nối với những người mang năng lượng tích cực, sẵn sàng nâng đỡ và hạn chế ghép đôi hai người cùng đang suy sụp.
   - Nhấp nút **"Thêm bạn bè"** để gửi ngay lời mời kết bạn hoặc bấm **"Gỡ bỏ"** để bỏ qua gợi ý.
 
 - **Danh sách đã chặn (`/friends/blocked`):**
