@@ -12,7 +12,7 @@ Sentimeta không chỉ là nơi để kết nối — mà là một không gian 
 
 ## 1. Bản đồ Giao diện và Điều hướng Hệ thống
 
-Sentimeta được thiết kế trực quan và nhất quán trên cả nền tảng Web và Di động:
+Sentimeta được thiết kế trực quan và nhất quán trên cả nền tảng Web và Di động, với tông màu chủ đạo là **xanh da trời (Sky Blue)** dịu mắt (hỗ trợ cả chế độ Giao diện Sáng và Giao diện Tối):
 
 - **Thanh điều hướng chính (Header / Sidebar):**
   - **Trang chủ (`/`):** Bảng tin bài viết cập nhật liên tục từ bạn bè và các cộng đồng nhóm bạn tham gia.

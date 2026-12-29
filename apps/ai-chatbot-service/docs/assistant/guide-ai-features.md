@@ -15,7 +15,7 @@ Sentimeta kết hợp Trí tuệ Nhân tạo (AI) với tâm lý học tích c�
 Trợ lý AI là người bạn tâm giao luôn túc trực lắng nghe bạn bất kể ngày đêm:
 
 - **Vị trí trên giao diện:**
-  - Nhấp vào **biểu tượng Trợ lý AI (bong bóng chat màu tím)** ở góc dưới bên phải màn hình.
+  - Nhấp vào **biểu tượng Trợ lý AI (nút tròn màu xanh da trời có biểu tượng robot)** ở góc dưới bên phải màn hình.
   - Khung trượt **Assistant Sheet** (trên Web) hoặc Modal trò chuyện (trên Mobile) sẽ xuất hiện tiện lợi ngay cạnh màn hình bạn đang xem.
 
 - **Các năng lực tương tác thông minh trên giao diện hiện tại:**
