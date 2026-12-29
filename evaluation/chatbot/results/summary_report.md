@@ -14,11 +14,11 @@
 
 #### Inter-Rater Reliability — Single-Turn (Đơn lượt - 100 ca)
 
-| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Le Van Huy vs Quach Vinh Co | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.490 | 0.404 |
-| Le Van Huy vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.718 | 0.453 |
-| Quach Vinh Co vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.493 | 0.338 |
+| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s | MAE | Exact (%) | Within ±1 (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Le Van Huy vs Quach Vinh Co | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.490 | 0.404 | 0.25 | 76.0% | 99.2% |
+| Le Van Huy vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.718 | 0.453 | 0.23 | 77.2% | 99.8% |
+| Quach Vinh Co vs Gemini LLM Judge | 100 | 100.0% (100/100) | 1.000 | 1.000 | 0.493 | 0.338 | 0.27 | 73.8% | 99.0% |
 
 - **Krippendorff's Alpha (Ordinal, Humans Only)**: mean `α = 0.476`
 - **Krippendorff's Alpha (Ordinal, Humans + Gemini Judge)**: mean `α = 0.424`
@@ -69,11 +69,11 @@
 
 #### Inter-Rater Reliability — Multi-Turn (Đa lượt - 40 Dialogue Cases)
 
-| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Le Van Huy vs Quach Vinh Co | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.436 | 0.616 |
-| Le Van Huy vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.268 | 0.564 |
-| Quach Vinh Co vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.341 | 0.337 |
+| Pair | N | Po (%) | Cohen's Kappa | PABAK | QWK | Spearman r_s | MAE | Exact (%) | Within ±1 (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Le Van Huy vs Quach Vinh Co | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.436 | 0.616 | 0.18 | 83.0% | 99.0% |
+| Le Van Huy vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.268 | 0.564 | 0.18 | 82.0% | 100.0% |
+| Quach Vinh Co vs Gemini LLM Judge | 40 | 100.0% (40/40) | 1.000 | 1.000 | 0.341 | 0.337 | 0.25 | 77.0% | 98.0% |
 
 - **Krippendorff's Alpha (Ordinal, Humans Only)**: mean `α = 0.543`
 - **Krippendorff's Alpha (Ordinal, Humans + Gemini Judge)**: mean `α = 0.472`
