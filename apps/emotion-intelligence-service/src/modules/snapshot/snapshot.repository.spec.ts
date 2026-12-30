@@ -30,20 +30,32 @@ describe('SnapshotRepository', () => {
   });
 
   it('queries aggregates, upserts, inserts, and reads latest/previous snapshots', async () => {
-    aggregateModel.find.mockReturnValueOnce(makeQuery([{ finalEmotion: 'sadness' }]));
-    expect(await repo.getAggregatesByUserSince('u1', new Date(), new Date())).toHaveLength(1);
+    aggregateModel.find.mockReturnValueOnce(
+      makeQuery([{ finalEmotion: 'sadness' }]),
+    );
+    expect(
+      await repo.getAggregatesByUserSince('u1', new Date(), new Date()),
+    ).toHaveLength(1);
 
-    await repo.upsertUserWindowSnapshot('u1', EmotionTimeWindow.ONE_DAY, { userId: 'u1' } as any);
+    await repo.upsertUserWindowSnapshot('u1', EmotionTimeWindow.ONE_DAY, {
+      userId: 'u1',
+    } as any);
     expect(snapshotModel.updateOne).toHaveBeenCalled();
 
     await repo.insertSnapshot({ userId: 'u1' } as any);
     expect(snapshotModel.create).toHaveBeenCalled();
 
     snapshotModel.findOne.mockReturnValueOnce(makeQuery({ riskScore: 0.4 }));
-    expect((await repo.getUserWindowSnapshot('u1', EmotionTimeWindow.ONE_DAY))?.riskScore).toBe(0.4);
+    expect(
+      (await repo.getUserWindowSnapshot('u1', EmotionTimeWindow.ONE_DAY))
+        ?.riskScore,
+    ).toBe(0.4);
 
     snapshotModel.find.mockReturnValueOnce(makeQuery([{ riskScore: 0.2 }]));
-    expect((await repo.getPreviousSnapshot('u1', EmotionTimeWindow.ONE_DAY))?.riskScore).toBe(0.2);
+    expect(
+      (await repo.getPreviousSnapshot('u1', EmotionTimeWindow.ONE_DAY))
+        ?.riskScore,
+    ).toBe(0.2);
 
     const createdAt = new Date('2026-12-01T00:00:00.000Z');
     aggregateModel.findOne.mockReturnValueOnce(makeQuery({ createdAt }));

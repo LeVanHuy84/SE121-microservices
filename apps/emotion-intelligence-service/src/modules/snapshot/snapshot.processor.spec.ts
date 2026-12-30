@@ -45,11 +45,15 @@ describe('SnapshotProcessor', () => {
   it('recomputes only 1d when 7d and 30d snapshots are still fresh', async () => {
     const fresh7d = new Date(now.getTime() - 2 * 60 * 60 * 1000);
     const fresh30d = new Date(now.getTime() - 12 * 60 * 60 * 1000);
-    repo.getLatestSnapshot.mockImplementation((_userId: string, window: EmotionTimeWindow) => {
-      if (window === EmotionTimeWindow.SEVEN_DAYS) return Promise.resolve({ createdAt: fresh7d });
-      if (window === EmotionTimeWindow.THIRTY_DAYS) return Promise.resolve({ createdAt: fresh30d });
-      return Promise.resolve(null);
-    });
+    repo.getLatestSnapshot.mockImplementation(
+      (_userId: string, window: EmotionTimeWindow) => {
+        if (window === EmotionTimeWindow.SEVEN_DAYS)
+          return Promise.resolve({ createdAt: fresh7d });
+        if (window === EmotionTimeWindow.THIRTY_DAYS)
+          return Promise.resolve({ createdAt: fresh30d });
+        return Promise.resolve(null);
+      },
+    );
     repo.getAggregatesByUserSince.mockResolvedValue([]);
 
     const res = await processor.recomputeUserSnapshots('u1', now);
@@ -74,7 +78,9 @@ describe('SnapshotProcessor', () => {
   it('backfills hourly steps across range', async () => {
     const start = new Date('2026-12-30T08:00:00.000Z');
     const end = new Date('2026-12-30T10:00:00.000Z');
-    repo.getEarliestEventTime.mockResolvedValue(new Date('2026-12-28T00:00:00.000Z'));
+    repo.getEarliestEventTime.mockResolvedValue(
+      new Date('2026-12-28T00:00:00.000Z'),
+    );
     const spy = jest
       .spyOn(processor, 'recomputeUserSnapshots')
       .mockResolvedValue({ success: true, userId: 'u1', snapshotsUpdated: 1 });

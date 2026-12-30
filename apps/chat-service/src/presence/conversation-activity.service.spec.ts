@@ -43,6 +43,8 @@ describe('ConversationActivityService', () => {
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
 
-    expect(await service.filterReceiversOutsideConversation(['u1', 'u2'], 'c1')).toEqual(['u2']);
+    expect(
+      await service.filterReceiversOutsideConversation(['u1', 'u2'], 'c1'),
+    ).toEqual(['u2']);
   });
 });

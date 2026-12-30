@@ -1,7 +1,7 @@
-import 'reflect-metadata';
-import { PolicyController } from './policy.controller';
+import "reflect-metadata";
+import { PolicyController } from "./policy.controller";
 
-describe('PolicyController', () => {
+describe("PolicyController", () => {
   let policies: any;
   let controller: PolicyController;
 
@@ -13,8 +13,10 @@ describe('PolicyController', () => {
     controller = new PolicyController(policies);
   });
 
-  it('delegates status and accept to PolicyService', async () => {
-    expect(await controller.status('u1')).toEqual({ accepted: true });
-    expect(await controller.accept('u1', {} as any)).toEqual({ accepted: true });
+  it("delegates status and accept to PolicyService", async () => {
+    expect(await controller.status("u1")).toEqual({ accepted: true });
+    expect(await controller.accept("u1", {} as any)).toEqual({
+      accepted: true,
+    });
   });
 });

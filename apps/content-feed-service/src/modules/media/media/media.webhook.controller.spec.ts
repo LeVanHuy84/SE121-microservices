@@ -1,11 +1,13 @@
-import 'reflect-metadata';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
-import { MediaWebhookController } from './media.webhook.controller';
+import "reflect-metadata";
+import { BadRequestException, UnauthorizedException } from "@nestjs/common";
+import { MediaWebhookController } from "./media.webhook.controller";
 
-describe('MediaWebhookController', () => {
+describe("MediaWebhookController", () => {
   const createDeps = () => {
     const mediaService = { upsertFromWebhook: jest.fn() };
-    const cloudinary = { verifyWebhookSignature: jest.fn().mockReturnValue(true) };
+    const cloudinary = {
+      verifyWebhookSignature: jest.fn().mockReturnValue(true),
+    };
     const controller = new MediaWebhookController(
       mediaService as any,
       cloudinary as any,
@@ -13,34 +15,34 @@ describe('MediaWebhookController', () => {
     return { controller, mediaService, cloudinary };
   };
 
-  it('rejects invalid signature, missing public_id, and missing url', async () => {
+  it("rejects invalid signature, missing public_id, and missing url", async () => {
     const { controller, cloudinary } = createDeps();
-    const req = { rawBody: Buffer.from('{}') } as any;
+    const req = { rawBody: Buffer.from("{}") } as any;
 
     cloudinary.verifyWebhookSignature.mockReturnValueOnce(false);
     await expect(
-      controller.handleCloudinary(req, {}, 'sig', 'ts'),
+      controller.handleCloudinary(req, {}, "sig", "ts"),
     ).rejects.toThrow(UnauthorizedException);
 
     await expect(
-      controller.handleCloudinary(req, {}, 'sig', 'ts'),
+      controller.handleCloudinary(req, {}, "sig", "ts"),
     ).rejects.toThrow(BadRequestException);
 
     await expect(
-      controller.handleCloudinary(req, { public_id: 'p1' }, 'sig', 'ts'),
+      controller.handleCloudinary(req, { public_id: "p1" }, "sig", "ts"),
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('ignores non-upload notifications and unknown public_ids, reconciles valid uploads', async () => {
+  it("ignores non-upload notifications and unknown public_ids, reconciles valid uploads", async () => {
     const { controller, mediaService } = createDeps();
-    const req = { rawBody: Buffer.from('{}') } as any;
+    const req = { rawBody: Buffer.from("{}") } as any;
 
     expect(
       await controller.handleCloudinary(
         req,
-        { public_id: 'p1', notification_type: 'delete' },
-        'sig',
-        'ts',
+        { public_id: "p1", notification_type: "delete" },
+        "sig",
+        "ts",
       ),
     ).toEqual({ ignored: true });
 
@@ -48,23 +50,23 @@ describe('MediaWebhookController', () => {
     expect(
       await controller.handleCloudinary(
         req,
-        { public_id: 'p1', secure_url: 'https://cdn/1.png' },
-        'sig',
-        'ts',
+        { public_id: "p1", secure_url: "https://cdn/1.png" },
+        "sig",
+        "ts",
       ),
-    ).toEqual({ ignored: true, reason: 'unknown_public_id' });
+    ).toEqual({ ignored: true, reason: "unknown_public_id" });
 
     mediaService.upsertFromWebhook.mockResolvedValueOnce({
-      id: 'm1',
-      publicId: 'p1',
+      id: "m1",
+      publicId: "p1",
     });
     expect(
       await controller.handleCloudinary(
         req,
-        { public_id: 'p1', secure_url: 'https://cdn/1.png', duration: 12.6 },
-        'sig',
-        'ts',
+        { public_id: "p1", secure_url: "https://cdn/1.png", duration: 12.6 },
+        "sig",
+        "ts",
       ),
-    ).toEqual({ id: 'm1', publicId: 'p1' });
+    ).toEqual({ id: "m1", publicId: "p1" });
   });
 });

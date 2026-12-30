@@ -1,14 +1,14 @@
-import 'reflect-metadata';
-import { RpcException } from '@nestjs/microservices';
+import "reflect-metadata";
+import { RpcException } from "@nestjs/microservices";
 import {
   GroupPermission,
   GroupPrivacy,
   GroupRole,
   PostGroupStatus,
-} from '@repo/dtos';
-import { PostGroupService } from './post-group.service';
+} from "@repo/dtos";
+import { PostGroupService } from "./post-group.service";
 
-describe('PostGroupService', () => {
+describe("PostGroupService", () => {
   let manager: any;
   let dataSource: any;
   let postCache: any;
@@ -19,7 +19,12 @@ describe('PostGroupService', () => {
     manager = {
       create: jest.fn((_entity, data) => ({ ...(data || {}) })),
       save: jest.fn((data) =>
-        Promise.resolve({ id: 'p1', createdAt: new Date(), postStat: {}, ...(data || {}) }),
+        Promise.resolve({
+          id: "p1",
+          createdAt: new Date(),
+          postStat: {},
+          ...(data || {}),
+        }),
       ),
       findOne: jest.fn(),
     };
@@ -35,9 +40,9 @@ describe('PostGroupService', () => {
     service = new PostGroupService(dataSource, postCache, outboxService);
   });
 
-  it('rejects empty groupId or non-member on create', async () => {
+  it("rejects empty groupId or non-member on create", async () => {
     await expect(
-      service.create('u1', '', { content: 'hi' } as any),
+      service.create("u1", "", { content: "hi" } as any),
     ).rejects.toThrow(RpcException);
 
     postCache.getGroupUserPermission.mockResolvedValueOnce({
@@ -45,11 +50,11 @@ describe('PostGroupService', () => {
       permissions: [],
     });
     await expect(
-      service.create('u1', 'g1', { content: 'hi' } as any),
+      service.create("u1", "g1", { content: "hi" } as any),
     ).rejects.toThrow(RpcException);
   });
 
-  it('creates published group post with media when user is owner', async () => {
+  it("creates published group post with media when user is owner", async () => {
     postCache.getGroupUserPermission.mockResolvedValueOnce({
       isMember: true,
       role: GroupRole.OWNER,
@@ -58,16 +63,16 @@ describe('PostGroupService', () => {
       requireApproval: true,
     });
 
-    const res = await service.create('u1', 'g1', {
-      content: 'hello group',
-      media: [{ publicId: 'pub-1', url: 'https://img/1.png', type: 'IMAGE' }],
+    const res = await service.create("u1", "g1", {
+      content: "hello group",
+      media: [{ publicId: "pub-1", url: "https://img/1.png", type: "IMAGE" }],
     } as any);
 
     expect(res.status).toBe(PostGroupStatus.PUBLISHED);
     expect(outboxService.createAnalysisEvent).toHaveBeenCalled();
   });
 
-  it('creates pending group post when approval is required', async () => {
+  it("creates pending group post when approval is required", async () => {
     postCache.getGroupUserPermission.mockResolvedValueOnce({
       isMember: true,
       role: GroupRole.MEMBER,
@@ -76,66 +81,76 @@ describe('PostGroupService', () => {
       requireApproval: true,
     });
 
-    const res = await service.create('u1', 'g1', { content: 'pending post' } as any);
+    const res = await service.create("u1", "g1", {
+      content: "pending post",
+    } as any);
     expect(res.status).toBe(PostGroupStatus.PENDING);
     expect(outboxService.createAnalysisEvent).not.toHaveBeenCalled();
   });
 
-  it('approves pending post and validates errors', async () => {
+  it("approves pending post and validates errors", async () => {
     manager.findOne.mockResolvedValueOnce(null);
-    await expect(service.approvePost('u1', 'g1', 'p1')).rejects.toThrow(RpcException);
+    await expect(service.approvePost("u1", "g1", "p1")).rejects.toThrow(
+      RpcException,
+    );
 
     manager.findOne.mockResolvedValueOnce({
-      id: 'p1',
-      groupId: 'g1',
+      id: "p1",
+      groupId: "g1",
       postGroupInfo: { status: PostGroupStatus.PUBLISHED },
     });
-    await expect(service.approvePost('u1', 'g1', 'p1')).rejects.toThrow(RpcException);
+    await expect(service.approvePost("u1", "g1", "p1")).rejects.toThrow(
+      RpcException,
+    );
 
     manager.findOne.mockResolvedValueOnce({
-      id: 'p1',
-      groupId: 'g-other',
+      id: "p1",
+      groupId: "g-other",
       postGroupInfo: { status: PostGroupStatus.PENDING },
     });
-    await expect(service.approvePost('u1', 'g1', 'p1')).rejects.toThrow(RpcException);
+    await expect(service.approvePost("u1", "g1", "p1")).rejects.toThrow(
+      RpcException,
+    );
 
     manager.findOne.mockResolvedValueOnce({
-      id: 'p1',
-      groupId: 'g1',
-      content: 'ok',
+      id: "p1",
+      groupId: "g1",
+      content: "ok",
       postGroupInfo: { status: PostGroupStatus.PENDING },
     });
     postCache.getGroupUserPermission.mockResolvedValueOnce({
       role: GroupRole.ADMIN,
       permissions: [GroupPermission.APPROVE_POST],
     });
-    expect(await service.approvePost('u1', 'g1', 'p1')).toBe(true);
+    expect(await service.approvePost("u1", "g1", "p1")).toBe(true);
     expect(outboxService.createAnalysisEvent).toHaveBeenCalled();
   });
 
-  it('rejects pending post and validates permission', async () => {
+  it("rejects pending post and validates permission", async () => {
     manager.findOne.mockResolvedValueOnce({
-      id: 'p1',
-      groupId: 'g1',
-      content: 'nope',
+      id: "p1",
+      groupId: "g1",
+      content: "nope",
       postGroupInfo: { status: PostGroupStatus.PENDING },
     });
     postCache.getGroupUserPermission.mockResolvedValueOnce({
       role: GroupRole.MEMBER,
       permissions: [],
     });
-    await expect(service.rejectPost('u1', 'g1', 'p1')).rejects.toThrow(RpcException);
+    await expect(service.rejectPost("u1", "g1", "p1")).rejects.toThrow(
+      RpcException,
+    );
 
     manager.findOne.mockResolvedValueOnce({
-      id: 'p1',
-      groupId: 'g1',
-      content: 'nope',
+      id: "p1",
+      groupId: "g1",
+      content: "nope",
       postGroupInfo: { status: PostGroupStatus.PENDING },
     });
     postCache.getGroupUserPermission.mockResolvedValueOnce({
       role: GroupRole.OWNER,
       permissions: [],
     });
-    expect(await service.rejectPost('u1', 'g1', 'p1')).toBe(true);
+    expect(await service.rejectPost("u1", "g1", "p1")).toBe(true);
   });
 });

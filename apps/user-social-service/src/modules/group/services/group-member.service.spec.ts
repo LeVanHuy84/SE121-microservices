@@ -185,8 +185,12 @@ describe("GroupMemberService (Suite 3: TC-GRP-06 Trục xuất và cấm thành 
 
   it("should allow non-owner to leave group and prevent owner from leaving", async () => {
     mockTx.limit
-      .mockResolvedValueOnce([{ id: "m1", userId: "u1", role: GroupRole.OWNER }])
-      .mockResolvedValueOnce([{ id: "m2", userId: "u2", role: GroupRole.MEMBER }])
+      .mockResolvedValueOnce([
+        { id: "m1", userId: "u1", role: GroupRole.OWNER },
+      ])
+      .mockResolvedValueOnce([
+        { id: "m2", userId: "u2", role: GroupRole.MEMBER },
+      ])
       .mockResolvedValueOnce([{ name: "Calm" }])
       .mockResolvedValueOnce([{ id: "g1", members: 5 }]);
 
@@ -236,7 +240,12 @@ describe("GroupMemberService (Suite 3: TC-GRP-06 Trục xuất và cấm thành 
       .mockResolvedValueOnce([{ userId: "owner", role: GroupRole.OWNER }])
       .mockResolvedValueOnce([{ id: "g1", name: "Calm" }]);
 
-    const updated = await service.changeRole("owner", "g1", GroupRole.ADMIN, "m2");
+    const updated = await service.changeRole(
+      "owner",
+      "g1",
+      GroupRole.ADMIN,
+      "m2",
+    );
     expect(updated.id).toBe("m2");
     expect(mockTx.update).toHaveBeenCalled();
     expect(mockTx.insert).toHaveBeenCalled();

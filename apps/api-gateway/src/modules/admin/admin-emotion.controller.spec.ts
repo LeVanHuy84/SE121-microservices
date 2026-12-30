@@ -1,8 +1,8 @@
-import 'reflect-metadata';
-import { of } from 'rxjs';
-import { AdminEmotionController } from './admin-emotion.controller';
+import "reflect-metadata";
+import { of } from "rxjs";
+import { AdminEmotionController } from "./admin-emotion.controller";
 
-describe('AdminEmotionController', () => {
+describe("AdminEmotionController", () => {
   let client: any;
   let controller: AdminEmotionController;
 
@@ -11,9 +11,11 @@ describe('AdminEmotionController', () => {
     controller = new AdminEmotionController(client);
   });
 
-  it('delegates all admin emotion endpoints', async () => {
+  it("delegates all admin emotion endpoints", async () => {
     expect(await controller.getDashboardOverview()).toEqual({ ok: true });
-    expect(await controller.getDashboardCharts({ from: '2026-12-01' })).toEqual({ ok: true });
+    expect(await controller.getDashboardCharts({ from: "2026-12-01" })).toEqual(
+      { ok: true },
+    );
     expect(await controller.listFeedbacks({})).toEqual({ ok: true });
     expect(await controller.feedbackAccuracy()).toEqual({ ok: true });
   });

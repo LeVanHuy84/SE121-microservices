@@ -1,9 +1,9 @@
-import 'reflect-metadata';
-import { ReactionType, StatsEventType, TargetType } from '@repo/dtos';
-import { StatsBatchScheduler } from './stats.batch.scheduler';
+import "reflect-metadata";
+import { ReactionType, StatsEventType, TargetType } from "@repo/dtos";
+import { StatsBatchScheduler } from "./stats.batch.scheduler";
 
-describe('StatsBatchScheduler', () => {
-  it('skips flushing when no stats are buffered', async () => {
+describe("StatsBatchScheduler", () => {
+  it("skips flushing when no stats are buffered", async () => {
     const buffer = {
       getAllBufferedStats: jest.fn().mockResolvedValue({}),
       clearMultipleBuffers: jest.fn(),
@@ -20,14 +20,14 @@ describe('StatsBatchScheduler', () => {
     expect(outboxRepo.save).not.toHaveBeenCalled();
   });
 
-  it('flushes reaction, comment, and share deltas to outbox and clears buffers', async () => {
+  it("flushes reaction, comment, and share deltas to outbox and clears buffers", async () => {
     const buffer = {
       getAllBufferedStats: jest.fn().mockResolvedValue({
         [TargetType.POST]: {
           p1: {
-            [`${StatsEventType.REACTION}:${ReactionType.LIKE}`]: '2',
-            [StatsEventType.COMMENT]: '1',
-            [StatsEventType.SHARE]: '3',
+            [`${StatsEventType.REACTION}:${ReactionType.LIKE}`]: "2",
+            [StatsEventType.COMMENT]: "1",
+            [StatsEventType.SHARE]: "3",
           },
         },
       }),
@@ -38,7 +38,7 @@ describe('StatsBatchScheduler', () => {
       save: jest.fn().mockResolvedValue(undefined),
     };
     const postRepo = {
-      find: jest.fn().mockResolvedValue([{ id: 'p1', groupId: null }]),
+      find: jest.fn().mockResolvedValue([{ id: "p1", groupId: null }]),
     };
     const scheduler = new StatsBatchScheduler(
       buffer as any,
@@ -49,15 +49,15 @@ describe('StatsBatchScheduler', () => {
     await scheduler.flushStatsToKafka();
     expect(outboxRepo.save).toHaveBeenCalledTimes(1);
     expect(buffer.clearMultipleBuffers).toHaveBeenCalledWith([
-      { targetType: TargetType.POST, targetId: 'p1' },
+      { targetType: TargetType.POST, targetId: "p1" },
     ]);
   });
 
-  it('throws on unknown stat key', async () => {
+  it("throws on unknown stat key", async () => {
     const buffer = {
       getAllBufferedStats: jest.fn().mockResolvedValue({
         [TargetType.COMMENT]: {
-          c1: { unknown_key: '1' },
+          c1: { unknown_key: "1" },
         },
       }),
       clearMultipleBuffers: jest.fn(),
@@ -69,7 +69,7 @@ describe('StatsBatchScheduler', () => {
     );
 
     await expect(scheduler.flushStatsToKafka()).rejects.toThrow(
-      'Unknown stat key: unknown_key',
+      "Unknown stat key: unknown_key",
     );
   });
 });

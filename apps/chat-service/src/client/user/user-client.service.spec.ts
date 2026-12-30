@@ -44,7 +44,9 @@ describe('Chat UserClientService', () => {
   it('fetches from user service and caches on miss', async () => {
     redis.hgetall.mockResolvedValueOnce({});
     userClient.send.mockReturnValueOnce(
-      of({ u2: { id: 'u2', firstName: 'Binh', lastName: 'Le', avatarUrl: 'b.png' } }),
+      of({
+        u2: { id: 'u2', firstName: 'Binh', lastName: 'Le', avatarUrl: 'b.png' },
+      }),
     );
     const res = await service.getUserInfo('u2');
     expect(res?.firstName).toBe('Binh');

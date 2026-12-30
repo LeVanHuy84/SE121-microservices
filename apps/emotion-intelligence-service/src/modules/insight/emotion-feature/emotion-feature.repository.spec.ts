@@ -20,11 +20,18 @@ describe('EmotionFeatureRepository', () => {
     snapshotModel = { findOne: jest.fn(() => makeQuery(null)) };
     aggregateModel = { find: jest.fn(() => makeQuery([])) };
     riskModel = { findOne: jest.fn(() => makeQuery(null)) };
-    repo = new EmotionFeatureRepository(profileModel, snapshotModel, aggregateModel, riskModel);
+    repo = new EmotionFeatureRepository(
+      profileModel,
+      snapshotModel,
+      aggregateModel,
+      riskModel,
+    );
   });
 
   it('queries profile, latest snapshots, range aggregates, and risk state', async () => {
-    profileModel.findOne.mockReturnValueOnce(makeQuery({ emotionMomentum: 0.2 }));
+    profileModel.findOne.mockReturnValueOnce(
+      makeQuery({ emotionMomentum: 0.2 }),
+    );
     expect((await repo.findProfileByUserId('u1'))?.emotionMomentum).toBe(0.2);
 
     snapshotModel.findOne
@@ -34,13 +41,24 @@ describe('EmotionFeatureRepository', () => {
     expect(snaps.snapshot1d?.riskScore).toBe(0.3);
     expect(snaps.snapshot7d?.riskScore).toBe(0.5);
 
-    aggregateModel.find.mockReturnValueOnce(makeQuery([{ finalScores: { joy: 1 } }]));
-    expect(await repo.findAggregatesByUserIdInRange('u1', new Date(), new Date())).toHaveLength(1);
+    aggregateModel.find.mockReturnValueOnce(
+      makeQuery([{ finalScores: { joy: 1 } }]),
+    );
+    expect(
+      await repo.findAggregatesByUserIdInRange('u1', new Date(), new Date()),
+    ).toHaveLength(1);
 
-    riskModel.findOne.mockReturnValueOnce(makeQuery({ riskLevel: RiskLevel.NORMAL, riskScore: 0.1 }));
+    riskModel.findOne.mockReturnValueOnce(
+      makeQuery({ riskLevel: RiskLevel.NORMAL, riskScore: 0.1 }),
+    );
     expect((await repo.findRiskState('u1'))?.riskLevel).toBe(RiskLevel.NORMAL);
 
-    snapshotModel.findOne.mockReturnValueOnce(makeQuery({ negativeRatio: 0.2 }));
-    expect((await repo.getLatestSnapshot('u1', EmotionTimeWindow.ONE_DAY))?.negativeRatio).toBe(0.2);
+    snapshotModel.findOne.mockReturnValueOnce(
+      makeQuery({ negativeRatio: 0.2 }),
+    );
+    expect(
+      (await repo.getLatestSnapshot('u1', EmotionTimeWindow.ONE_DAY))
+        ?.negativeRatio,
+    ).toBe(0.2);
   });
 });

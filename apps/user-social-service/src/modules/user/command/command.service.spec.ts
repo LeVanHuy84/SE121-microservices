@@ -1,8 +1,8 @@
-import 'reflect-metadata';
-import { CommandService } from './command.service';
+import "reflect-metadata";
+import { CommandService } from "./command.service";
 
-describe('CommandService', () => {
-  it('skips creating system admin when already exists in Clerk', async () => {
+describe("CommandService", () => {
+  it("skips creating system admin when already exists in Clerk", async () => {
     const clerk = {
       users: {
         getUserList: jest.fn().mockResolvedValue({ totalCount: 1 }),
@@ -17,11 +17,11 @@ describe('CommandService', () => {
     expect(db.transaction).not.toHaveBeenCalled();
   });
 
-  it('creates system admin user, profile, role, and userRole when missing', async () => {
+  it("creates system admin user, profile, role, and userRole when missing", async () => {
     const clerk = {
       users: {
         getUserList: jest.fn().mockResolvedValue({ totalCount: 0 }),
-        createUser: jest.fn().mockResolvedValue({ id: 'sys-1' }),
+        createUser: jest.fn().mockResolvedValue({ id: "sys-1" }),
       },
     };
     const tx = {
@@ -31,8 +31,8 @@ describe('CommandService', () => {
       onConflictDoNothing: jest.fn().mockResolvedValue(undefined),
       returning: jest
         .fn()
-        .mockResolvedValueOnce([{ id: 'sys-1' }])
-        .mockResolvedValueOnce([{ id: 'role-admin' }]),
+        .mockResolvedValueOnce([{ id: "sys-1" }])
+        .mockResolvedValueOnce([{ id: "role-admin" }]),
       select: jest.fn().mockReturnThis(),
       from: jest.fn().mockReturnThis(),
       where: jest.fn().mockResolvedValue([]),

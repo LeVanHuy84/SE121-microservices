@@ -18,12 +18,20 @@ describe('EmotionAnalyticsService', () => {
   it('throws NotFoundException when snapshot is missing or targetType invalid', async () => {
     analyticsRepo.findLatestByTarget.mockResolvedValueOnce(null);
     await expect(
-      service.getByTarget({ userId: 'u1', targetId: 'p1', targetType: TargetType.POST }),
+      service.getByTarget({
+        userId: 'u1',
+        targetId: 'p1',
+        targetType: TargetType.POST,
+      }),
     ).rejects.toThrow(NotFoundException);
 
     analyticsRepo.findLatestByTarget.mockResolvedValueOnce({ targetId: 's1' });
     await expect(
-      service.getByTarget({ userId: 'u1', targetId: 's1', targetType: TargetType.SHARE }),
+      service.getByTarget({
+        userId: 'u1',
+        targetId: 's1',
+        targetType: TargetType.SHARE,
+      }),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -54,7 +62,11 @@ describe('EmotionAnalyticsService', () => {
     postClient.send.mockReturnValueOnce(throwError(() => timeoutErr));
 
     await expect(
-      service.getByTarget({ userId: 'u1', targetId: 'p1', targetType: TargetType.COMMENT }),
+      service.getByTarget({
+        userId: 'u1',
+        targetId: 'p1',
+        targetType: TargetType.COMMENT,
+      }),
     ).rejects.toThrow(RequestTimeoutException);
   });
 });

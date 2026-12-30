@@ -52,10 +52,16 @@ describe('DashboardRepository', () => {
   });
 
   it('finds risk state, profile, summary snapshots, trend, and distribution', async () => {
-    riskStateModel.findOne.mockReturnValueOnce(makeQuery({ riskLevel: RiskLevel.HIGH_RISK, riskScore: 0.8 }));
-    expect((await repo.findRiskStateByUserId('u1'))?.riskLevel).toBe(RiskLevel.HIGH_RISK);
+    riskStateModel.findOne.mockReturnValueOnce(
+      makeQuery({ riskLevel: RiskLevel.HIGH_RISK, riskScore: 0.8 }),
+    );
+    expect((await repo.findRiskStateByUserId('u1'))?.riskLevel).toBe(
+      RiskLevel.HIGH_RISK,
+    );
 
-    profileModel.findOne.mockReturnValueOnce(makeQuery({ emotionMomentum: 0.2 }));
+    profileModel.findOne.mockReturnValueOnce(
+      makeQuery({ emotionMomentum: 0.2 }),
+    );
     expect((await repo.findProfileByUserId('u1'))?.emotionMomentum).toBe(0.2);
 
     snapshotModel.findOne
@@ -66,16 +72,33 @@ describe('DashboardRepository', () => {
     expect(summary.snapshot30d?.baselineNegativeRatio).toBe(0.3);
 
     snapshotModel.find.mockReturnValueOnce(makeQuery([{ negativeRatio: 0.5 }]));
-    expect(await repo.findLatestSnapshots('u1', EmotionTimeWindow.ONE_DAY, 5)).toHaveLength(1);
+    expect(
+      await repo.findLatestSnapshots('u1', EmotionTimeWindow.ONE_DAY, 5),
+    ).toHaveLength(1);
 
-    snapshotModel.findOne.mockReturnValueOnce(makeQuery({ emotionDistribution: { joy: 1 } }));
-    expect((await repo.findLatestSnapshotByWindow('u1', EmotionTimeWindow.SEVEN_DAYS))?.emotionDistribution).toEqual({ joy: 1 });
+    snapshotModel.findOne.mockReturnValueOnce(
+      makeQuery({ emotionDistribution: { joy: 1 } }),
+    );
+    expect(
+      (
+        await repo.findLatestSnapshotByWindow(
+          'u1',
+          EmotionTimeWindow.SEVEN_DAYS,
+        )
+      )?.emotionDistribution,
+    ).toEqual({ joy: 1 });
   });
 
   it('maps insights data and falls back to nulls', async () => {
-    profileModel.findOne.mockReturnValueOnce(makeQuery({ recentNegativityScore: 0.6 }));
-    riskStateModel.findOne.mockReturnValueOnce(makeQuery({ riskLevel: RiskLevel.MODERATE_RISK, riskScore: 0.5 }));
-    snapshotModel.findOne.mockReturnValueOnce(makeQuery({ negativeRatio: 0.4 }));
+    profileModel.findOne.mockReturnValueOnce(
+      makeQuery({ recentNegativityScore: 0.6 }),
+    );
+    riskStateModel.findOne.mockReturnValueOnce(
+      makeQuery({ riskLevel: RiskLevel.MODERATE_RISK, riskScore: 0.5 }),
+    );
+    snapshotModel.findOne.mockReturnValueOnce(
+      makeQuery({ negativeRatio: 0.4 }),
+    );
     const data = await repo.getInsightsData('u1');
     expect(data.profile?.recentNegativityScore).toBe(0.6);
     expect(data.riskState?.riskLevel).toBe(RiskLevel.MODERATE_RISK);
@@ -86,7 +109,9 @@ describe('DashboardRepository', () => {
   });
 
   it('queries history by cursor', async () => {
-    analyticsSnapshotModel.find.mockReturnValueOnce(makeQuery([{ targetId: 'p1', targetType: TargetType.POST }]));
+    analyticsSnapshotModel.find.mockReturnValueOnce(
+      makeQuery([{ targetId: 'p1', targetType: TargetType.POST }]),
+    );
     const rows = await repo.findHistoryByUserCursor('u1', 10, 'cursor-id');
     expect(rows).toHaveLength(1);
     expect(analyticsSnapshotModel.find).toHaveBeenCalledWith(
@@ -96,8 +121,12 @@ describe('DashboardRepository', () => {
   });
 
   it('aggregates admin overview distributions accurately', async () => {
-    analyticsSnapshotModel.countDocuments.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(100) });
-    interventionLogModel.countDocuments.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(10) });
+    analyticsSnapshotModel.countDocuments.mockReturnValueOnce({
+      exec: jest.fn().mockResolvedValue(100),
+    });
+    interventionLogModel.countDocuments.mockReturnValueOnce({
+      exec: jest.fn().mockResolvedValue(10),
+    });
     resourceModel.countDocuments
       .mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(4) })
       .mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(6) });
@@ -141,7 +170,11 @@ describe('DashboardRepository', () => {
     expect(overview.aiAccuracyRate).toBe(0.8);
     expect(overview.emotionDistribution.joy).toBe(5);
     expect(overview.riskDistribution.totalUsers).toBe(15);
-    expect(overview.targetTypeDistribution).toEqual({ posts: 8, comments: 4, total: 12 });
+    expect(overview.targetTypeDistribution).toEqual({
+      posts: 8,
+      comments: 4,
+      total: 12,
+    });
   });
 
   it('builds dashboard chart filling missing days and clamping range', async () => {
@@ -155,7 +188,10 @@ describe('DashboardRepository', () => {
       { _id: { day: '2026-12-01', emotion: 'neutral' }, count: 3 },
     ]);
 
-    const chart = await repo.getDashboardChart({ from: '2026-12-01', to: '2026-12-02' });
+    const chart = await repo.getDashboardChart({
+      from: '2026-12-01',
+      to: '2026-12-02',
+    });
     expect(chart.length).toBeGreaterThanOrEqual(2);
     const dec1 = chart.find((c) => c.date === '2026-12-01');
     expect(dec1?.joy).toBe(2);

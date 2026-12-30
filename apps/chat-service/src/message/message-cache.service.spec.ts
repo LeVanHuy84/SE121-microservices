@@ -2,7 +2,9 @@ import { MessageCacheService } from './message-cache.service';
 
 jest.mock('src/utils/mapping', () => ({
   populateAndMapMessage: jest.fn((doc: any) =>
-    doc ? { _id: doc._id, createdAt: doc.createdAt ?? '2026-01-02T00:00:00.000Z' } : null,
+    doc
+      ? { _id: doc._id, createdAt: doc.createdAt ?? '2026-01-02T00:00:00.000Z' }
+      : null,
   ),
 }));
 
@@ -70,7 +72,12 @@ describe('MessageCacheService', () => {
     expect(await service.hasEmptyFlag('c1')).toBe(false);
 
     await service.markEmpty('c1', 45);
-    expect(redis.set).toHaveBeenCalledWith('conv:c1:messages:empty', '1', 'EX', 45);
+    expect(redis.set).toHaveBeenCalledWith(
+      'conv:c1:messages:empty',
+      '1',
+      'EX',
+      45,
+    );
 
     await service.clearEmpty('c1');
     expect(redis.del).toHaveBeenCalledWith('conv:c1:messages:empty');
@@ -87,7 +94,11 @@ describe('MessageCacheService', () => {
       new Date('2026-01-02T00:00:00.000Z').getTime(),
       'm1',
     );
-    expect(pipeline.zremrangebyrank).toHaveBeenCalledWith('conv:c1:messages:z', 0, -201);
+    expect(pipeline.zremrangebyrank).toHaveBeenCalledWith(
+      'conv:c1:messages:z',
+      0,
+      -201,
+    );
 
     await service.removeMessageFromConversation('c1', 'm1');
     expect(redis.zrem).toHaveBeenCalledWith('conv:c1:messages:z', 'm1');
@@ -106,9 +117,11 @@ describe('MessageCacheService', () => {
       null,
     ]);
     messageModel.find.mockReturnValueOnce({
-      exec: jest.fn().mockResolvedValueOnce([
-        { _id: 'm2', createdAt: '2026-01-02T00:00:00.000Z' },
-      ]),
+      exec: jest
+        .fn()
+        .mockResolvedValueOnce([
+          { _id: 'm2', createdAt: '2026-01-02T00:00:00.000Z' },
+        ]),
     });
 
     const page = await service.getMessagesPage('c1', '9999', 3);

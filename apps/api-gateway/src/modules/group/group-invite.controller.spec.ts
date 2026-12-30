@@ -1,8 +1,8 @@
-import 'reflect-metadata';
-import { of, firstValueFrom } from 'rxjs';
-import { GroupInviteController } from './group-invite.controller';
+import "reflect-metadata";
+import { of, firstValueFrom } from "rxjs";
+import { GroupInviteController } from "./group-invite.controller";
 
-describe('GroupInviteController', () => {
+describe("GroupInviteController", () => {
   let client: any;
   let controller: GroupInviteController;
 
@@ -11,9 +11,15 @@ describe('GroupInviteController', () => {
     controller = new GroupInviteController(client);
   });
 
-  it('delegates accept, decline, and inviteUser', async () => {
-    expect(await firstValueFrom(await controller.acceptInvite('g1', 'u1'))).toEqual({ ok: true });
-    expect(await firstValueFrom(await controller.declineInvite('g1', 'u1'))).toEqual({ ok: true });
-    expect(await firstValueFrom(await controller.inviteUser('g1', 'u2', 'u1'))).toEqual({ ok: true });
+  it("delegates accept, decline, and inviteUser", async () => {
+    expect(
+      await firstValueFrom(await controller.acceptInvite("g1", "u1")),
+    ).toEqual({ ok: true });
+    expect(
+      await firstValueFrom(await controller.declineInvite("g1", "u1")),
+    ).toEqual({ ok: true });
+    expect(
+      await firstValueFrom(await controller.inviteUser("g1", "u2", "u1")),
+    ).toEqual({ ok: true });
   });
 });

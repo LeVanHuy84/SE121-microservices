@@ -1,4 +1,9 @@
-import { EPOCH, SnowflakeGenerator, snowflakeId, TIMESTAMP_SHIFT } from './snowflake';
+import {
+  EPOCH,
+  SnowflakeGenerator,
+  snowflakeId,
+  TIMESTAMP_SHIFT,
+} from './snowflake';
 
 describe('SnowflakeGenerator', () => {
   afterEach(() => {
@@ -35,8 +40,12 @@ describe('SnowflakeGenerator', () => {
   });
 
   it('throws when machine ID is out of range', () => {
-    expect(() => new SnowflakeGenerator(-1)).toThrow(/Machine ID must be between 0 and 31/);
-    expect(() => new SnowflakeGenerator(32)).toThrow(/Machine ID must be between 0 and 31/);
+    expect(() => new SnowflakeGenerator(-1)).toThrow(
+      /Machine ID must be between 0 and 31/,
+    );
+    expect(() => new SnowflakeGenerator(32)).toThrow(
+      /Machine ID must be between 0 and 31/,
+    );
   });
 
   it('reads MACHINE_ID from env when constructor arg is omitted', () => {

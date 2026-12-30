@@ -11,7 +11,13 @@ describe('SnapshotService', () => {
   });
 
   it('returns zeroed snapshot when there are no events and no previous snapshot', () => {
-    const result = service.computeSnapshot('u1', EmotionTimeWindow.ONE_DAY, [], null, now);
+    const result = service.computeSnapshot(
+      'u1',
+      EmotionTimeWindow.ONE_DAY,
+      [],
+      null,
+      now,
+    );
     expect(result.userId).toBe('u1');
     expect(result.window).toBe(EmotionTimeWindow.ONE_DAY);
     expect(result.negativeRatio).toBe(0);
@@ -32,7 +38,13 @@ describe('SnapshotService', () => {
       riskScore: 0.3,
     };
 
-    const result = service.computeSnapshot('u1', EmotionTimeWindow.SEVEN_DAYS, [], prev, now);
+    const result = service.computeSnapshot(
+      'u1',
+      EmotionTimeWindow.SEVEN_DAYS,
+      [],
+      prev,
+      now,
+    );
     expect(result.negativeRatio).toBeCloseTo(0.49, 4);
     expect(result.baselineNegativeRatio).toBeCloseTo(0.398, 4);
     expect(result.riskScore).toBeCloseTo(0.291, 4);
@@ -56,7 +68,13 @@ describe('SnapshotService', () => {
       riskScore: 0.1,
     };
 
-    const result = service.computeSnapshot('u1', EmotionTimeWindow.ONE_DAY, aggregates, prev, now);
+    const result = service.computeSnapshot(
+      'u1',
+      EmotionTimeWindow.ONE_DAY,
+      aggregates,
+      prev,
+      now,
+    );
     expect(result.negativeRatio).toBeCloseTo(0.4, 4);
     expect(result.trend).toBeCloseTo(0.2, 4);
     expect(result.baselineNegativeRatio).toBeCloseTo(0.25, 4); // 0.25*0.4 + 0.75*0.2
@@ -66,11 +84,21 @@ describe('SnapshotService', () => {
 
   it('falls back to one-hot finalEmotion when finalScores are missing or invalid', () => {
     const aggregates: any[] = [
-      { finalEmotion: 'fear', finalScores: { fear: -1, '': 5 }, createdAt: now },
+      {
+        finalEmotion: 'fear',
+        finalScores: { fear: -1, '': 5 },
+        createdAt: now,
+      },
       { finalEmotion: 'sadness', createdAt: now },
     ];
 
-    const result = service.computeSnapshot('u1', EmotionTimeWindow.THIRTY_DAYS, aggregates, undefined, now);
+    const result = service.computeSnapshot(
+      'u1',
+      EmotionTimeWindow.THIRTY_DAYS,
+      aggregates,
+      undefined,
+      now,
+    );
     expect(result.emotionDistribution.fear).toBeCloseTo(0.5, 4);
     expect(result.emotionDistribution.sadness).toBeCloseTo(0.5, 4);
     expect(result.negativeRatio).toBeCloseTo(1, 4);

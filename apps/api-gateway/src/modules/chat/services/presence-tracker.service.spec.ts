@@ -1,6 +1,6 @@
-import { PresenceTrackerService } from './presence-tracker.service';
+import { PresenceTrackerService } from "./presence-tracker.service";
 
-describe('PresenceTrackerService', () => {
+describe("PresenceTrackerService", () => {
   let redis: any;
   let sub: any;
   let pipeline: any;
@@ -25,35 +25,35 @@ describe('PresenceTrackerService', () => {
     service = new PresenceTrackerService(redis);
   });
 
-  it('subscribes to presence:updates on init and emits updates to room', async () => {
+  it("subscribes to presence:updates on init and emits updates to room", async () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });
     service.setServer({ to } as any);
 
     await service.onModuleInit();
-    expect(sub.subscribe).toHaveBeenCalledWith('presence:updates');
+    expect(sub.subscribe).toHaveBeenCalledWith("presence:updates");
 
     const handler = sub.on.mock.calls[0][1];
     handler(
-      'presence:updates',
+      "presence:updates",
       JSON.stringify({
-        type: 'PRESENCE_UPDATE',
-        userId: 'u1',
-        status: 'online',
+        type: "PRESENCE_UPDATE",
+        userId: "u1",
+        status: "online",
         lastSeen: 12345,
       }),
     );
-    expect(to).toHaveBeenCalledWith('presence:u1');
-    expect(emit).toHaveBeenCalledWith('presence.update', {
-      userId: 'u1',
-      status: 'online',
+    expect(to).toHaveBeenCalledWith("presence:u1");
+    expect(emit).toHaveBeenCalledWith("presence.update", {
+      userId: "u1",
+      status: "online",
       lastSeen: 12345,
     });
 
     // Ignores unrelated channel, invalid JSON, or wrong event type
-    handler('other', '{}');
-    handler('presence:updates', '{invalid');
-    handler('presence:updates', JSON.stringify({ type: 'OTHER' }));
+    handler("other", "{}");
+    handler("presence:updates", "{invalid");
+    handler("presence:updates", JSON.stringify({ type: "OTHER" }));
     expect(emit).toHaveBeenCalledTimes(1);
 
     await service.onModuleDestroy();
@@ -61,19 +61,19 @@ describe('PresenceTrackerService', () => {
     expect(sub.disconnect).toHaveBeenCalled();
   });
 
-  it('publishes DISCONNECT event when user is attached', async () => {
-    await service.handleDisconnect({ id: 'sock-1', user: undefined } as any);
+  it("publishes DISCONNECT event when user is attached", async () => {
+    await service.handleDisconnect({ id: "sock-1", user: undefined } as any);
     expect(redis.publish).not.toHaveBeenCalled();
 
-    await service.handleDisconnect({ id: 'sock-1', user: { id: 'u1' } } as any);
+    await service.handleDisconnect({ id: "sock-1", user: { id: "u1" } } as any);
     expect(redis.publish).toHaveBeenCalledWith(
-      'presence:events',
+      "presence:events",
       expect.stringContaining('"type":"DISCONNECT"'),
     );
   });
 
-  it('throttles heartbeat events within min interval', async () => {
-    const client: any = { id: 'sock-1', user: { id: 'u1' }, data: {} };
+  it("throttles heartbeat events within min interval", async () => {
+    const client: any = { id: "sock-1", user: { id: "u1" }, data: {} };
     const refresh = jest.fn().mockResolvedValue(undefined);
 
     await service.handleHeartbeat(client, refresh);
@@ -83,26 +83,26 @@ describe('PresenceTrackerService', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('subscribes and unsubscribes presence rooms and sends snapshot', async () => {
+  it("subscribes and unsubscribes presence rooms and sends snapshot", async () => {
     const client: any = {
-      id: 'sock-1',
+      id: "sock-1",
       join: jest.fn(),
       leave: jest.fn(),
       emit: jest.fn(),
     };
     pipeline.exec.mockResolvedValueOnce([
-      [null, { status: 'online', lastSeen: '1000', lastServerId: 'gw-1' }],
+      [null, { status: "online", lastSeen: "1000", lastServerId: "gw-1" }],
       [null, {}],
     ]);
 
-    await service.handleSubscribe(client, ['u1', 'u2', 'u1', '']);
+    await service.handleSubscribe(client, ["u1", "u2", "u1", ""]);
     expect(client.join).toHaveBeenCalledTimes(2);
-    expect(client.emit).toHaveBeenCalledWith('presence.snapshot', {
-      u1: { status: 'online', lastSeen: 1000, serverId: 'gw-1' },
-      u2: { status: 'offline', lastSeen: null },
+    expect(client.emit).toHaveBeenCalledWith("presence.snapshot", {
+      u1: { status: "online", lastSeen: 1000, serverId: "gw-1" },
+      u2: { status: "offline", lastSeen: null },
     });
 
-    service.handleUnsubscribe(client, ['u1', 'u2', 'u1']);
+    service.handleUnsubscribe(client, ["u1", "u2", "u1"]);
     expect(client.leave).toHaveBeenCalledTimes(2);
   });
 });

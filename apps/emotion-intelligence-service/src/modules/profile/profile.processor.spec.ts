@@ -32,7 +32,12 @@ describe('ProfileProcessor', () => {
 
   it('decays inactive profiles and continues when one fails', async () => {
     repo.findInactiveProfiles.mockResolvedValueOnce([
-      { userId: 'u1', recentNegativityScore: 0.6, consecutiveNegativeDays: 2, lastEventAt: new Date(Date.now() - 48 * 3600_000) },
+      {
+        userId: 'u1',
+        recentNegativityScore: 0.6,
+        consecutiveNegativeDays: 2,
+        lastEventAt: new Date(Date.now() - 48 * 3600_000),
+      },
       { userId: 'u2', recentNegativityScore: 0.4, consecutiveNegativeDays: 0 },
     ]);
     repo.upsert
@@ -45,7 +50,10 @@ describe('ProfileProcessor', () => {
   });
 
   it('skips upsert when no new window events exist', async () => {
-    repo.getByUserId.mockResolvedValueOnce({ userId: 'u1', lastEventAt: new Date() });
+    repo.getByUserId.mockResolvedValueOnce({
+      userId: 'u1',
+      lastEventAt: new Date(),
+    });
     repo.getAggregatesByUserAfter.mockResolvedValueOnce([]);
 
     const res = await processor.upsertUserProfile('u1');
@@ -59,7 +67,9 @@ describe('ProfileProcessor', () => {
       recentNegativityScore: 0.2,
       consecutiveNegativeDays: 1,
     });
-    repo.getAggregatesByUserAfter.mockResolvedValueOnce([{ finalEmotion: 'sadness' }]);
+    repo.getAggregatesByUserAfter.mockResolvedValueOnce([
+      { finalEmotion: 'sadness' },
+    ]);
 
     const res = await processor.upsertUserProfile('u1');
     expect(res).toEqual({ success: true, userId: 'u1' });
@@ -76,6 +86,9 @@ describe('ProfileProcessor', () => {
 
   it('returns success=false when repository throws', async () => {
     repo.getByUserId.mockRejectedValueOnce(new Error('boom'));
-    expect(await processor.upsertUserProfile('u1')).toEqual({ success: false, userId: 'u1' });
+    expect(await processor.upsertUserProfile('u1')).toEqual({
+      success: false,
+      userId: 'u1',
+    });
   });
 });

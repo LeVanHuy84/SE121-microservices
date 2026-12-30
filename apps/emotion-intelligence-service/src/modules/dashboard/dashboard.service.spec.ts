@@ -1,5 +1,10 @@
 import 'reflect-metadata';
-import { EmotionTimeWindow, InsightTone, InsightType, RiskLevel } from '@repo/dtos';
+import {
+  EmotionTimeWindow,
+  InsightTone,
+  InsightType,
+  RiskLevel,
+} from '@repo/dtos';
 import { DashboardService } from './dashboard.service';
 
 describe('DashboardService', () => {
@@ -29,7 +34,9 @@ describe('DashboardService', () => {
   });
 
   it('returns cached summary on cache hit', async () => {
-    redis.get.mockResolvedValueOnce(JSON.stringify({ riskLevel: RiskLevel.NORMAL, riskScore: 0.1 }));
+    redis.get.mockResolvedValueOnce(
+      JSON.stringify({ riskLevel: RiskLevel.NORMAL, riskScore: 0.1 }),
+    );
     const res = await service.getSummary('u1');
     expect(res.riskLevel).toBe(RiskLevel.NORMAL);
     expect(dashboardRepo.findRiskStateByUserId).not.toHaveBeenCalled();
@@ -77,8 +84,17 @@ describe('DashboardService', () => {
 
   it('computes trend data and empty trend fallback', async () => {
     dashboardRepo.findLatestSnapshots.mockResolvedValueOnce([]);
-    const empty = await service.getTrend({ userId: 'u1', window: EmotionTimeWindow.ONE_DAY });
-    expect(empty).toEqual({ data: [], current: 0, previous: null, trend: 0, baseline: 0 });
+    const empty = await service.getTrend({
+      userId: 'u1',
+      window: EmotionTimeWindow.ONE_DAY,
+    });
+    expect(empty).toEqual({
+      data: [],
+      current: 0,
+      previous: null,
+      trend: 0,
+      baseline: 0,
+    });
 
     const d1 = new Date('2026-12-29T00:00:00.000Z');
     const d2 = new Date('2026-12-30T00:00:00.000Z');
@@ -86,7 +102,10 @@ describe('DashboardService', () => {
       { createdAt: d2, negativeRatio: 0.6, baselineNegativeRatio: 0.4 },
       { createdAt: d1, negativeRatio: 0.4, baselineNegativeRatio: 0.4 },
     ]);
-    const trend = await service.getTrend({ userId: 'u1', window: EmotionTimeWindow.SEVEN_DAYS });
+    const trend = await service.getTrend({
+      userId: 'u1',
+      window: EmotionTimeWindow.SEVEN_DAYS,
+    });
     expect(trend.data).toHaveLength(2);
     expect(trend.current).toBe(0.6);
     expect(trend.previous).toBe(0.4);
@@ -96,13 +115,19 @@ describe('DashboardService', () => {
   it('computes normalized emotion distribution and fallback', async () => {
     dashboardRepo.findLatestSnapshotByWindow.mockResolvedValueOnce(null);
     expect(
-      await service.getDistribution({ userId: 'u1', window: EmotionTimeWindow.THIRTY_DAYS }),
+      await service.getDistribution({
+        userId: 'u1',
+        window: EmotionTimeWindow.THIRTY_DAYS,
+      }),
     ).toEqual({ distribution: {}, dominantEmotion: 'Chưa có dữ liệu' });
 
     dashboardRepo.findLatestSnapshotByWindow.mockResolvedValueOnce({
       emotionDistribution: { sadness: 3, joy: 1 },
     });
-    const dist = await service.getDistribution({ userId: 'u1', window: EmotionTimeWindow.ONE_DAY });
+    const dist = await service.getDistribution({
+      userId: 'u1',
+      window: EmotionTimeWindow.ONE_DAY,
+    });
     expect(dist.dominantEmotion).toBe('sadness');
     expect(dist.distribution.sadness).toBeCloseTo(0.75, 4);
   });
@@ -118,7 +143,12 @@ describe('DashboardService', () => {
       snapshot1d: {},
     });
     insightFacade.generate.mockReturnValueOnce([
-      { type: InsightType.STABLE_STATE, message: 'ok', tone: InsightTone.NEUTRAL, priority: 1 },
+      {
+        type: InsightType.STABLE_STATE,
+        message: 'ok',
+        tone: InsightTone.NEUTRAL,
+        priority: 1,
+      },
     ]);
     const insights = await service.getInsights('u1');
     expect(insights[0]).toEqual({
@@ -136,8 +166,22 @@ describe('DashboardService', () => {
 
     const now = new Date();
     dashboardRepo.findHistoryByUserCursor.mockResolvedValueOnce([
-      { _id: 'id-1', targetId: 'p1', targetType: 'POST', finalEmotion: 'joy', finalConfidence: 0.9, createdAt: now },
-      { _id: 'id-2', targetId: 'p2', targetType: 'POST', finalEmotion: 'sadness', finalConfidence: 0.8, createdAt: now },
+      {
+        _id: 'id-1',
+        targetId: 'p1',
+        targetType: 'POST',
+        finalEmotion: 'joy',
+        finalConfidence: 0.9,
+        createdAt: now,
+      },
+      {
+        _id: 'id-2',
+        targetId: 'p2',
+        targetType: 'POST',
+        finalEmotion: 'sadness',
+        finalConfidence: 0.8,
+        createdAt: now,
+      },
     ]);
     const page = await service.getHistory('u1', { limit: 1 });
     expect(page.hasNextPage).toBe(true);

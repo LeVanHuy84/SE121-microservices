@@ -19,17 +19,26 @@ describe('RecommendationEmotionEventPublisher', () => {
   });
 
   it('no-ops when producer is not connected', async () => {
-    await publisher.handleSnapshotUpdated({ userId: 'u1', timestamp: '2026-12-30T00:00:00Z' });
+    await publisher.handleSnapshotUpdated({
+      userId: 'u1',
+      timestamp: '2026-12-30T00:00:00Z',
+    });
     expect(snapshotRepository.getLatestSnapshot).not.toHaveBeenCalled();
   });
 
   it('skips blank userId or missing snapshot', async () => {
     (publisher as any).producer = producer;
-    await publisher.handleSnapshotUpdated({ userId: '   ', timestamp: '2026-12-30T00:00:00Z' });
+    await publisher.handleSnapshotUpdated({
+      userId: '   ',
+      timestamp: '2026-12-30T00:00:00Z',
+    });
     expect(snapshotRepository.getLatestSnapshot).not.toHaveBeenCalled();
 
     snapshotRepository.getLatestSnapshot.mockResolvedValueOnce(null);
-    await publisher.handleSnapshotUpdated({ userId: 'u1', timestamp: '2026-12-30T00:00:00Z' });
+    await publisher.handleSnapshotUpdated({
+      userId: 'u1',
+      timestamp: '2026-12-30T00:00:00Z',
+    });
     expect(producer.send).not.toHaveBeenCalled();
   });
 
@@ -43,7 +52,10 @@ describe('RecommendationEmotionEventPublisher', () => {
       createdAt,
     });
 
-    await publisher.handleSnapshotUpdated({ userId: 'u1', timestamp: '2026-12-30T00:00:00Z' });
+    await publisher.handleSnapshotUpdated({
+      userId: 'u1',
+      timestamp: '2026-12-30T00:00:00Z',
+    });
     expect(snapshotRepository.getLatestSnapshot).toHaveBeenCalledWith(
       'u1',
       EmotionTimeWindow.SEVEN_DAYS,

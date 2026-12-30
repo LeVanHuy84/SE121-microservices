@@ -425,7 +425,8 @@ describe('ConversationService', () => {
 
   it('getConversationById handles cache hit, unauthorized, DB miss, and not found', async () => {
     const service = createService();
-    (cache as any).getConversationDetail = jest.fn()
+    (cache as any).getConversationDetail = jest
+      .fn()
       .mockResolvedValueOnce({ _id: 'c1', participants: ['u1', 'u2'] })
       .mockResolvedValueOnce({ _id: 'c1', participants: ['u2'] })
       .mockResolvedValueOnce(null)
@@ -443,8 +444,12 @@ describe('ConversationService', () => {
       'Conversation not found',
     );
 
-    (cache as any).setConversationDetail = jest.fn().mockResolvedValue(undefined);
-    (cache as any).upsertConversationToUserList = jest.fn().mockResolvedValue(undefined);
+    (cache as any).setConversationDetail = jest
+      .fn()
+      .mockResolvedValue(undefined);
+    (cache as any).upsertConversationToUserList = jest
+      .fn()
+      .mockResolvedValue(undefined);
     conversationModel.findById.mockReturnValueOnce(
       createQuery({ _id: 'c2', participants: ['u1', 'u2'], isGroup: false }),
     );
@@ -473,26 +478,46 @@ describe('ConversationService', () => {
   it('createConversation validates participant count, direct metadata, and group rules', async () => {
     const service = createService();
     await expect(
-      service.createConversation('u1', { participants: ['u1'], isGroup: false }),
+      service.createConversation('u1', {
+        participants: ['u1'],
+        isGroup: false,
+      }),
     ).rejects.toThrow('at least 2 participants');
 
     await expect(
-      service.createConversation('u1', { participants: ['u2', 'u3'], isGroup: false }),
+      service.createConversation('u1', {
+        participants: ['u2', 'u3'],
+        isGroup: false,
+      }),
     ).rejects.toThrow('exactly 2 participants');
 
     await expect(
-      service.createConversation('u1', { participants: ['u2'], isGroup: false, groupName: 'X' }),
+      service.createConversation('u1', {
+        participants: ['u2'],
+        isGroup: false,
+        groupName: 'X',
+      }),
     ).rejects.toThrow('cannot have group name');
 
     await expect(
-      service.createConversation('u1', { participants: ['u2'], isGroup: true, groupName: 'Grp' }),
+      service.createConversation('u1', {
+        participants: ['u2'],
+        isGroup: true,
+        groupName: 'Grp',
+      }),
     ).rejects.toThrow('at least 3 participants');
 
     await expect(
-      service.createConversation('u1', { participants: ['u2', 'u3'], isGroup: true, groupName: '   ' }),
+      service.createConversation('u1', {
+        participants: ['u2', 'u3'],
+        isGroup: true,
+        groupName: '   ',
+      }),
     ).rejects.toThrow('Group name cannot be empty');
 
-    jest.spyOn(service, 'updateConversationCache').mockResolvedValue({ _id: 'conv-created-1' } as any);
+    jest
+      .spyOn(service, 'updateConversationCache')
+      .mockResolvedValue({ _id: 'conv-created-1' } as any);
     (outboxService as any).enqueue = jest.fn().mockResolvedValue(undefined);
     const grp = await service.createConversation('u1', {
       participants: ['u2', 'u3'],
@@ -524,14 +549,24 @@ describe('ConversationService', () => {
     );
 
     conversationModel.findById.mockReturnValueOnce(
-      createQuery({ _id: 'c1', isGroup: true, participants: ['u2', 'u3'], admins: ['u2'] }),
+      createQuery({
+        _id: 'c1',
+        isGroup: true,
+        participants: ['u2', 'u3'],
+        admins: ['u2'],
+      }),
     );
     await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
       'You are not in this conversation',
     );
 
     conversationModel.findById.mockReturnValueOnce(
-      createQuery({ _id: 'c1', isGroup: true, participants: ['u1', 'u2', 'u3'], admins: ['u2'] }),
+      createQuery({
+        _id: 'c1',
+        isGroup: true,
+        participants: ['u1', 'u2', 'u3'],
+        admins: ['u2'],
+      }),
     );
     await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
       'You are not admin of this conversation',

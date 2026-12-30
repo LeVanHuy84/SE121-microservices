@@ -59,7 +59,9 @@ describe('AiService', () => {
       ok: true,
       status: 200,
       json: jest.fn().mockResolvedValue({
-        choices: [{ message: { content: 'Hãy hít thở sâu và đi dạo một chút.' } }],
+        choices: [
+          { message: { content: 'Hãy hít thở sâu và đi dạo một chút.' } },
+        ],
       }),
     }) as any;
 
@@ -103,7 +105,9 @@ describe('AiService', () => {
       trend: 'rising',
     };
 
-    global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 429 }) as any;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 }) as any;
     expect(await service.generateAdvice(ctx)).toContain('chia sẻ');
 
     global.fetch = jest.fn().mockResolvedValueOnce({
@@ -116,11 +120,15 @@ describe('AiService', () => {
     global.fetch = jest.fn().mockResolvedValueOnce({
       ok: true,
       status: 200,
-      json: jest.fn().mockResolvedValue({ choices: [{ message: { content: '   ' } }] }),
+      json: jest
+        .fn()
+        .mockResolvedValue({ choices: [{ message: { content: '   ' } }] }),
     }) as any;
     expect(await service.generateAdvice(ctx)).toContain('chia sẻ');
 
-    global.fetch = jest.fn().mockRejectedValueOnce(new Error('network error')) as any;
+    global.fetch = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('network error')) as any;
     expect(await service.generateAdvice(ctx)).toContain('chia sẻ');
   });
 

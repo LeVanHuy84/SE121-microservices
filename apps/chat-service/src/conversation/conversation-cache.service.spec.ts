@@ -81,7 +81,12 @@ describe('ConversationCacheService', () => {
     expect(await service.hasEmptyFlag('u1')).toBe(false);
 
     await service.markEmpty('u1', 30);
-    expect(redis.set).toHaveBeenCalledWith('user:u1:conversations:empty', '1', 'EX', 30);
+    expect(redis.set).toHaveBeenCalledWith(
+      'user:u1:conversations:empty',
+      '1',
+      'EX',
+      30,
+    );
 
     await service.clearEmpty('u1');
     expect(redis.del).toHaveBeenCalledWith('user:u1:conversations:empty');
@@ -99,7 +104,11 @@ describe('ConversationCacheService', () => {
       new Date('2026-01-02T00:00:00.000Z').getTime(),
       'c1',
     );
-    expect(pipeline.zremrangebyrank).toHaveBeenCalledWith('user:u1:conversations:z', 0, -101);
+    expect(pipeline.zremrangebyrank).toHaveBeenCalledWith(
+      'user:u1:conversations:z',
+      0,
+      -101,
+    );
     expect(pipeline.exec).toHaveBeenCalled();
 
     pipeline.zrem.mockClear();
@@ -128,13 +137,22 @@ describe('ConversationCacheService', () => {
       hiddenFor: ['u1'],
       updatedAt: '2026-01-01T00:00:00.000Z',
     };
-    redis.mget.mockResolvedValueOnce([JSON.stringify(c1), null, null, JSON.stringify(c4Hidden)]);
+    redis.mget.mockResolvedValueOnce([
+      JSON.stringify(c1),
+      null,
+      null,
+      JSON.stringify(c4Hidden),
+    ]);
 
     // c2 found in DB, c3 missing in DB
     conversationModel.find.mockReturnValueOnce({
       populate: jest.fn().mockReturnValue({
         exec: jest.fn().mockResolvedValueOnce([
-          { _id: 'c2', participants: ['u1', 'u2'], updatedAt: '2026-01-02T00:00:00.000Z' },
+          {
+            _id: 'c2',
+            participants: ['u1', 'u2'],
+            updatedAt: '2026-01-02T00:00:00.000Z',
+          },
         ]),
       }),
     });
@@ -156,9 +174,16 @@ describe('ConversationCacheService', () => {
   });
 
   it('caches conversations for multiple users and removes globally', async () => {
-    await service.cacheConversationsForUsers(['u1', 'u2'], [
-      { _id: 'c1', hiddenFor: ['u2'], updatedAt: '2026-01-02T00:00:00.000Z' } as any,
-    ]);
+    await service.cacheConversationsForUsers(
+      ['u1', 'u2'],
+      [
+        {
+          _id: 'c1',
+          hiddenFor: ['u2'],
+          updatedAt: '2026-01-02T00:00:00.000Z',
+        } as any,
+      ],
+    );
     expect(redis.pipeline).toHaveBeenCalledTimes(2);
     expect(pipeline.zadd).toHaveBeenCalledTimes(1);
     expect(pipeline.zrem).toHaveBeenCalledWith('user:u2:conversations:z', 'c1');

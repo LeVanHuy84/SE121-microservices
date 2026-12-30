@@ -45,13 +45,17 @@ describe('FeedbackRepository', () => {
     MockFeedbackModel.find
       .mockReturnValueOnce(makeQuery([{ _id: 'fb-1' }]))
       .mockReturnValueOnce(makeQuery([{ _id: 'fb-2' }]));
-    expect(await repo.findByTarget('u1', 'p1', TargetType.POST)).toHaveLength(1);
+    expect(await repo.findByTarget('u1', 'p1', TargetType.POST)).toHaveLength(
+      1,
+    );
     expect(await repo.findByUserId('u1')).toHaveLength(1);
   });
 
   it('lists feedbacks with optional isAccurate filter', async () => {
     MockFeedbackModel.find.mockReturnValueOnce(makeQuery([{ _id: 'fb-1' }]));
-    MockFeedbackModel.countDocuments.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(1) });
+    MockFeedbackModel.countDocuments.mockReturnValueOnce({
+      exec: jest.fn().mockResolvedValue(1),
+    });
     const res = await repo.listFeedbacks(1, 10, true);
     expect(res.total).toBe(1);
     expect(res.items).toHaveLength(1);
@@ -62,7 +66,11 @@ describe('FeedbackRepository', () => {
       .mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(10) })
       .mockReturnValueOnce({ exec: jest.fn().mockResolvedValue(8) });
     MockFeedbackModel.aggregate.mockReturnValueOnce({
-      exec: jest.fn().mockResolvedValue([{ predicted: 'SADNESS', expected: 'JOY', count: 2 }]),
+      exec: jest
+        .fn()
+        .mockResolvedValue([
+          { predicted: 'SADNESS', expected: 'JOY', count: 2 },
+        ]),
     });
 
     const summary = await repo.accuracySummary();

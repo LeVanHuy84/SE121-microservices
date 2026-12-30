@@ -361,10 +361,7 @@ describe("TrendingService - Repeat Suppression, Soft Reset & Exploration Jitter"
   it("should apply bounded exploration jitter (up to +8%) to break near-ties between sessions", async () => {
     // post-1 base=100 (norm 1.0), post-2 base=96 (norm 0.96)
     // Jitter: post-1 gets 0.0 -> 1.00; post-2 gets 0.08 -> 0.96 * 1.08 = 1.0368 > 1.00
-    jest
-      .spyOn(Math, "random")
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(1);
+    jest.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(1);
 
     mockRedis.zrevrangebyscore.mockResolvedValueOnce(
       toZsetReply([
@@ -398,7 +395,9 @@ describe("TrendingService - Repeat Suppression, Soft Reset & Exploration Jitter"
       .mockResolvedValueOnce([
         [
           null,
-          buildRankHash("a1", { moderationAction: ModerationAction.HARD_BLOCK }),
+          buildRankHash("a1", {
+            moderationAction: ModerationAction.HARD_BLOCK,
+          }),
         ],
         [
           null,

@@ -63,9 +63,14 @@ describe("UserPreferenceService", () => {
   it("loads preferences from DB or defaults on cache miss", async () => {
     mockRedis.get.mockResolvedValueOnce(null);
     mockModel.findOne.mockReturnValueOnce({
-      lean: jest.fn().mockResolvedValueOnce({ userId: "u1", settings: { pushMessages: false } }),
+      lean: jest.fn().mockResolvedValueOnce({
+        userId: "u1",
+        settings: { pushMessages: false },
+      }),
     });
-    expect((await service.getUserPreferences("u1")).settings.pushMessages).toBe(false);
+    expect((await service.getUserPreferences("u1")).settings.pushMessages).toBe(
+      false,
+    );
     expect(mockRedis.set).toHaveBeenCalled();
 
     mockRedis.get.mockResolvedValueOnce(null);
@@ -78,7 +83,10 @@ describe("UserPreferenceService", () => {
   });
 
   it("updates nested preferences and caches result", async () => {
-    mockModel.findOneAndUpdate.mockResolvedValueOnce({ userId: "u1", ok: true });
+    mockModel.findOneAndUpdate.mockResolvedValueOnce({
+      userId: "u1",
+      ok: true,
+    });
     const res = await service.setUserPreferences("u1", {
       limits: { dailyLimit: 50 },
       settings: {
@@ -101,16 +109,32 @@ describe("UserPreferenceService", () => {
       [null, 1],
     ]);
     expect(
-      await service.reserveNotificationSlot("u1", "chat", { dailyLimit: 5, burstLimit: 10 }),
-    ).toEqual({ allowed: false, reason: "daily", dailyCount: 10, burstCount: 1 });
+      await service.reserveNotificationSlot("u1", "chat", {
+        dailyLimit: 5,
+        burstLimit: 10,
+      }),
+    ).toEqual({
+      allowed: false,
+      reason: "daily",
+      dailyCount: 10,
+      burstCount: 1,
+    });
 
     mockMulti.exec.mockResolvedValueOnce([
       [null, 2],
       [null, 11],
     ]);
     expect(
-      await service.reserveNotificationSlot("u1", "chat", { dailyLimit: 10, burstLimit: 10 }),
-    ).toEqual({ allowed: false, reason: "burst", dailyCount: 2, burstCount: 11 });
+      await service.reserveNotificationSlot("u1", "chat", {
+        dailyLimit: 10,
+        burstLimit: 10,
+      }),
+    ).toEqual({
+      allowed: false,
+      reason: "burst",
+      dailyCount: 2,
+      burstCount: 11,
+    });
 
     mockMulti.exec.mockResolvedValueOnce([
       [null, 0],

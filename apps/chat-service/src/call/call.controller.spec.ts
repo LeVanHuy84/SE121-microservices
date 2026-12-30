@@ -28,15 +28,38 @@ describe('CallController', () => {
   });
 
   it('delegates all call RPC handlers and webhook', async () => {
-    expect(await controller.getCallById({ callId: 'c1' })).toEqual({ id: 'c1' });
-    expect(await controller.createCall({ userId: 'u1', dto: {} as any })).toEqual({ id: 'c1' });
-    expect(await controller.acceptCall({ userId: 'u1', dto: { callId: 'c1' } })).toEqual({ ok: true });
-    expect(await controller.rejectCall({ userId: 'u1', dto: { callId: 'c1' } })).toEqual({ ok: true });
-    expect(await controller.endCall({ userId: 'u1', dto: { callId: 'c1' } })).toEqual({ ok: true });
-    expect(await controller.joinCall({ userId: 'u1', dto: { callId: 'c1' } })).toEqual({ ok: true });
-    expect(await controller.leaveCall({ userId: 'u1', dto: { callId: 'c1' } })).toEqual({ ok: true });
-    expect(await controller.kickCallParticipant({ userId: 'u1', dto: { callId: 'c1', targetUserId: 'u2' } })).toEqual({ ok: true });
-    expect(await controller.issueUserMediaToken({ userId: 'u1' })).toEqual({ token: 'tok-123' });
-    expect(await controller.handleStreamCallEndedWebhook({ callId: 'c1' })).toEqual({ ok: true });
+    expect(await controller.getCallById({ callId: 'c1' })).toEqual({
+      id: 'c1',
+    });
+    expect(
+      await controller.createCall({ userId: 'u1', dto: {} as any }),
+    ).toEqual({ id: 'c1' });
+    expect(
+      await controller.acceptCall({ userId: 'u1', dto: { callId: 'c1' } }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.rejectCall({ userId: 'u1', dto: { callId: 'c1' } }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.endCall({ userId: 'u1', dto: { callId: 'c1' } }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.joinCall({ userId: 'u1', dto: { callId: 'c1' } }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.leaveCall({ userId: 'u1', dto: { callId: 'c1' } }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.kickCallParticipant({
+        userId: 'u1',
+        dto: { callId: 'c1', targetUserId: 'u2' },
+      }),
+    ).toEqual({ ok: true });
+    expect(await controller.issueUserMediaToken({ userId: 'u1' })).toEqual({
+      token: 'tok-123',
+    });
+    expect(
+      await controller.handleStreamCallEndedWebhook({ callId: 'c1' }),
+    ).toEqual({ ok: true });
   });
 });

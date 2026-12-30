@@ -1,8 +1,8 @@
-import 'reflect-metadata';
-import { of, firstValueFrom } from 'rxjs';
-import { FeedController } from './feed.controller';
+import "reflect-metadata";
+import { of, firstValueFrom } from "rxjs";
+import { FeedController } from "./feed.controller";
 
-describe('FeedController', () => {
+describe("FeedController", () => {
   let client: any;
   let controller: FeedController;
 
@@ -11,10 +11,14 @@ describe('FeedController', () => {
     controller = new FeedController(client);
   });
 
-  it('delegates trending, my-feed, and viewFeed', async () => {
-    expect(await firstValueFrom(controller.getTrendingFeed({} as any, 'u1'))).toEqual({ ok: true });
-    expect(await firstValueFrom(controller.getMyFeed('u1', {} as any))).toEqual({ ok: true });
-    controller.viewFeed(['i1', 'i2']);
-    expect(client.emit).toHaveBeenCalledWith('view_feed', ['i1', 'i2']);
+  it("delegates trending, my-feed, and viewFeed", async () => {
+    expect(
+      await firstValueFrom(controller.getTrendingFeed({} as any, "u1")),
+    ).toEqual({ ok: true });
+    expect(await firstValueFrom(controller.getMyFeed("u1", {} as any))).toEqual(
+      { ok: true },
+    );
+    controller.viewFeed(["i1", "i2"]);
+    expect(client.emit).toHaveBeenCalledWith("view_feed", ["i1", "i2"]);
   });
 });

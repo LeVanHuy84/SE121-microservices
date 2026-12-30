@@ -21,12 +21,19 @@ describe('FeedbackService', () => {
 
   it('validates input and throws when analysis snapshot is missing', async () => {
     await expect(
-      service.createFeedback('u1', { targetId: '', targetType: TargetType.POST } as any),
+      service.createFeedback('u1', {
+        targetId: '',
+        targetType: TargetType.POST,
+      } as any),
     ).rejects.toThrow(BadRequestException);
 
     analyticsRepo.findLatestByTarget.mockResolvedValueOnce(null);
     await expect(
-      service.createFeedback('u1', { targetId: 'p1', targetType: TargetType.POST, isAccurate: true } as any),
+      service.createFeedback('u1', {
+        targetId: 'p1',
+        targetType: TargetType.POST,
+        isAccurate: true,
+      } as any),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -60,7 +67,12 @@ describe('FeedbackService', () => {
 
   it('returns feedback list by target', async () => {
     feedbackRepo.findByTarget.mockResolvedValueOnce([
-      { _id: 'fb-1', targetId: 'p1', targetType: TargetType.POST, isAccurate: true },
+      {
+        _id: 'fb-1',
+        targetId: 'p1',
+        targetType: TargetType.POST,
+        isAccurate: true,
+      },
     ]);
     const list = await service.getFeedbackByTarget('u1', 'p1', TargetType.POST);
     expect(list).toHaveLength(1);

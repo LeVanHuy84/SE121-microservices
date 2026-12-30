@@ -114,9 +114,7 @@ export function classifyTrafficClass(route: string): TrafficClass {
 
 export function recordSseTtft(route: string, durationSeconds: number): void {
   try {
-    gatewaySseTtftSeconds
-      .labels(route)
-      .observe(Math.max(0, durationSeconds));
+    gatewaySseTtftSeconds.labels(route).observe(Math.max(0, durationSeconds));
   } catch {
     // Prevent metrics failures from breaking streaming responses.
   }

@@ -21,14 +21,52 @@ describe('ConversationController', () => {
   });
 
   it('delegates all conversation RPC handlers', async () => {
-    expect(await controller.getConversations({ userId: 'u1', query: {} as any })).toEqual([]);
-    expect(await controller.getConversationById({ userId: 'u1', conversationId: 'c1' })).toEqual({ id: 'c1' });
-    expect(await controller.createConversation({ userId: 'u1', dto: {} as any })).toEqual({ id: 'c1' });
-    expect(await controller.updateConversation({ userId: 'u1', conversationId: 'c1', dto: {} as any })).toEqual({ id: 'c1' });
-    expect(await controller.hideConversation({ userId: 'u1', conversationId: 'c1' })).toEqual({ ok: true });
-    expect(await controller.unhideConversation({ userId: 'u1', conversationId: 'c1' })).toEqual({ ok: true });
-    expect(await controller.leaveConversation({ userId: 'u1', conversationId: 'c1' })).toEqual({ ok: true });
-    expect(await controller.deleteConversation({ userId: 'u1', conversationId: 'c1' })).toEqual({ ok: true });
-    expect(await controller.markConversationAsRead({ userId: 'u1', conversationId: 'c1', lastMessageId: 'm1' })).toEqual({ ok: true });
+    expect(
+      await controller.getConversations({ userId: 'u1', query: {} as any }),
+    ).toEqual([]);
+    expect(
+      await controller.getConversationById({
+        userId: 'u1',
+        conversationId: 'c1',
+      }),
+    ).toEqual({ id: 'c1' });
+    expect(
+      await controller.createConversation({ userId: 'u1', dto: {} as any }),
+    ).toEqual({ id: 'c1' });
+    expect(
+      await controller.updateConversation({
+        userId: 'u1',
+        conversationId: 'c1',
+        dto: {} as any,
+      }),
+    ).toEqual({ id: 'c1' });
+    expect(
+      await controller.hideConversation({ userId: 'u1', conversationId: 'c1' }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.unhideConversation({
+        userId: 'u1',
+        conversationId: 'c1',
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.leaveConversation({
+        userId: 'u1',
+        conversationId: 'c1',
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.deleteConversation({
+        userId: 'u1',
+        conversationId: 'c1',
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      await controller.markConversationAsRead({
+        userId: 'u1',
+        conversationId: 'c1',
+        lastMessageId: 'm1',
+      }),
+    ).toEqual({ ok: true });
   });
 });

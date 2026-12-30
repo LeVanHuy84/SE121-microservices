@@ -23,7 +23,9 @@ describe('IngestionService', () => {
     };
     mockProactive = {
       evaluateFromEvent: jest.fn().mockResolvedValue(undefined as never),
-      evaluateFromChatbotCrisis: jest.fn().mockResolvedValue(undefined as never),
+      evaluateFromChatbotCrisis: jest
+        .fn()
+        .mockResolvedValue(undefined as never),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -73,7 +75,10 @@ describe('IngestionService', () => {
       userId: 'u1',
       targetId: 'p2',
       targetType: TargetType.POST,
-      moderation: { action: ModerationAction.HARD_BLOCK, label: ModerationLabel.HATE_SPEECH },
+      moderation: {
+        action: ModerationAction.HARD_BLOCK,
+        label: ModerationLabel.HATE_SPEECH,
+      },
     } as any);
 
     expect(mockModel.deleteOne).toHaveBeenCalled();
@@ -100,7 +105,11 @@ describe('IngestionService', () => {
     await service.handleChatbotCrisisAlert({ userId: 'u1' });
     expect(mockProactive.evaluateFromChatbotCrisis).toHaveBeenCalled();
 
-    mockProactive.evaluateFromChatbotCrisis.mockRejectedValueOnce(new Error('fail') as never);
-    await expect(service.handleChatbotCrisisAlert({ userId: 'u1' })).resolves.toBeUndefined();
+    mockProactive.evaluateFromChatbotCrisis.mockRejectedValueOnce(
+      new Error('fail') as never,
+    );
+    await expect(
+      service.handleChatbotCrisisAlert({ userId: 'u1' }),
+    ).resolves.toBeUndefined();
   });
 });

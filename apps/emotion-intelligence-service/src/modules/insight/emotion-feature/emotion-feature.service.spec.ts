@@ -18,7 +18,10 @@ describe('EmotionFeatureService', () => {
 
   it('returns neutral fallbacks when profile and snapshots are missing', async () => {
     repo.findProfileByUserId.mockResolvedValueOnce(null);
-    repo.getLatestSnapshots.mockResolvedValueOnce({ snapshot1d: null, snapshot7d: null });
+    repo.getLatestSnapshots.mockResolvedValueOnce({
+      snapshot1d: null,
+      snapshot7d: null,
+    });
 
     const features = await service.getUserEmotionFeatures('u1');
     expect(features.userEmotionPreference.neutral).toBe(0.4);
@@ -35,7 +38,11 @@ describe('EmotionFeatureService', () => {
     });
     repo.getLatestSnapshots.mockResolvedValueOnce({
       snapshot1d: { emotionDistribution: { sadness: 0.8, joy: 0.2 } },
-      snapshot7d: { negativeRatio: 0.55, emotionVolatility: 0.25, riskScore: 0.65 },
+      snapshot7d: {
+        negativeRatio: 0.55,
+        emotionVolatility: 0.25,
+        riskScore: 0.65,
+      },
     });
 
     const features = await service.getUserEmotionFeatures('u1');
@@ -55,7 +62,11 @@ describe('EmotionFeatureService', () => {
     ];
     for (const [score, expected] of cases) {
       repo.findProfileByUserId.mockResolvedValueOnce(null);
-      repo.getLatestSnapshot.mockResolvedValueOnce({ riskScore: score, emotionVolatility: 0.1, trend: 0.05 });
+      repo.getLatestSnapshot.mockResolvedValueOnce({
+        riskScore: score,
+        emotionVolatility: 0.1,
+        trend: 0.05,
+      });
       repo.findRiskState.mockResolvedValueOnce(null);
       const signal = await service.getUserEmotionSignal('u1');
       expect(signal.riskLevel).toBe(expected);

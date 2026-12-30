@@ -116,9 +116,7 @@ describe('PresenceService', () => {
   it('sweeps stale zombies and marks them offline when lua returns flag=1', async () => {
     const { redis } = createMockRedis();
     redis.zrangebyscore.mockResolvedValue(['u1', 'u2']);
-    redis.eval
-      .mockResolvedValueOnce([1, 500])
-      .mockResolvedValueOnce([0, 600]);
+    redis.eval.mockResolvedValueOnce([1, 500]).mockResolvedValueOnce([0, 600]);
     const service = new PresenceService(redis as any);
 
     await service.sweepZombies();

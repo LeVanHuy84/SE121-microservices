@@ -46,7 +46,11 @@ describe('UserClientService', () => {
   it('returns cached user info or fetches from RPC and caches', async () => {
     expect(await service.getUserInfo('')).toBeNull();
 
-    redis.hgetall.mockResolvedValueOnce({ firstName: 'An', lastName: 'Le', avatarUrl: 'a.png' });
+    redis.hgetall.mockResolvedValueOnce({
+      firstName: 'An',
+      lastName: 'Le',
+      avatarUrl: 'a.png',
+    });
     expect(await service.getUserInfo('u1')).toEqual({
       id: 'u1',
       firstName: 'An',
@@ -56,11 +60,21 @@ describe('UserClientService', () => {
 
     redis.hgetall.mockResolvedValueOnce({});
     userClient.send.mockReturnValueOnce(
-      of({ u2: { id: 'u2', firstName: 'Binh', lastName: 'Tran', avatarUrl: 'b.png' } }),
+      of({
+        u2: {
+          id: 'u2',
+          firstName: 'Binh',
+          lastName: 'Tran',
+          avatarUrl: 'b.png',
+        },
+      }),
     );
     const fetched = await service.getUserInfo('u2');
     expect(fetched?.firstName).toBe('Binh');
-    expect(redis.hmset).toHaveBeenCalledWith('user:profile:u2', expect.any(Object));
+    expect(redis.hmset).toHaveBeenCalledWith(
+      'user:profile:u2',
+      expect.any(Object),
+    );
   });
 
   it('batches user info lookup combining cache hits and RPC misses', async () => {
@@ -71,7 +85,9 @@ describe('UserClientService', () => {
       [null, {}],
     ]);
     userClient.send.mockReturnValueOnce(
-      of({ u2: { id: 'u2', firstName: 'Binh', lastName: 'Tran', avatarUrl: '' } }),
+      of({
+        u2: { id: 'u2', firstName: 'Binh', lastName: 'Tran', avatarUrl: '' },
+      }),
     );
     const result = await service.getUserInfos(['u1', 'u2']);
     expect(Object.keys(result)).toEqual(['u1', 'u2']);
