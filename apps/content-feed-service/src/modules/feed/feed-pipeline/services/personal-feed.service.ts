@@ -264,7 +264,8 @@ export class PersonalFeedService {
   }> {
     const postMap = await this.loadLightPosts(items, mainEmotion);
 
-    const emotionFeatures = await this.emotionService.getEmotionFeatures(userId);
+    const emotionFeatures =
+      await this.emotionService.getEmotionFeatures(userId);
 
     const distress = this.emotionService.calcDistress(emotionFeatures);
     // 🚀 ALGORITHM OPTIMIZATION 4.1: Pre-calculate adaptive ranking weights O(1) once per session

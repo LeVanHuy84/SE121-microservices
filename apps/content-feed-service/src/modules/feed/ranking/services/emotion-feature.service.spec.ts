@@ -31,7 +31,10 @@ describe("EmotionFeatureService - Mood Regulation & Safety", () => {
       };
 
       const positivePost = { joy: 0.8, neutral: 0.2 };
-      const score = service.calcMoodRegulationScore(normalFeatures, positivePost);
+      const score = service.calcMoodRegulationScore(
+        normalFeatures,
+        positivePost,
+      );
 
       expect(score).toBeGreaterThan(0.4);
     });

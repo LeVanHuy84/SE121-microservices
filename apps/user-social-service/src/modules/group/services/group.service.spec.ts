@@ -30,6 +30,9 @@ describe("GroupService (Suite 3: TC-GRP-01 Tạo nhóm cộng đồng mới)", (
       select: jest.fn().mockReturnThis(),
       from: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
+      limit: jest.fn(),
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
     };
 
     mockDb = {
@@ -49,6 +52,7 @@ describe("GroupService (Suite 3: TC-GRP-01 Tạo nhóm cộng đồng mới)", (
 
     mockCacheService = {
       delGroup: jest.fn().mockResolvedValue(undefined),
+      del: jest.fn().mockResolvedValue(undefined),
       set: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -135,5 +139,55 @@ describe("GroupService (Suite 3: TC-GRP-01 Tạo nhóm cộng đồng mới)", (
         privacy: GroupPrivacy.PUBLIC,
       }),
     ).rejects.toThrow(RpcException);
+  });
+
+  it("should update group, log changes, and invalidate cache", async () => {
+    mockTx.limit.mockResolvedValueOnce([
+      {
+        id: "group-1",
+        name: "Old",
+        description: "Desc",
+        avatar: null,
+        coverImage: null,
+        privacy: GroupPrivacy.PUBLIC,
+        category: "HEALTH",
+        tags: [],
+        members: 2,
+      },
+    ]);
+    mockTx.returning.mockResolvedValueOnce([
+      {
+        id: "group-1",
+        name: "New",
+        description: "Desc",
+        avatar: null,
+        coverImage: null,
+        privacy: GroupPrivacy.PUBLIC,
+        category: "HEALTH",
+        tags: ["calm"],
+        members: 2,
+      },
+    ]);
+
+    const updated = await service.updateGroup("u1", "group-1", {
+      name: "New",
+      tags: ["calm"],
+    });
+    expect(updated.name).toBe("New");
+    expect(mockLogService.log).toHaveBeenCalled();
+    expect(mockCacheService.del).toHaveBeenCalledWith("group-1");
+  });
+
+  it("should delete group and throw 404 when group is missing", async () => {
+    mockTx.limit.mockResolvedValueOnce([]);
+    await expect(service.deleteGroup("u1", "missing")).rejects.toThrow(
+      RpcException,
+    );
+
+    mockTx.limit.mockResolvedValueOnce([
+      { id: "group-1", avatar: null, coverImage: null },
+    ]);
+    expect(await service.deleteGroup("u1", "group-1")).toBe(true);
+    expect(mockCacheService.del).toHaveBeenCalledWith("group-1");
   });
 });

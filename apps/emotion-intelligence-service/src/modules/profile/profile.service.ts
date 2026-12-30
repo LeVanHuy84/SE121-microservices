@@ -143,14 +143,16 @@ export class ProfileService {
       : this.emaTauMs;
     const timeAlpha =
       this.alphaMin +
-      (this.alphaMax - this.alphaMin) * (1 - Math.exp(-deltaMs / this.emaTauMs));
+      (this.alphaMax - this.alphaMin) *
+        (1 - Math.exp(-deltaMs / this.emaTauMs));
 
     const sourceType = (event.targetType ?? 'POST').toUpperCase();
     const sourceWeight =
       sourceType === 'DIARY' ? 1.2 : sourceType === 'COMMENT' ? 0.7 : 1.0;
 
     const rawConfidence =
-      event.finalConfidence !== undefined && Number.isFinite(event.finalConfidence)
+      event.finalConfidence !== undefined &&
+      Number.isFinite(event.finalConfidence)
         ? event.finalConfidence
         : Math.max(...PROFILE_EMOTIONS.map((e) => eventVector[e]));
     const confidenceWeight = Math.max(0.4, Math.min(1.0, rawConfidence));

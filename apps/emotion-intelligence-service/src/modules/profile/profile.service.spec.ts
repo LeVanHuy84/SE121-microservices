@@ -91,14 +91,26 @@ describe('ProfileService', () => {
       const burstResult = service.applyEventLevelUpdate(
         previousEma,
         0,
-        [{ finalEmotion: 'sadness', finalScores: { sadness: 1.0 }, createdAt: tBurst }],
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            createdAt: tBurst,
+          },
+        ],
         0,
         t0,
       );
       const longGapResult = service.applyEventLevelUpdate(
         previousEma,
         0,
-        [{ finalEmotion: 'sadness', finalScores: { sadness: 1.0 }, createdAt: tLongGap }],
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            createdAt: tLongGap,
+          },
+        ],
         0,
         t0,
       );
