@@ -25,6 +25,9 @@ describe("GroupMemberService (Suite 3: TC-GRP-06 Trục xuất và cấm thành 
       limit: jest.fn(),
       update: jest.fn().mockReturnThis(),
       set: jest.fn().mockReturnThis(),
+      delete: jest.fn().mockReturnThis(),
+      insert: jest.fn().mockReturnThis(),
+      values: jest.fn().mockResolvedValue(undefined),
     };
 
     mockDb = {
@@ -178,5 +181,64 @@ describe("GroupMemberService (Suite 3: TC-GRP-06 Trục xuất và cấm thành 
     await expect(
       service.banMember("same-user", "g-1", "self-row"),
     ).rejects.toThrow(RpcException);
+  });
+
+  it("should allow non-owner to leave group and prevent owner from leaving", async () => {
+    mockTx.limit
+      .mockResolvedValueOnce([{ id: "m1", userId: "u1", role: GroupRole.OWNER }])
+      .mockResolvedValueOnce([{ id: "m2", userId: "u2", role: GroupRole.MEMBER }])
+      .mockResolvedValueOnce([{ name: "Calm" }])
+      .mockResolvedValueOnce([{ id: "g1", members: 5 }]);
+
+    await expect(service.leaveGroup("u1", "g1")).rejects.toThrow(RpcException);
+    expect(await service.leaveGroup("u2", "g1")).toBe(true);
+    expect(mockTx.delete).toHaveBeenCalled();
+    expect(mockTx.insert).toHaveBeenCalled();
+  });
+
+  it("should remove active member and unban banned member", async () => {
+    mockTx.limit
+      .mockResolvedValueOnce([
+        {
+          id: "m2",
+          userId: "u2",
+          groupId: "g1",
+          role: GroupRole.MEMBER,
+          status: GroupMemberStatus.ACTIVE,
+        },
+      ])
+      .mockResolvedValueOnce([{ userId: "admin", role: GroupRole.ADMIN }])
+      .mockResolvedValueOnce([{ id: "g1", members: 5 }])
+      .mockResolvedValueOnce([
+        {
+          id: "m3",
+          userId: "u3",
+          groupId: "g1",
+          role: GroupRole.MEMBER,
+          status: GroupMemberStatus.BANNED,
+        },
+      ]);
+
+    expect(await service.removeMember("admin", "g1", "m2")).toBe(true);
+    expect(await service.unbanMember("admin", "g1", "m3")).toBe(true);
+    expect(mockLogService.log).toHaveBeenCalled();
+  });
+
+  it("should change member role and reject assigning OWNER", async () => {
+    await expect(
+      service.changeRole("owner", "g1", GroupRole.OWNER, "m2"),
+    ).rejects.toThrow(RpcException);
+
+    mockTx.limit
+      .mockResolvedValueOnce([
+        { id: "m2", userId: "u2", groupId: "g1", role: GroupRole.MEMBER },
+      ])
+      .mockResolvedValueOnce([{ userId: "owner", role: GroupRole.OWNER }])
+      .mockResolvedValueOnce([{ id: "g1", name: "Calm" }]);
+
+    const updated = await service.changeRole("owner", "g1", GroupRole.ADMIN, "m2");
+    expect(updated.id).toBe("m2");
+    expect(mockTx.update).toHaveBeenCalled();
+    expect(mockTx.insert).toHaveBeenCalled();
   });
 });
