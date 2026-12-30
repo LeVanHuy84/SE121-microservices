@@ -16,6 +16,7 @@ import { EmergencyHotline } from '../../mongo/schema/emergency-hotline.schema';
 import { IntentSafetyMatcher } from './intent-safety.matcher';
 import { InterventionSelectorService } from './intervention-selector.service';
 import { MusicClientService } from '../client/music/music-client.service';
+import { UserClientService } from '../client/user/user-client.service';
 
 import { InterventionLog } from '../../mongo/schema/intervention-log.schema';
 
@@ -28,6 +29,9 @@ describe('ProactiveInterventionService', () => {
   let mockIntentSafetyMatcher: jest.Mocked<IntentSafetyMatcher>;
   let mockSelectorService: jest.Mocked<InterventionSelectorService>;
   let mockMusicClientService: jest.Mocked<MusicClientService>;
+  let getProactiveOptedInUserIds: jest.Mock<
+    UserClientService['getProactiveOptedInUserIds']
+  >;
   let mockRabbitmqChannel: any;
   let mockRedisPipeline: {
     hset: jest.Mock<any>;
@@ -37,6 +41,9 @@ describe('ProactiveInterventionService', () => {
   let mockRedis: { pipeline: jest.Mock<any> };
 
   beforeEach(async () => {
+    getProactiveOptedInUserIds = jest
+      .fn<UserClientService['getProactiveOptedInUserIds']>()
+      .mockImplementation(async (ids) => new Set(ids));
     mockRiskStateModel = {
       findOne: jest.fn<any>(),
       updateOne: jest.fn<any>().mockReturnValue({
@@ -117,6 +124,10 @@ describe('ProactiveInterventionService', () => {
         {
           provide: MusicClientService,
           useValue: mockMusicClientService,
+        },
+        {
+          provide: UserClientService,
+          useValue: { getProactiveOptedInUserIds },
         },
         {
           provide: 'RABBITMQ_CHANNEL',
@@ -227,7 +238,7 @@ describe('ProactiveInterventionService', () => {
       expect(result?.riskLevel).toBe(RiskLevel.CRISIS);
     });
 
-    it('should evaluate as HIGH_RISK when AI risk level is "high" or "critical"', async () => {
+    it('should evaluate as HIGH_RISK when moderation signals EMOTIONAL_CRISIS with ALLOW_WITH_SUPPORT', async () => {
       mockIntentSafetyMatcher.matchesEmergencyIntent.mockReturnValue(false);
       const mockResource = {
         _id: 'res1',
@@ -246,7 +257,11 @@ describe('ProactiveInterventionService', () => {
       const payload: AnalysisResultEventPayload = {
         userId: 'user1',
         content: 'Tôi thấy bế tắc kéo dài',
-        mentalHealthRiskLevel: 'HIGH',
+        moderation: {
+          label: ModerationLabel.EMOTIONAL_CRISIS,
+          action: ModerationAction.ALLOW_WITH_SUPPORT,
+          mentalHealthSupport: true,
+        },
       } as any;
 
       const result = await service.evaluateFromEvent('user1', payload);
@@ -281,6 +296,24 @@ describe('ProactiveInterventionService', () => {
   });
 
   describe('evaluateFromChatbotCrisis', () => {
+    it('skips resource selection and publishing when the user has not opted in', async () => {
+      getProactiveOptedInUserIds.mockResolvedValueOnce(new Set());
+
+      await expect(
+        service.evaluateFromChatbotCrisis({
+          userId: 'user1',
+          conversationId: 'conversation1',
+          riskLevel: 'high',
+          reason: 'test',
+          timestamp: new Date().toISOString(),
+        }),
+      ).resolves.toBeNull();
+
+      expect(getProactiveOptedInUserIds).toHaveBeenCalledWith(['user1']);
+      expect(mockResourceModel.find).not.toHaveBeenCalled();
+      expect(mockRabbitmqChannel.publish).not.toHaveBeenCalled();
+    });
+
     it('should evaluate as CRISIS when chatbot reports HIGH or CRITICAL risk level', async () => {
       mockHotlineModel.find.mockReturnValue({
         exec: jest.fn<any>().mockResolvedValue([]),
@@ -449,6 +482,7 @@ describe('ProactiveInterventionService', () => {
         mockLogModel,
         mockIntentSafetyMatcher,
         mockSelectorService,
+        { getProactiveOptedInUserIds } as UserClientService,
         undefined, // musicClientService undefined
         mockRabbitmqChannel,
       );

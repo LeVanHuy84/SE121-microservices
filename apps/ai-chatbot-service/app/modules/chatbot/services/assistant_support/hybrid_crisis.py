@@ -14,9 +14,9 @@ from app.modules.chatbot.services.prompt_builder import CRISIS_RESOURCES
 
 logger = logging.getLogger("uvicorn.error")
 
-HYBRID_CRISIS_TIMEOUT_SECONDS = 2.5
+HYBRID_CRISIS_TIMEOUT_SECONDS = 6.0
 HYBRID_CRISIS_MIN_CHARS = 20
-HYBRID_CRISIS_MAX_CHARS = 420
+HYBRID_CRISIS_MAX_CHARS = 520
 
 _ALLOWED_CRISIS_NUMBERS: frozenset[str] = frozenset(
     re.sub(r"\D", "", phone) for _, phone in CRISIS_RESOURCES

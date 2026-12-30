@@ -8,7 +8,6 @@ export class ScoreCombinerService {
   combine(input: {
     base: number;
     emotion: number;
-    affinity: number;
     riskScore?: number;
     recentNegativityScore?: number;
   }): number {
@@ -24,14 +23,9 @@ export class ScoreCombinerService {
 
     // Trọng số biến thiên thích ứng
     const emotionWeight = 0.25 + distress * 0.35; // Dao động 0.25 -> 0.60
-    const affinityWeight = 0.15 * (1 - distress * 0.5); // Giảm bớt ưu tiên sở thích cá nhân khi đang bất ổn
-    const baseWeight = Math.max(0.1, 1 - emotionWeight - affinityWeight);
+    const baseWeight = Math.max(0.1, 1 - emotionWeight);
 
-    return (
-      baseWeight * normalizedBase +
-      emotionWeight * input.emotion +
-      affinityWeight * input.affinity
-    );
+    return baseWeight * normalizedBase + emotionWeight * input.emotion;
   }
 
   normalizeBaseScore(score: number): number {

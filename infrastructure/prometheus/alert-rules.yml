@@ -39,13 +39,13 @@ groups:
 
       - alert: HighGatewayLatencyP95
         expr: |
-          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="api-gateway"}[5m])) by (le)) > 0.3
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="api-gateway",traffic_class="core"}[5m])) by (le)) > 0.3
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "API Gateway P95 latency > 300ms"
-          description: "API Gateway P95 latency has exceeded the 300ms SLA threshold for 5 minutes."
+          summary: "API Gateway core API P95 latency > 300ms"
+          description: "API Gateway core business API P95 latency (excluding AI/media/upload and SSE streaming routes) has exceeded the 300ms SLA threshold for 5 minutes."
 
       - alert: HighVlmOrChatbotLatency
         expr: |

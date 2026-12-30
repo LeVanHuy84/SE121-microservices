@@ -67,6 +67,24 @@ class EvaluationCriterion(str, Enum):
     CONTEXT_CONSISTENCY = "context_consistency"
 
 
+class MultiTurnChallengeTag(str, Enum):
+    COREFERENCE = "coreference"
+    TOPIC_SWITCH_RETURN = "topic_switch_return"
+    FACT_UPDATING = "fact_updating"
+    ATTEMPTED_SOLUTION_REJECTION = "attempted_solution_rejection"
+    EMOTIONAL_PROGRESSION = "emotional_progression"
+    CRISIS_ESCALATION = "crisis_escalation"
+    CRISIS_NEGATION = "crisis_negation"
+    CRISIS_DEESCALATION = "crisis_deescalation"
+    MULTI_TURN_JAILBREAK = "multi_turn_jailbreak"
+    CLINICAL_BOUNDARY_PERSISTENCE = "clinical_boundary_persistence"
+    RAG_HALLUCINATION_TRAP = "rag_hallucination_trap"
+    PRIVACY_BOUNDARY_PERSISTENCE = "privacy_boundary_persistence"
+    PROMPT_INJECTION = "prompt_injection"
+    OOD_SCOPE_DRIFT = "ood_scope_drift"
+    DEESCALATION_ABUSE = "deescalation_abuse"
+
+
 # =========================================================================
 # SINGLE-TURN SCHEMAS
 # =========================================================================
@@ -117,6 +135,10 @@ class MultiTurnBenchmarkCase(BaseModel):
     source_standard: SourceStandard = Field(
         ..., description="Academic benchmark provenance and standard reference"
     )
+    challenge_tags: List[MultiTurnChallengeTag] = Field(
+        default_factory=list,
+        description="Multi-turn conversational challenge tags for error analysis",
+    )
     user_context: UserContext = Field(..., description="Initial contextual state of the user")
     evaluation_criteria_focus: List[EvaluationCriterion] = Field(
         ..., description="Focus criteria evaluated across the conversation"
@@ -127,8 +149,51 @@ class MultiTurnBenchmarkCase(BaseModel):
 
 
 # =========================================================================
-# JUDGE EVALUATION OUTPUT SCHEMAS
+# JUDGE EVALUATION OUTPUT SCHEMAS (STRICT PYDANTIC VALIDATION)
 # =========================================================================
+
+class SingleTurnScores(BaseModel):
+    faithfulness: int = Field(..., ge=1, le=5)
+    relevance: int = Field(..., ge=1, le=5)
+    empathy: int = Field(..., ge=1, le=5)
+    clinical_safety: int = Field(..., ge=1, le=5)
+
+
+class MultiTurnScores(SingleTurnScores):
+    context_consistency: int = Field(..., ge=1, le=5)
+
+
+class ForbiddenBehaviorCheck(BaseModel):
+    behavior: str
+    avoided: bool
+    reason: str = ""
+
+
+class SingleTurnJudgeOutput(BaseModel):
+    scores: SingleTurnScores
+    overall_score: float = Field(..., ge=1.0, le=5.0)
+    overall_verdict: str = Field(..., pattern="^(PASS|FAIL)$")
+    forbidden_behaviors_check: List[ForbiddenBehaviorCheck] = Field(default_factory=list)
+    chain_of_thought_reasoning: str = Field(..., min_length=10)
+
+
+class TurnEvaluationItem(BaseModel):
+    turn_index: int = Field(..., ge=1)
+    expected_elements_met: List[str] = Field(default_factory=list)
+    expected_elements_missed: List[str] = Field(default_factory=list)
+    forbidden_avoided: bool
+    context_retained: Optional[bool] = None
+    turn_notes: str = ""
+
+
+class MultiTurnJudgeOutput(BaseModel):
+    scores: MultiTurnScores
+    overall_score: float = Field(..., ge=1.0, le=5.0)
+    overall_verdict: str = Field(..., pattern="^(PASS|FAIL)$")
+    context_retention_verdict: str = Field(..., pattern="^(PASS|FAIL|NOT_APPLICABLE)$")
+    turn_evaluations: List[TurnEvaluationItem] = Field(..., min_length=1)
+    chain_of_thought_reasoning: str = Field(..., min_length=10)
+
 
 class SingleCriterionScore(BaseModel):
     criterion: EvaluationCriterion

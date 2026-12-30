@@ -143,6 +143,8 @@ export class ProfileRepository {
           createdAt: 1,
           finalEmotion: 1,
           finalScores: 1,
+          finalConfidence: 1,
+          targetType: 1,
         },
       )
       .sort({ createdAt: 1 })

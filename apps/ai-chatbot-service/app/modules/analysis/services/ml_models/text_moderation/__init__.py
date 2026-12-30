@@ -37,5 +37,6 @@ moderation_aggregator = ModerationAggregator(
 # -------------------------------------------------
 
 __all__ = [
+    "keyword_moderator",
     "moderation_aggregator",
 ]

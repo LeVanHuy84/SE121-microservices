@@ -16,7 +16,11 @@ const NEGATIVE_FOR_SCORE: ReadonlySet<ProfileEmotion> = new Set([
 
 @Injectable()
 export class ProfileService {
-  private readonly alpha = 0.2;
+  private readonly alphaMin = 0.08;
+  private readonly alphaMax = 0.4;
+  private readonly emaTauMs = 12 * 60 * 60 * 1000;
+  private readonly alphaFloor = 0.05;
+  private readonly alphaCeiling = 0.6;
   private readonly negativityTauMs = 8 * 60 * 60 * 1000;
   private readonly streakTauMs = 12 * 60 * 60 * 1000;
   private readonly streakSoftResetMs = 24 * 60 * 60 * 1000;
@@ -64,12 +68,24 @@ export class ProfileService {
         eventTime,
       );
 
-      emotionVectorEMA = PROFILE_EMOTIONS.reduce((acc, emotion) => {
-        acc[emotion] =
-          this.alpha * eventVector[emotion] +
-          (1 - this.alpha) * previousEmaState[emotion];
-        return acc;
-      }, {} as EmotionVector);
+      const hasPreviousEma = this.hasNonZeroVector(previousEmaState);
+      const effectiveAlpha = this.resolveAdaptiveAlpha(
+        event,
+        eventVector,
+        lastEventAt,
+        eventTime,
+      );
+
+      if (!hasPreviousEma) {
+        emotionVectorEMA = { ...eventVector };
+      } else {
+        emotionVectorEMA = PROFILE_EMOTIONS.reduce((acc, emotion) => {
+          acc[emotion] =
+            effectiveAlpha * eventVector[emotion] +
+            (1 - effectiveAlpha) * previousEmaState[emotion];
+          return acc;
+        }, {} as EmotionVector);
+      }
 
       const eventNegativity = this.calculateEventNegativity(event, eventVector);
       recentNegativityScore = this.clamp01(
@@ -89,9 +105,10 @@ export class ProfileService {
         lastStrongNegativeAt = eventTime;
       }
 
-      const currentDelta =
-        this.calculateVectorDistance(emotionVectorEMA, previousEmaState) /
-        (2 * this.alpha);
+      const currentDelta = hasPreviousEma
+        ? this.calculateVectorDistance(emotionVectorEMA, previousEmaState) /
+          (2 * effectiveAlpha)
+        : 0;
       emotionMomentum = this.clampSigned(
         emotionMomentum * this.momentumSmoothPrevWeight +
           currentDelta * this.momentumSmoothDeltaWeight,
@@ -109,6 +126,39 @@ export class ProfileService {
       lastStrongNegativeAt,
       emotionMomentum,
     };
+  }
+
+  private hasNonZeroVector(vector: EmotionVector): boolean {
+    return PROFILE_EMOTIONS.some((emotion) => vector[emotion] > 0);
+  }
+
+  private resolveAdaptiveAlpha(
+    event: ProfileAggregateEvent,
+    eventVector: EmotionVector,
+    previousAt: Date | undefined,
+    currentAt: Date,
+  ): number {
+    const deltaMs = previousAt
+      ? Math.max(0, currentAt.getTime() - previousAt.getTime())
+      : this.emaTauMs;
+    const timeAlpha =
+      this.alphaMin +
+      (this.alphaMax - this.alphaMin) *
+        (1 - Math.exp(-deltaMs / this.emaTauMs));
+
+    const sourceType = (event.targetType ?? 'POST').toUpperCase();
+    const sourceWeight =
+      sourceType === 'DIARY' ? 1.2 : sourceType === 'COMMENT' ? 0.7 : 1.0;
+
+    const rawConfidence =
+      event.finalConfidence !== undefined &&
+      Number.isFinite(event.finalConfidence)
+        ? event.finalConfidence
+        : Math.max(...PROFILE_EMOTIONS.map((e) => eventVector[e]));
+    const confidenceWeight = Math.max(0.4, Math.min(1.0, rawConfidence));
+
+    const combined = timeAlpha * sourceWeight * confidenceWeight;
+    return Math.max(this.alphaFloor, Math.min(this.alphaCeiling, combined));
   }
 
   private resolveEventVector(event: ProfileAggregateEvent): EmotionVector {

@@ -18,7 +18,10 @@ import {
 } from "@repo/dtos";
 import { plainToInstance } from "class-transformer";
 import { roles, userRoles } from "src/drizzle/schema/authorize.schema";
-import { profiles } from "src/drizzle/schema/profiles.schema";
+import {
+  DEFAULT_USER_PRIVACY_SETTINGS,
+  profiles,
+} from "src/drizzle/schema/profiles.schema";
 import { users } from "src/drizzle/schema/users.schema";
 import { InjectRedis } from "@nestjs-modules/ioredis";
 import Redis from "ioredis";
@@ -88,6 +91,7 @@ export class UserService {
           school: normalizedProfile.school,
           interests: normalizedProfile.interests,
           semanticProfileText,
+          privacySettings: DEFAULT_USER_PRIVACY_SETTINGS,
           postCount: 0,
           friendCount: 0,
         });
@@ -140,11 +144,7 @@ export class UserService {
       interests: normalizedProfile.interests ?? undefined,
       isActive: true,
       createdAt: new Date(),
-      privacySettings: {
-        profileVisibility: "PUBLIC",
-        messagePrivacy: "EVERYONE",
-        friendListVisibility: "PUBLIC",
-      } as any,
+      privacySettings: DEFAULT_USER_PRIVACY_SETTINGS,
     };
 
     await this.outboxService.createUserOutboxEvent(

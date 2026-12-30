@@ -16,7 +16,6 @@ import {
 } from "../../mongo/schema/feed-item.schema";
 import { SnapshotRepository } from "../../mongo/repository/snapshot.repository";
 import { PersonalFeedHelper } from "../helpers/personal-feed.helper";
-import { AffinityService } from "src/modules/affinity/affinity.service";
 import { EmotionFeatureService } from "src/modules/ranking/services/emotion-feature.service";
 import { FeedInterleaverService } from "./feed-interleaver.service";
 import { FeedHydrationService } from "./feed-hydration.service";
@@ -31,7 +30,6 @@ export class PersonalFeedService {
     @InjectModel(FeedItem.name)
     private readonly feedItemModel: Model<FeedItemDocument>,
     private readonly snapshotRepo: SnapshotRepository,
-    private readonly affinityService: AffinityService,
     private readonly emotionService: EmotionFeatureService,
     private readonly interleaverService: FeedInterleaverService,
     private readonly hydrationService: FeedHydrationService,
@@ -266,10 +264,8 @@ export class PersonalFeedService {
   }> {
     const postMap = await this.loadLightPosts(items, mainEmotion);
 
-    const [emotionFeatures, affinity] = await Promise.all([
-      this.emotionService.getEmotionFeatures(userId),
-      this.affinityService.getAffinity(userId),
-    ]);
+    const emotionFeatures =
+      await this.emotionService.getEmotionFeatures(userId);
 
     const distress = this.emotionService.calcDistress(emotionFeatures);
     // 🚀 ALGORITHM OPTIMIZATION 4.1: Pre-calculate adaptive ranking weights O(1) once per session
@@ -300,19 +296,10 @@ export class PersonalFeedService {
       // 🛡️ ALGORITHM OPTIMIZATION 4.3: Early Exit on safety drop before mathematical feature computations
       const moderationAction = (post as any).moderationAction;
       const isDeleted = (post as any).isDeleted;
-      const mentalHealthRiskLevel =
-        post.emotionFeature?.mentalHealthRiskLevel ||
-        (post as any).mentalHealthRiskLevel;
 
-      if (
-        isDeleted ||
-        moderationAction === ModerationAction.HARD_BLOCK ||
-        (mentalHealthRiskLevel === "HIGH" &&
-          moderationAction !== ModerationAction.ALLOW_WITH_SUPPORT &&
-          !(post as any).needsMentalSupport)
-      ) {
+      if (isDeleted || moderationAction === ModerationAction.HARD_BLOCK) {
         this.logger.warn(
-          `[SAFETY GUARDRAIL] Dropped HARD_BLOCK / acute self-harm post: postId=${post.postId}`,
+          `[SAFETY GUARDRAIL] Dropped HARD_BLOCK / deleted post: postId=${post.postId}`,
         );
         continue;
       }
@@ -352,11 +339,6 @@ export class PersonalFeedService {
           )
         : 0;
 
-      const affinityScore = this.affinityService.calcAffinityScore(affinity, {
-        category: post.emotionFeature?.label || "neutral",
-        authorId: post.userId,
-      });
-
       const engagement = PersonalFeedHelper.calcEngagement(post.stats);
 
       const postScores = post.emotionFeature?.scores || {};
@@ -370,7 +352,6 @@ export class PersonalFeedService {
         {
           recency,
           emotion: emotionScore,
-          affinity: affinityScore,
           engagement,
           toxicity,
         },

@@ -1,0 +1,130 @@
+[
+    {
+        "Container":  "content-feed-worker-test",
+        "Peak CPU %":  9.33,
+        "Avg CPU %":  4.21,
+        "Peak Mem %":  28.1,
+        "Avg Mem %":  27.77,
+        "Mem Usage / Limit":  "107.7MiB / 384MiB"
+    },
+    {
+        "Container":  "content-feed-test",
+        "Peak CPU %":  158.63,
+        "Avg CPU %":  63.71,
+        "Peak Mem %":  30.21,
+        "Avg Mem %":  25.55,
+        "Mem Usage / Limit":  "115.3MiB / 512MiB"
+    },
+    {
+        "Container":  "search-recommendation-test",
+        "Peak CPU %":  9.6,
+        "Avg CPU %":  4.87,
+        "Peak Mem %":  23.51,
+        "Avg Mem %":  23.21,
+        "Mem Usage / Limit":  "119.5MiB / 512MiB"
+    },
+    {
+        "Container":  "ai-chatbot-test",
+        "Peak CPU %":  89.51,
+        "Avg CPU %":  9.87,
+        "Peak Mem %":  82.69,
+        "Avg Mem %":  82.5,
+        "Mem Usage / Limit":  "1.239GiB / 1.5GiB"
+    },
+    {
+        "Container":  "user-social-test",
+        "Peak CPU %":  11.7,
+        "Avg CPU %":  4.7,
+        "Peak Mem %":  42.53,
+        "Avg Mem %":  41.89,
+        "Mem Usage / Limit":  "107.2MiB / 256MiB"
+    },
+    {
+        "Container":  "emotion-intelligence-test",
+        "Peak CPU %":  15.44,
+        "Avg CPU %":  4.13,
+        "Peak Mem %":  39.57,
+        "Avg Mem %":  39.07,
+        "Mem Usage / Limit":  "99.73MiB / 256MiB"
+    },
+    {
+        "Container":  "chat-test",
+        "Peak CPU %":  10.19,
+        "Avg CPU %":  2.16,
+        "Peak Mem %":  37.25,
+        "Avg Mem %":  36.56,
+        "Mem Usage / Limit":  "95.32MiB / 256MiB"
+    },
+    {
+        "Container":  "api-gateway-test",
+        "Peak CPU %":  63.2,
+        "Avg CPU %":  19.86,
+        "Peak Mem %":  45.77,
+        "Avg Mem %":  42.22,
+        "Mem Usage / Limit":  "203.1MiB / 512MiB"
+    },
+    {
+        "Container":  "kafka-test",
+        "Peak CPU %":  26.97,
+        "Avg CPU %":  2.64,
+        "Peak Mem %":  84.66,
+        "Avg Mem %":  81.32,
+        "Mem Usage / Limit":  "423.2MiB / 512MiB"
+    },
+    {
+        "Container":  "redis-test",
+        "Peak CPU %":  21.04,
+        "Avg CPU %":  5.62,
+        "Peak Mem %":  51.91,
+        "Avg Mem %":  41.62,
+        "Mem Usage / Limit":  "127MiB / 256MiB"
+    },
+    {
+        "Container":  "elasticsearch-test",
+        "Peak CPU %":  11.56,
+        "Avg CPU %":  0.85,
+        "Peak Mem %":  93.42,
+        "Avg Mem %":  93.25,
+        "Mem Usage / Limit":  "717.4MiB / 768MiB"
+    },
+    {
+        "Container":  "rabbitmq-test",
+        "Peak CPU %":  2.71,
+        "Avg CPU %":  0.25,
+        "Peak Mem %":  62.34,
+        "Avg Mem %":  60.95,
+        "Mem Usage / Limit":  "159.2MiB / 256MiB"
+    },
+    {
+        "Container":  "postgres-test",
+        "Peak CPU %":  23.02,
+        "Avg CPU %":  6.07,
+        "Peak Mem %":  58.58,
+        "Avg Mem %":  39.43,
+        "Mem Usage / Limit":  "123MiB / 512MiB"
+    },
+    {
+        "Container":  "jaeger-test",
+        "Peak CPU %":  0.7,
+        "Avg CPU %":  0.02,
+        "Peak Mem %":  3.19,
+        "Avg Mem %":  2.85,
+        "Mem Usage / Limit":  "12.26MiB / 384MiB"
+    },
+    {
+        "Container":  "mongodb-test",
+        "Peak CPU %":  65.2,
+        "Avg CPU %":  15.88,
+        "Peak Mem %":  59.17,
+        "Avg Mem %":  39.8,
+        "Mem Usage / Limit":  "287MiB / 768MiB"
+    },
+    {
+        "Container":  "k6-test",
+        "Peak CPU %":  27.32,
+        "Avg CPU %":  16.02,
+        "Peak Mem %":  24.6,
+        "Avg Mem %":  21.16,
+        "Mem Usage / Limit":  "117.4MiB / 512MiB"
+    }
+]

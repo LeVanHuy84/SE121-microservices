@@ -21,7 +21,7 @@ from dataclasses import dataclass
 logger = logging.getLogger("uvicorn.error")
 
 _NEGATIVE_EMOTIONS = frozenset({"sadness", "fear", "anger", "disgust"})
-_HIGH_RISK_LEVELS = frozenset({"medium", "high"})
+_HIGH_RISK_LEVELS = frozenset({"medium", "high", "critical"})
 _HYSTERESIS_HIGH_LEVELS = frozenset({"MODERATE_RISK", "HIGH_RISK", "CRISIS"})
 _CHECKIN_ACTIONS = frozenset(
     {

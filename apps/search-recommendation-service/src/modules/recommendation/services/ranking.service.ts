@@ -71,18 +71,13 @@ export class RankingService {
     const enrichCandidates = deduped.slice(0, enrichK);
     const enrichIds = enrichCandidates.map((c) => String(c.candidateId));
 
-    const pairFeatures = await this.repository.getGraphPairFeatures(
-      viewerId,
-      enrichIds,
-    );
-
-    let emotionProfiles: Record<string, any> = {};
-    if (this.emotionScoringEnabled) {
-      emotionProfiles = await this.repository.getEmotionProfiles([
-        viewerId,
-        ...enrichIds,
-      ]);
-    }
+    // Hydrate graph pair features and emotion profiles in parallel to halve DB round-trips.
+    const [pairFeatures, emotionProfiles] = await Promise.all([
+      this.repository.getGraphPairFeatures(viewerId, enrichIds),
+      this.emotionScoringEnabled
+        ? this.repository.getEmotionProfiles([viewerId, ...enrichIds])
+        : Promise.resolve({} as Record<string, any>),
+    ]);
 
     const viewerEmotion = emotionProfiles[viewerId];
 
@@ -163,74 +158,96 @@ export class RankingService {
     return deduped;
   }
 
+  private calibrateSimilarity(similarity: number): number {
+    let calibrated = similarity;
+    if (this.scoreCeiling > this.scoreFloor) {
+      calibrated =
+        (similarity - this.scoreFloor) / (this.scoreCeiling - this.scoreFloor);
+    } else {
+      calibrated = (similarity + 1.0) / 2.0;
+    }
+    return Math.max(0.0, Math.min(1.0, calibrated));
+  }
+
   private async resolveModelScores(
     viewerProfileText: string | null,
     candidates: any[],
     viewerQueryEmbedding?: number[] | null,
   ): Promise<Record<string, number>> {
-    if (
-      !viewerProfileText ||
-      candidates.length === 0 ||
-      !this.embeddingService.isReady()
-    ) {
+    if (candidates.length === 0) {
       return {};
     }
 
     const start = Date.now();
     let dynamicGenCount = 0;
+    let pgvectorScoreCount = 0;
     const scores: Record<string, number> = {};
+    const allowSyncEmbedding =
+      process.env.ALLOW_SYNC_QUERY_EMBEDDING === 'true';
+
     try {
       let queryVector = viewerQueryEmbedding;
-      if (!queryVector || queryVector.length === 0) {
-        dynamicGenCount++;
-        queryVector = await this.embeddingService.generateEmbedding(
-          this.embeddingService.formatQueryText(viewerProfileText),
-        );
-      }
-
       for (const candidate of candidates.slice(0, this.maxCandidates)) {
+        // Fast path: reuse asymmetric cosine similarity already computed by pgvector in SQL.
+        if (typeof candidate.modelCosSim === 'number') {
+          pgvectorScoreCount++;
+          scores[candidate.candidateId] = this.calibrateSimilarity(
+            candidate.modelCosSim,
+          );
+          continue;
+        }
+
+        if (!viewerProfileText || !this.embeddingService.isReady()) {
+          scores[candidate.candidateId] = 0.0;
+          continue;
+        }
+
         const text = candidate.candidateProfileText;
         if (!text) {
           scores[candidate.candidateId] = 0.0;
           continue;
         }
 
+        if (!queryVector || queryVector.length === 0) {
+          if (!allowSyncEmbedding) {
+            scores[candidate.candidateId] = 0.0;
+            continue;
+          }
+          dynamicGenCount++;
+          queryVector = await this.embeddingService.generateEmbedding(
+            this.embeddingService.formatQueryText(viewerProfileText),
+          );
+        }
+
         let candidateVector = candidate.embedding;
         if (!candidateVector || candidateVector.length === 0) {
+          if (!allowSyncEmbedding) {
+            scores[candidate.candidateId] = 0.0;
+            continue;
+          }
           dynamicGenCount++;
           candidateVector = await this.embeddingService.generateEmbedding(
             this.embeddingService.formatCandidateText(text),
           );
         }
 
-        // Dot product / Cosine Similarity
+        // Dot product / Cosine Similarity (fallback when embeddings are provided in-memory)
         let similarity = 0;
         for (let i = 0; i < queryVector.length; i++) {
           similarity += queryVector[i] * candidateVector[i];
         }
 
-        // Calibration
-        let calibrated = similarity;
-        if (this.scoreCeiling > this.scoreFloor) {
-          calibrated =
-            (similarity - this.scoreFloor) /
-            (this.scoreCeiling - this.scoreFloor);
-        } else {
-          calibrated = (similarity + 1.0) / 2.0;
-        }
-
-        scores[candidate.candidateId] = Math.max(
-          0.0,
-          Math.min(1.0, calibrated),
-        );
+        scores[candidate.candidateId] = this.calibrateSimilarity(similarity);
       }
     } catch (err: any) {
       this.logger.error(`Model rerank inference failed: ${err.message}`);
     }
 
-    this.logger.log(
-      `resolveModelScores took ${Date.now() - start}ms. Dynamic embedding generations: ${dynamicGenCount}/${candidates.length}`,
-    );
+    if (dynamicGenCount > 0 || Date.now() - start >= 50) {
+      this.logger.log(
+        `resolveModelScores took ${Date.now() - start}ms (pgvector=${pgvectorScoreCount}, syncGen=${dynamicGenCount}/${candidates.length})`,
+      );
+    }
     return scores;
   }
 

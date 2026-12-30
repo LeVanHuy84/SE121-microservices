@@ -12,6 +12,9 @@ node_modules
 
 # Testing
 coverage
+.coverage
+.coverage.*
+coverage.json
 
 # Turbo
 **/.turbo/
@@ -89,6 +92,7 @@ python_env/
 **/evaluation/emotion/versions/*/saved_phobert_emotion*/
 **/evaluation/emotion/versions/*/results_phobert_emotion*/
 **/evaluation/moderation/data*/
+**/evaluation/image-moderation/data/
 **/evaluation/moderation/versions/*/saved_phobert_moderation*/
 **/evaluation/moderation/versions/*/results_phobert_moderation*/
 *.zip

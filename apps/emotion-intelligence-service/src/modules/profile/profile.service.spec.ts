@@ -9,7 +9,7 @@ describe('ProfileService', () => {
   });
 
   describe('applyEventLevelUpdate - EMA Calculations (TC-EI-01)', () => {
-    it('should correctly update emotion vector EMA with alpha = 0.2', () => {
+    it('should dampen EMA update with alpha_min = 0.08 for same-timestamp burst POST', () => {
       const previousEma: Partial<EmotionVector> = {
         joy: 0.5,
         sadness: 0.1,
@@ -23,8 +23,6 @@ describe('ProfileService', () => {
       const now = new Date('2026-11-06T10:00:00Z');
       const events: ProfileAggregateEvent[] = [
         {
-          eventId: 'evt-1',
-          userId: 'user-123',
           finalEmotion: 'joy',
           finalScores: {
             joy: 1.0,
@@ -47,13 +45,13 @@ describe('ProfileService', () => {
         now,
       );
 
-      // EMA_joy = 0.2 * 1.0 + 0.8 * 0.5 = 0.60
-      expect(result.emotionVectorEMA.joy).toBeCloseTo(0.6, 4);
-      // EMA_sadness = 0.2 * 0.0 + 0.8 * 0.1 = 0.08
-      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.08, 4);
-      // EMA_neutral = 0.2 * 0.0 + 0.8 * 0.4 = 0.32
-      expect(result.emotionVectorEMA.neutral).toBeCloseTo(0.32, 4);
-      // Sum should be 1.0
+      // deltaMs = 0 => timeAlpha = 0.08, sourceWeight = 1.0, confWeight = 1.0 => alpha = 0.08
+      // EMA_joy = 0.08 * 1.0 + 0.92 * 0.5 = 0.54
+      expect(result.emotionVectorEMA.joy).toBeCloseTo(0.54, 4);
+      // EMA_sadness = 0.08 * 0.0 + 0.92 * 0.1 = 0.092
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.092, 4);
+      // EMA_neutral = 0.08 * 0.0 + 0.92 * 0.4 = 0.368
+      expect(result.emotionVectorEMA.neutral).toBeCloseTo(0.368, 4);
       const sum = Object.values(result.emotionVectorEMA).reduce(
         (a, b) => a + b,
         0,
@@ -61,12 +59,10 @@ describe('ProfileService', () => {
       expect(sum).toBeCloseTo(1.0, 4);
     });
 
-    it('should fall back to one-hot vector if finalScores are empty', () => {
+    it('should initialize cold-start EMA directly to first event distribution (sum = 1.0)', () => {
       const now = new Date('2026-11-06T10:00:00Z');
       const events: ProfileAggregateEvent[] = [
         {
-          eventId: 'evt-2',
-          userId: 'user-123',
           finalEmotion: 'sadness',
           createdAt: now,
         },
@@ -74,9 +70,209 @@ describe('ProfileService', () => {
 
       const result = service.applyEventLevelUpdate(undefined, 0, events);
 
-      // Initial state was 0, so 0.2 * 1.0 = 0.2 for sadness
-      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.2, 4);
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(1.0, 4);
       expect(result.emotionVectorEMA.joy).toBe(0);
+    });
+
+    it('should assign larger alpha for longer time gap than burst posts', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const t0 = new Date('2026-11-06T00:00:00Z');
+      const tBurst = new Date('2026-11-06T00:05:00Z');
+      const tLongGap = new Date('2026-11-07T00:00:00Z');
+
+      const burstResult = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            createdAt: tBurst,
+          },
+        ],
+        0,
+        t0,
+      );
+      const longGapResult = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            createdAt: tLongGap,
+          },
+        ],
+        0,
+        t0,
+      );
+
+      expect(longGapResult.emotionVectorEMA.sadness).toBeGreaterThan(
+        burstResult.emotionVectorEMA.sadness,
+      );
+    });
+
+    it('should weight DIARY + high confidence higher than COMMENT + low confidence', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const t0 = new Date('2026-11-06T00:00:00Z');
+      const t1 = new Date('2026-11-06T12:00:00Z');
+
+      const diaryHighConf = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 0.9, neutral: 0.1 },
+            finalConfidence: 0.9,
+            targetType: 'DIARY',
+            createdAt: t1,
+          },
+        ],
+        0,
+        t0,
+      );
+      const commentLowConf = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 0.9, neutral: 0.1 },
+            finalConfidence: 0.45,
+            targetType: 'COMMENT',
+            createdAt: t1,
+          },
+        ],
+        0,
+        t0,
+      );
+
+      expect(diaryHighConf.emotionVectorEMA.sadness).toBeGreaterThan(
+        commentLowConf.emotionVectorEMA.sadness,
+      );
+    });
+
+    it('should clamp effective adaptive alpha to alphaFloor (0.05) for burst low-confidence COMMENT', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const now = new Date('2026-11-06T10:00:00Z');
+
+      // deltaMs = 0 => timeAlpha = 0.08, sourceWeight (COMMENT) = 0.7, confWeight = max(0.4, 0.1) = 0.4
+      // raw combined = 0.08 * 0.7 * 0.4 = 0.0224 => clamped to alphaFloor = 0.05
+      const result = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 1.0 },
+            finalConfidence: 0.1,
+            targetType: 'COMMENT',
+            createdAt: now,
+          },
+        ],
+        0,
+        now,
+      );
+
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.05, 4);
+      expect(result.emotionVectorEMA.neutral).toBeCloseTo(0.95, 4);
+    });
+
+    it('should preserve source weight ordering: DIARY (1.2) > POST (1.0) > COMMENT (0.7)', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const t0 = new Date('2026-11-06T00:00:00Z');
+      const t1 = new Date('2026-11-06T12:00:00Z'); // delta = tau = 12h
+
+      const run = (targetType: string) =>
+        service.applyEventLevelUpdate(
+          previousEma,
+          0,
+          [
+            {
+              finalEmotion: 'sadness',
+              finalScores: { sadness: 1.0 },
+              finalConfidence: 0.8,
+              targetType,
+              createdAt: t1,
+            },
+          ],
+          0,
+          t0,
+        ).emotionVectorEMA.sadness;
+
+      const diaryVal = run('DIARY');
+      const postVal = run('POST');
+      const commentVal = run('COMMENT');
+
+      expect(diaryVal).toBeGreaterThan(postVal);
+      expect(postVal).toBeGreaterThan(commentVal);
+    });
+
+    it('should fallback to max event score when finalConfidence is missing or non-finite', () => {
+      const previousEma: Partial<EmotionVector> = {
+        joy: 0.0,
+        sadness: 0.0,
+        anger: 0.0,
+        fear: 0.0,
+        disgust: 0.0,
+        surprise: 0.0,
+        neutral: 1.0,
+      };
+      const now = new Date('2026-11-06T10:00:00Z');
+
+      const result = service.applyEventLevelUpdate(
+        previousEma,
+        0,
+        [
+          {
+            finalEmotion: 'sadness',
+            finalScores: { sadness: 0.8, neutral: 0.2 },
+            finalConfidence: Number.NaN,
+            targetType: 'POST',
+            createdAt: now,
+          },
+        ],
+        0,
+        now,
+      );
+
+      // deltaMs = 0 => timeAlpha = 0.08, sourceWeight = 1.0, conf fallback = 0.8 => alpha = 0.064
+      // sadness = 0.064 * 0.8 + 0.936 * 0 = 0.0512
+      expect(result.emotionVectorEMA.sadness).toBeCloseTo(0.0512, 4);
+      expect(Number.isFinite(result.emotionVectorEMA.sadness)).toBe(true);
     });
   });
 

@@ -1,7 +1,10 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Not } from 'typeorm';
-import { ProfileEmbedding } from '../entities/profile-embedding.entity';
+import {
+  EMBEDDING_VECTOR_DIMENSIONS,
+  ProfileEmbedding,
+} from '../entities/profile-embedding.entity';
 import { RecommendationFriendship } from '../entities/recommendation-friendship.entity';
 import { RecommendationPendingRequest } from '../entities/recommendation-pending-request.entity';
 import { RecommendationBlock } from '../entities/recommendation-block.entity';
@@ -59,29 +62,37 @@ export class RecommendationStateRepository implements OnModuleInit {
     updatedAt: string,
   ): Promise<void> {
     const parsedDate = new Date(updatedAt);
-    const vectorLiteral = `[${embedding.join(',')}]`;
-    const queryVectorLiteral = `[${queryEmbedding.join(',')}]`;
+    const hasValidEmbeddingVector =
+      embedding.length === EMBEDDING_VECTOR_DIMENSIONS;
+    const hasValidQueryEmbeddingVector =
+      queryEmbedding.length === EMBEDDING_VECTOR_DIMENSIONS;
 
-    // Save using TypeORM upsert or save. We can insert/update embeddingJson & general fields
+    if (embedding.length > 0 && !hasValidEmbeddingVector) {
+      this.logger.warn(
+        `Skipping embedding_vector write for user ${userId}: expected ${EMBEDDING_VECTOR_DIMENSIONS} dims, got ${embedding.length}.`,
+      );
+    }
+    if (queryEmbedding.length > 0 && !hasValidQueryEmbeddingVector) {
+      this.logger.warn(
+        `Skipping query_embedding_vector write for user ${userId}: expected ${EMBEDDING_VECTOR_DIMENSIONS} dims, got ${queryEmbedding.length}.`,
+      );
+    }
+
+    // Single write: TypeORM 0.3.27 serializes number[] directly to pgvector(768).
     const embeddingEntity = this.profileEmbeddingRepo.create({
       userId,
       semanticProfileText,
       embeddingJson: embedding,
       queryEmbeddingJson: queryEmbedding,
+      embeddingVector: hasValidEmbeddingVector ? embedding : null,
+      queryEmbeddingVector: hasValidQueryEmbeddingVector
+        ? queryEmbedding
+        : null,
       dimensions: embedding.length,
       modelName,
       updatedAt: parsedDate,
     });
     await this.profileEmbeddingRepo.save(embeddingEntity);
-
-    // Cast and set pgvector column via raw SQL UPDATE
-    await this.profileEmbeddingRepo.query(
-      `UPDATE profile_embeddings
-       SET embedding_vector = $1::vector,
-           query_embedding_vector = $2::vector
-       WHERE user_id = $3`,
-      [vectorLiteral, queryVectorLiteral, userId],
-    );
   }
 
   async deleteProfileEmbedding(userId: string): Promise<void> {
@@ -120,82 +131,104 @@ export class RecommendationStateRepository implements OnModuleInit {
     viewerEmbedding: number[],
     limit: number,
     overscan: number,
+    viewerQueryEmbedding?: number[] | null,
   ): Promise<any[]> {
     let embedding = viewerEmbedding;
-    if (!embedding || embedding.length === 0) {
+    let queryEmbedding = viewerQueryEmbedding;
+    if (
+      (!queryEmbedding || queryEmbedding.length === 0) &&
+      (!embedding || embedding.length === 0)
+    ) {
       const viewerProfile = await this.getProfileEmbedding(viewerId);
-      if (viewerProfile && viewerProfile.embedding) {
-        embedding = viewerProfile.embedding;
+      if (viewerProfile) {
+        embedding = viewerProfile.embedding || [];
+        queryEmbedding = viewerProfile.queryEmbedding || null;
       }
     }
 
-    if (!embedding || embedding.length === 0) {
+    // Prefer asymmetric query_embedding_vector (E5 "query:" prefix) for exact pgvector scoring.
+    const activeVector =
+      queryEmbedding && queryEmbedding.length > 0 ? queryEmbedding : embedding;
+
+    if (!activeVector || activeVector.length === 0) {
       return [];
     }
 
     const safeLimit = Math.max(1, limit);
-    const safeOverscan = Math.max(safeLimit, overscan);
-    const vectorLiteral = `[${embedding.join(',')}]`;
+    const vectorLiteral = `[${activeVector.join(',')}]`;
 
     try {
+      // Single-pass SQL retrieval with relational NOT EXISTS anti-joins.
+      // Drops embedding_json transfer (~600 x 768 floats) and eliminates 4 sequential filter queries.
       const rows = await this.profileEmbeddingRepo.query(
         `SELECT
            pe.user_id AS "candidateId",
            pe.semantic_profile_text AS "candidateProfileText",
-           pe.embedding_json AS "embeddingJson",
-           1 - (pe.embedding_vector::vector <=> $1::vector) AS "retrievalScore"
+           1 - (pe.embedding_vector <=> $1::vector) AS "retrievalScore"
          FROM profile_embeddings pe
          WHERE pe.user_id <> $2
            AND pe.embedding_vector IS NOT NULL
            AND pe.dimensions = $3
-         ORDER BY pe.embedding_vector::vector <=> $1::vector
+           AND NOT EXISTS (
+             SELECT 1 FROM recommendation_friendships rf
+             WHERE (rf.user_id = $2 AND rf.friend_id = pe.user_id)
+                OR (rf.user_id = pe.user_id AND rf.friend_id = $2)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM recommendation_pending_requests rp
+             WHERE (rp.requester_id = $2 AND rp.receiver_id = pe.user_id)
+                OR (rp.requester_id = pe.user_id AND rp.receiver_id = $2)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM recommendation_blocks rb
+             WHERE (rb.blocker_id = $2 AND rb.blocked_id = pe.user_id)
+                OR (rb.blocker_id = pe.user_id AND rb.blocked_id = $2)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM recommendation_dismissals rd
+             WHERE rd.user_id = $2
+               AND rd.candidate_id = pe.user_id
+               AND rd.expires_at > NOW()
+           )
+         ORDER BY pe.embedding_vector <=> $1::vector ASC
          LIMIT $4`,
-        [vectorLiteral, viewerId, embedding.length, safeOverscan],
+        [vectorLiteral, viewerId, activeVector.length, safeLimit],
       );
 
-      const ranked = rows.map((row: any) => {
-        let parsedEmbedding: number[] = [];
-        if (row.embeddingJson) {
-          if (typeof row.embeddingJson === 'string') {
-            try {
-              parsedEmbedding = JSON.parse(row.embeddingJson);
-            } catch {
-              parsedEmbedding = [];
-            }
-          } else if (Array.isArray(row.embeddingJson)) {
-            parsedEmbedding = row.embeddingJson;
-          }
-        }
+      return rows.map((row: any) => {
+        const similarity = Number(row.retrievalScore);
         return {
           candidateId: String(row.candidateId),
           candidateProfileText: row.candidateProfileText,
-          retrievalScore: Number(row.retrievalScore),
-          embedding: parsedEmbedding,
+          retrievalScore: similarity,
+          // Precomputed asymmetric cosine similarity from pgvector; avoids pulling embedding_json.
+          ...(queryEmbedding && queryEmbedding.length > 0
+            ? { modelCosSim: similarity }
+            : {}),
         };
       });
-
-      return this.postFilterSemanticCandidates(viewerId, ranked, safeLimit);
     } catch (err: any) {
-      console.error(
-        '[RecommendationStateRepository] searchSemanticCandidates SQL query failed:',
-        err.message || err,
+      this.logger.warn(
+        `[RecommendationStateRepository] searchSemanticCandidates SQL query failed, falling back to in-memory scan: ${err.message || err}`,
       );
-      // Fallback in case vector database is not available or non-pg environment
+      const safeOverscan = Math.max(safeLimit, overscan);
       const allProfiles = await this.profileEmbeddingRepo.find();
       const ranked: any[] = [];
       for (const p of allProfiles) {
         if (p.userId === viewerId) continue;
-        if (!p.embeddingJson || p.embeddingJson.length !== embedding.length)
+        if (!p.embeddingJson || p.embeddingJson.length !== activeVector.length)
           continue;
-        // Compute dot product (since vector is normalized)
         let score = 0;
-        for (let i = 0; i < embedding.length; i++) {
-          score += embedding[i] * p.embeddingJson[i];
+        for (let i = 0; i < activeVector.length; i++) {
+          score += activeVector[i] * p.embeddingJson[i];
         }
         ranked.push({
           candidateId: p.userId,
           candidateProfileText: p.semanticProfileText,
           retrievalScore: score,
+          ...(queryEmbedding && queryEmbedding.length > 0
+            ? { modelCosSim: score }
+            : {}),
           embedding: p.embeddingJson || [],
         });
       }
@@ -234,46 +267,43 @@ export class RecommendationStateRepository implements OnModuleInit {
     const cleanCandidateIds = candidateIds.filter((id) => id !== viewerId);
     if (cleanCandidateIds.length === 0) return excluded;
 
-    // Friendships
-    const friendships = await this.friendshipRepo.find({
-      where: [
-        { userId: viewerId, friendId: In(cleanCandidateIds) },
-        { userId: In(cleanCandidateIds), friendId: viewerId },
-      ],
-    });
+    // Query all 4 exclusion tables in parallel instead of sequentially.
+    const [friendships, pending, blocks, dismissals] = await Promise.all([
+      this.friendshipRepo.find({
+        where: [
+          { userId: viewerId, friendId: In(cleanCandidateIds) },
+          { userId: In(cleanCandidateIds), friendId: viewerId },
+        ],
+      }),
+      this.pendingRequestRepo.find({
+        where: [
+          { requesterId: viewerId, receiverId: In(cleanCandidateIds) },
+          { requesterId: In(cleanCandidateIds), receiverId: viewerId },
+        ],
+      }),
+      this.blockRepo.find({
+        where: [
+          { blockerId: viewerId, blockedId: In(cleanCandidateIds) },
+          { blockerId: In(cleanCandidateIds), blockedId: viewerId },
+        ],
+      }),
+      this.dismissalRepo.find({
+        where: {
+          userId: viewerId,
+          candidateId: In(cleanCandidateIds),
+        },
+      }),
+    ]);
+
     for (const f of friendships) {
       excluded.add(f.userId === viewerId ? f.friendId : f.userId);
     }
-
-    // Pending requests
-    const pending = await this.pendingRequestRepo.find({
-      where: [
-        { requesterId: viewerId, receiverId: In(cleanCandidateIds) },
-        { requesterId: In(cleanCandidateIds), receiverId: viewerId },
-      ],
-    });
     for (const p of pending) {
       excluded.add(p.requesterId === viewerId ? p.receiverId : p.requesterId);
     }
-
-    // Blocks
-    const blocks = await this.blockRepo.find({
-      where: [
-        { blockerId: viewerId, blockedId: In(cleanCandidateIds) },
-        { blockerId: In(cleanCandidateIds), blockedId: viewerId },
-      ],
-    });
     for (const b of blocks) {
       excluded.add(b.blockerId === viewerId ? b.blockedId : b.blockerId);
     }
-
-    // Dismissals
-    const dismissals = await this.dismissalRepo.find({
-      where: {
-        userId: viewerId,
-        candidateId: In(cleanCandidateIds),
-      },
-    });
     const now = new Date();
     for (const d of dismissals) {
       if (d.expiresAt > now) {

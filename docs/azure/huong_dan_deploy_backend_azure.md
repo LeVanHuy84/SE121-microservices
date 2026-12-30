@@ -9,7 +9,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 1. Đăng nhập [Azure Portal](https://portal.azure.com/) bằng tài khoản có credit. Tìm **Subscriptions** và kiểm tra tên subscription cần dùng.
 2. Dùng ô tìm kiếm trên cùng, gõ **Virtual machines**, chọn mục trong nhóm **Services**, rồi bấm **Create → Azure virtual machine**.
 3. Tại **Basics → Project details**, chọn đúng **Subscription**. Ở **Resource group**, bấm **Create new**, nhập `rg-se121-demo` rồi bấm **OK**.
-4. Tại **Instance details**, điền tên VM và chọn region. Trong **Size**, bấm **See all sizes**, tìm `D2as_v5`, chọn dòng 2 vCPU và 8 GiB rồi bấm **Select**.
+4. Tại **Instance details**, điền tên VM và chọn region. Trong **Size**, bấm **See all sizes**, tìm `D4as_v5`, chọn dòng 4 vCPU và 16 GiB rồi bấm **Select**.
 
 | Mục | Giá trị |
 | --- | --- |
@@ -19,7 +19,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 | Region | `Central India` |
 | Availability options | No infrastructure redundancy required, nếu có |
 | Image | Canonical Ubuntu Server 24.04 LTS, x64 Gen2 |
-| Size | `Standard_D2as_v5`, 2 vCPU và 8 GiB RAM |
+| Size | `Standard_D4as_v5`, 4 vCPU và 16 GiB RAM |
 | Pricing | On-Demand, bỏ chọn Azure Spot |
 
 5. Trong **Administrator account**, chọn **SSH public key**, nhập username `azureuser`, chọn **Generate new key pair** và đặt tên khóa `vm-se121-demo-key`. Nếu đã có SSH key, chọn **Use existing public key** và dùng nội dung file `.pub`.
@@ -27,7 +27,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 
 ### 1.2. Chọn đĩa và mạng
 
-1. Mở tab **Disks**. Ở **OS disk type**, chọn **Standard SSD**. Ở **OS disk size**, chọn **128 GiB** nếu Portal cho chọn ngay. Đĩa này dùng chung cho Ubuntu, image Docker, model AI và các volume demo.
+1. Mở tab **Disks**. Ở **OS disk type**, chọn **Standard SSD**. Ở **OS disk size**, chọn **64 GiB** nếu Portal cho chọn ngay. Đĩa này dùng chung cho Ubuntu, image Docker, model AI và các volume demo. (Nếu chọn 64 GiB thì nhớ xóa file `se121-images.tar` sau khi nạp image ở mục 4 để giữ đĩa thoáng.)
 2. Mở tab **Networking**. Trong **Virtual network**, chọn VNet mới mà Portal đề xuất hoặc bấm **Create new** và đặt tên `vnet-se121-demo`. Dùng subnet mặc định của VNet mới.
 3. Tại **Public IP**, chọn IP mới mà Portal đề xuất hoặc bấm **Create new**, đặt tên `pip-se121-demo`, chọn **Standard**, **IPv4** và **Static** nếu các trường được hiển thị. IP này phải gắn với card mạng của VM để SSH từ Windows và mở web qua Caddy.
 4. Tại **NIC network security group**, chọn **Advanced**. Trong **Configure network security group**, bấm **Create new**, nhập `nsg-se121-demo` rồi bấm **OK**. Giữ **Public inbound ports** ở **None** nếu trường này xuất hiện. Trong **Load balancing**, chọn **None**. [Tạo VM và NSG trên Portal](https://learn.microsoft.com/en-us/azure/virtual-network/quickstart-create-virtual-network)
@@ -35,7 +35,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 ### 1.3. Tạo VM và lấy IP
 
 1. Mở **Management** và kiểm tra **Auto-shutdown**. Để tắt nếu link demo cần chạy cả ngày.
-2. Chọn **Review + create**. Kiểm tra region, SKU, disk và public IP. Mức tham chiếu cho `D2as_v5` tại Central India là **26,69 USD tiền VM trong 20 ngày chạy liên tục**, cộng đĩa, IP và các khoản phát sinh. Nếu Portal báo lỗi quota hoặc availability, đọc lý do trước khi đổi vùng. [Giá theo vùng](https://whichvm.com/azure/d2as-v5)
+2. Chọn **Review + create**. Kiểm tra region, SKU, disk và public IP. Mức tham chiếu Linux On-Demand cho `D4as_v5` tại Central India là khoảng **0,111 USD/giờ** (**~53,28 USD tiền VM trong 20 ngày chạy liên tục**, hoặc **~81,03 USD cho 730 giờ/tháng**), cộng đĩa 64 GiB, IP và các khoản phát sinh. Với ngân sách còn khoảng **86,5 USD**, nên theo dõi sát **Cost Management** nếu chạy 24/7 dài ngày. Nếu Portal báo lỗi quota hoặc availability, đọc lý do trước khi đổi vùng. [Giá máy ảo Azure](https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/)
 3. Kiểm tra tên `nsg-se121-demo` trong phần tổng kết **Networking** hoặc trong ô cấu hình NSG ở tab **Networking**, rồi bấm **Create**. Nếu Azure tạo khóa cho bạn, bấm **Download private key and create resource**. Ghi lại đường dẫn file `.pem` trên Windows.
 4. Chờ **Your deployment is complete**, bấm **Go to resource**. Trong **Overview**, kiểm tra VM ở trạng thái **Running** rồi sao chép **Public IP address**:
 5. Nếu **Public IP address** trống, vào **VM → Networking → Network settings**, mở **Network interface → IP configurations → ipconfig1**. Ở phần **Public IP address**, chọn **Associate** và chọn hoặc tạo IP Standard tĩnh rồi lưu. [Gắn public IP vào card mạng VM](https://learn.microsoft.com/en-us/azure/virtual-network/associate-public-ip-address-vm)
@@ -223,7 +223,9 @@ free -h
 df -h /
 ```
 
-Kiểm tra URI, TLS và IP allowlist nếu container báo lỗi kết nối DB. Nếu đổi sang database rỗng, chuẩn bị schema PostgreSQL và xác nhận DB của search/recommendation hỗ trợ pgvector. Elasticsearch trên VM khởi tạo volume riêng. Kiểm tra và nạp lại index tìm kiếm cùng tài liệu RAG theo quy trình của nhóm nếu các luồng demo cần chúng.
+Compose chạy migration khi khởi động. Image user-social chạy Drizzle, search/recommendation chạy TypeORM, và job `content-feed-migrate` tạo hoặc nâng cấp schema trước khi content-feed khởi động. Job `elasticsearch-seed` đợi schema sẵn sàng rồi đồng bộ user, nhóm và bài viết từ PostgreSQL sang Elasticsearch.
+
+Nếu dùng database PostgreSQL mới, tạo database và cấu hình URI trước khi chạy `up`. User-social và search/recommendation cần database hỗ trợ `pgvector`. Kiểm tra URI, TLS và IP allowlist nếu container báo lỗi kết nối. Chỉ chạy các lệnh seed dữ liệu demo hoặc nạp tài liệu RAG khi môi trường thực sự cần bộ dữ liệu đó.
 
 ## 5. Mở HTTPS và nối frontend
 
@@ -245,7 +247,67 @@ Caddy cấp chứng chỉ khi DNS và cổng công khai đã thiết lập đún
 
 Đặt base URL của API và Socket.IO trên frontend trỏ tới hostname HTTPS mới. Giữ tiền tố `/api/v1` ở vị trí frontend hiện dùng. Nếu cần đồng bộ tài khoản mới qua Clerk, cập nhật địa chỉ webhook sang backend Azure. Mở frontend từ mạng ở Việt Nam và thử đăng nhập, đọc feed, đăng bài, tìm kiếm, chat và chatbot.
 
-## 6. Theo dõi trong thời gian demo
+## 6. Seed dữ liệu demo
 
-- Kiểm tra trạng thái container và mức RAM khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB**. Nếu VM thiếu RAM hoặc thường xuyên nghẽn CPU, cân nhắc nâng lên `Standard_D4as_v5` trước khi chia sẻ link.
+Dùng `docker-compose.demo.yml` để deploy theo hướng dẫn này. Azure VM chạy app, Redis và Elasticsearch. Các file env của từng service phải trỏ tới PostgreSQL và MongoDB online dự định dùng cho demo. Giá trị `postgres` và `mongodb` của stack Docker prod trên Windows cần được thay bằng URI online trong cấu hình Azure.
+
+Nếu các database online đã có dữ liệu demo, dùng bộ file upload ở mục 3 và chạy Compose ở mục 4. Job `elasticsearch-seed` sẽ đồng bộ dữ liệu PostgreSQL vào các index trống trên VM.
+
+### 6.1. Cập nhật profile, quan hệ bạn bè và tạo nhóm từ Windows
+
+Sau khi HTTPS và `/api/v1/ready` hoạt động, chạy từ root repo trên Windows. Dùng cấu hình Clerk của cùng instance với Gateway Azure và đúng CSV đã dùng để tạo tài khoản. Ví dụ này dùng 40 tài khoản đã tạo. Script cập nhật profile có thể tạo bản ghi user trong app nếu thiếu.
+
+```powershell
+$env:API_BASE_URL = 'https://YOUR_AZURE_HOSTNAME/api/v1'
+node seed-data/clerk/update-profiles.js --limit=40 --seed=123
+node seed-data/clerk/simulate-social.js --limit=40 --rounds=2 --seed=123
+node seed-data/seeds/group/simulate-group.js --limit=40 --rounds=2 --seed=123
+```
+
+Chạy các bước còn thiếu của database demo. API phát sự kiện Kafka để search/recommendation cập nhật graph và tạo embedding cho profile và nhóm. Mã nguồn seed, CSV và khóa Clerk dùng bởi các lệnh này có thể để trên Windows.
+
+### 6.2. Nạp bài viết, feed, emotion và nhạc từ Azure VM
+
+Chỉ thực hiện bước này nếu cần tạo bộ dữ liệu feed mẫu. Ngoài bộ file deploy ở mục 3, chuyển mã nguồn đúng phiên bản vào `~/se121-demo`, giữ nguyên cấu hình Azure đang dùng. Kiểm tra các file dưới đây có trong thư mục đó. Dùng bản `generated-users.json` của tài khoản Clerk demo hiện tại và chép JSON đã kiểm duyệt cùng mã nguồn.
+
+| File dữ liệu | Đường dẫn tính từ `~/se121-demo` |
+| --- | --- |
+| Clerk ID và email | `seed-data/data/generated-users.json` |
+| Dataset feed đã kiểm duyệt | `seed-data/data/prod-feed-moderated.json` |
+| Catalog nhạc mẫu | `seed-data/data/music-feature.json` |
+
+Trong cấu hình Azure của content-feed và emotion-intelligence, giữ `MONGODB_URI` của MongoDB online. Giữ `POSTGRES_URL` của content-feed và `DATABASE_URL` của user-social lẫn search-recommendation trỏ tới các database PostgreSQL online tương ứng. Đặt `REDIS_HOST=127.0.0.1` và `REDIS_PORT=6379` trong file env content-feed, cùng `ES_NODE=http://127.0.0.1:9200` trong file env search-recommendation để script trên host dùng Redis và Elasticsearch của VM. Compose vẫn cấp địa chỉ Docker nội bộ cho app trong container.
+
+Trên Ubuntu, dùng Node.js 20 và npm. Tạo file Compose bổ sung ngay trên VM để script host kết nối qua loopback:
+
+```bash
+cd ~/se121-demo
+cat > docker-compose.seed-loopback.yml <<'YAML'
+services:
+  redis:
+    ports:
+      - '127.0.0.1:6379:6379'
+  elasticsearch:
+    ports:
+      - '127.0.0.1:9200:9200'
+YAML
+
+sudo docker compose --env-file .env.production.local \
+  -f docker-compose.demo.yml -f docker-compose.seed-loopback.yml \
+  up -d --wait redis elasticsearch
+npm ci
+npm run seed:prod:feed
+```
+
+Giữ cổng Redis và Elasticsearch trên loopback. Các lần deploy dùng Compose demo ở mục 4 sẽ áp dụng lại cấu hình mặc định. `seed:prod:feed` tạo thêm quan hệ bạn bè mẫu, lưu kết quả moderation và chỉ đưa bài còn hiển thị vào feed, trending và Elasticsearch. Nếu có `music-feature.json`, lệnh thay toàn bộ catalog hiện tại bằng catalog mẫu. Chỉ chạy trên database dành cho demo.
+
+Khi cần tạo lại dataset, chạy lệnh dưới đây trên Windows với môi trường Python của AI service và model moderation ONNX đã tải. Lệnh chọn 200 mẫu cho mỗi nhãn cảm xúc, kiểm duyệt nội dung bằng PhoBERT và ghi JSON để chuyển lên VM.
+
+```powershell
+.\apps\ai-chatbot-service\.venv\Scripts\python.exe seed-data/seeds/prepare-prod-feed-moderation.py --per-label 200
+```
+
+## 7. Theo dõi trong thời gian demo
+
+- Kiểm tra trạng thái container, mức RAM và dung lượng đĩa (`df -h /`) khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB** (khá dư dả trên VM **16 GiB RAM**); vì đĩa OS là **64 GiB**, nhớ xóa `se121-images.tar` sau khi `docker image load` và dọn image cũ nếu cập nhật nhiều lần.
 - Xem chi phí thực tế sau ngày đầu trong **Cost Management** hoặc **Education Hub**. Nếu cần demo 24/7, giữ VM chạy trong thời gian công bố link. Nếu dùng theo lịch hẹn, có thể dừng tại Portal và xác nhận trạng thái **Stopped (Deallocated)** để dừng phí compute. Đĩa và IP có thể vẫn tính phí. [Theo dõi Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/navigate-costs) · [Trạng thái VM và tính phí](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing)

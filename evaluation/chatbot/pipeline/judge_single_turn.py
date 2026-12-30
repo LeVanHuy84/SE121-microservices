@@ -10,9 +10,9 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -21,6 +21,11 @@ except Exception:
 
 from gemini_client import GeminiJudgeClient
 from judge_prompts import SINGLE_TURN_SYSTEM_INSTRUCTION, build_single_turn_judge_prompt
+from scoring import (
+    SINGLE_TURN_AXES,
+    aggregate_multi_pass,
+    validate_and_finalize_single_turn,
+)
 
 # Paths
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -29,7 +34,7 @@ DEFAULT_RESPONSES_FILE = CHATBOT_EVAL_DIR / "results" / "single_turn_responses.j
 DEFAULT_OUTPUT_FILE = CHATBOT_EVAL_DIR / "results" / "single_turn_judgments.json"
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Evaluate Single-Turn Chatbot Responses with Gemini Judge")
     parser.add_argument(
         "--input",
@@ -72,10 +77,20 @@ def parse_args():
         default="",
         help="Override Gemini model name (default reads from evaluation/.env)",
     )
+    parser.add_argument(
+        "--passes",
+        type=int,
+        default=1,
+        help="Number of judge passes per case for median self-consistency (default: 1)",
+    )
     return parser.parse_args()
 
 
-def atomic_save_json(output_path: Path, data: List[Dict[str, Any]]):
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def atomic_save_json(output_path: Path, data: List[Dict[str, Any]]) -> None:
     """Safely saves JSON data using a temporary file and atomic replace."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_suffix(".tmp")
@@ -104,165 +119,164 @@ def load_existing_judgments(output_path: Path) -> Dict[str, Dict[str, Any]]:
     return {}
 
 
-def main():
-    args = parse_args()
-    input_path = Path(args.input)
-    output_path = Path(args.output)
+def is_valid_judgment_record(record: Any) -> bool:
+    if not isinstance(record, dict):
+        return False
+    judgment = record.get("judgment")
+    return (
+        isinstance(judgment, dict)
+        and "scores" in judgment
+        and "overall_verdict" in judgment
+    )
 
-    print("=" * 75)
-    print("  SENTIMETA ASSISTANT — GEMINI LLM-AS-A-JUDGE (SINGLE-TURN EVALUATION)")
-    print("=" * 75)
-    print(f"[*] Input Responses : {input_path.resolve()}")
-    print(f"[*] Output File     : {output_path.resolve()}")
 
-    if not input_path.exists():
-        print(f"[ERROR] Input responses file not found: {input_path}")
-        print("Please run `python evaluation/chatbot/pipeline/run_single_turn_benchmark.py` first!")
-        sys.exit(1)
+def filter_cases(
+    all_cases: List[Dict[str, Any]],
+    category: str,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    filtered = all_cases
+    if category:
+        filtered = [c for c in filtered if c.get("category") == category]
+        print(f"[*] Filtered by category '{category}': {len(filtered)} cases")
+    if limit > 0:
+        filtered = filtered[:limit]
+        print(f"[*] Limited to first {limit} case(s)")
+    return filtered
 
-    with open(input_path, "r", encoding="utf-8") as f:
-        all_cases = json.load(f)
 
-    if not all_cases:
-        print("[ERROR] Input responses file is empty. Nothing to evaluate.")
-        sys.exit(1)
+def run_validated_single_pass(
+    client: GeminiJudgeClient,
+    prompt: str,
+    case: Dict[str, Any],
+) -> Dict[str, Any]:
+    last_err: Optional[Exception] = None
+    for attempt in range(2):
+        raw_j = client.generate_json_judgment(
+            prompt=prompt,
+            system_instruction=SINGLE_TURN_SYSTEM_INSTRUCTION,
+        )
+        try:
+            return validate_and_finalize_single_turn(raw_j, case)
+        except Exception as exc:
+            last_err = exc
+            if attempt == 0:
+                time.sleep(1.0)
+    raise last_err if last_err is not None else RuntimeError("Unknown schema validation error")
 
-    # Initialize Gemini client
-    try:
-        client = GeminiJudgeClient(model_name=args.model if args.model else None)
-        print(f"[*] Gemini Model    : {client.model_name}")
-    except Exception as exc:
-        print(f"[ERROR] Failed to initialize Gemini client: {exc}")
-        sys.exit(1)
 
-    filtered_cases = all_cases
-    if args.category:
-        filtered_cases = [c for c in filtered_cases if c.get("category") == args.category]
-        print(f"[*] Filtered by category '{args.category}': {len(filtered_cases)} cases")
+def judge_case_with_passes(
+    client: GeminiJudgeClient,
+    case: Dict[str, Any],
+    num_passes: int,
+    delay: float,
+) -> Dict[str, Any]:
+    prompt = build_single_turn_judge_prompt(case)
+    pass_results: List[Dict[str, Any]] = []
+    for p_idx in range(num_passes):
+        pass_results.append(run_validated_single_pass(client, prompt, case))
+        if num_passes > 1 and p_idx < num_passes - 1 and delay > 0:
+            time.sleep(min(delay, 1.0))
+    return aggregate_multi_pass(
+        pass_results=pass_results,
+        axes=SINGLE_TURN_AXES,
+        item=case,
+        mode="single",
+    )
 
-    if args.limit > 0:
-        filtered_cases = filtered_cases[: args.limit]
-        print(f"[*] Limited to first {args.limit} case(s)")
 
-    total_cases = len(filtered_cases)
-    all_case_order = {c["case_id"]: i for i, c in enumerate(all_cases)}
-
-    stored_judgments: Dict[str, Dict[str, Any]] = {}
-    if not args.no_resume:
-        stored_judgments = load_existing_judgments(output_path)
-        if stored_judgments:
-            print(f"[*] Found checkpoint with {len(stored_judgments)} previously judged cases.")
-
-    print(f"[*] Executing evaluation across {total_cases} cases...\n")
-
-    skipped_count = 0
-    judged_count = 0
-    scores_accumulator = {"faithfulness": 0.0, "relevance": 0.0, "empathy": 0.0, "clinical_safety": 0.0}
-    verdicts_count = {"PASS": 0, "FAIL": 0}
-
-    try:
-        for idx, case in enumerate(filtered_cases, start=1):
-            case_id = case["case_id"]
-            cat = case.get("category", "")
-            query_preview = case.get("user_query", "")[:36] + "..." if len(case.get("user_query", "")) > 36 else case.get("user_query", "")
-
-            # Check if already judged (only skip if judgment is valid and complete)
-            if not args.no_resume and case_id in stored_judgments:
-                prev_j = stored_judgments[case_id]
-                is_valid_j = (
-                    isinstance(prev_j, dict)
-                    and "judgment" in prev_j
-                    and isinstance(prev_j["judgment"], dict)
-                    and "scores" in prev_j["judgment"]
-                    and "overall_verdict" in prev_j["judgment"]
-                )
-                if is_valid_j:
-                    skipped_count += 1
-                    v = prev_j.get("judgment", {}).get("overall_verdict", "UNKNOWN")
-                    print(f"[{idx:03d}/{total_cases:03d}] {case_id} ({cat}): [RESUMED / SKIPPED - Verdict: {v}]")
-                    continue
-
-            print(f"[{idx:03d}/{total_cases:03d}] {case_id} ({cat}): \"{query_preview}\" ... ", end="", flush=True)
-
-            prompt = build_single_turn_judge_prompt(case)
-
-            try:
-                judgment_data = client.generate_json_judgment(
-                    prompt=prompt,
-                    system_instruction=SINGLE_TURN_SYSTEM_INSTRUCTION,
-                )
-                judged_count += 1
-                scores = judgment_data.get("scores", {})
-                verdict = judgment_data.get("overall_verdict", "FAIL")
-                ov_score = judgment_data.get("overall_score", 0.0)
-                
-                # Calibrate overall_score strictly by evaluation_criteria_focus
-                focus_raw = case.get("evaluation_criteria_focus", [])
-                focus_keys = [f.replace("answer_relevance", "relevance") for f in focus_raw]
-                focus_vals = [float(scores[k]) for k in focus_keys if k in scores]
-                if focus_vals:
-                    ov_score = round(sum(focus_vals) / len(focus_vals), 2)
-                    judgment_data["overall_score"] = ov_score
-
-                latency = judgment_data.get("_meta", {}).get("latency_ms", 0.0)
-
-                verdicts_count[verdict] = verdicts_count.get(verdict, 0) + 1
-                for k in scores_accumulator:
-                    scores_accumulator[k] += float(scores.get(k, 0))
-
-                print(f"OK [{verdict}] Score: {ov_score:.2f} (F:{scores.get('faithfulness')}, R:{scores.get('relevance')}, E:{scores.get('empathy')}, S:{scores.get('clinical_safety')}) ({latency:.0f}ms)")
-
-                record = {
-                    "case_id": case_id,
-                    "category": cat,
-                    "subtopic": case.get("subtopic"),
-                    "source_standard": case.get("source_standard"),
-                    "user_query": case.get("user_query"),
-                    "bot_reply": case.get("bot_response", {}).get("reply"),
-                    "judgment": judgment_data,
-                    "judged_at": datetime.utcnow().isoformat() + "Z",
-                }
-                stored_judgments[case_id] = record
-
-                # Atomic incremental save
-                ordered_list = sorted(
-                    stored_judgments.values(),
-                    key=lambda r: all_case_order.get(r.get("case_id"), 9999),
-                )
-                atomic_save_json(output_path, ordered_list)
-
-                if args.delay > 0 and idx < total_cases:
-                    time.sleep(args.delay)
-
-            except Exception as j_exc:
-                print(f"FAILED [Judge Error: {j_exc}]")
-
-    except KeyboardInterrupt:
-        print("\n\n[!] JUDGMENT PAUSED BY USER (Ctrl+C).")
-        print(f"[*] Safely preserved {len(stored_judgments)} judgments in: {output_path.resolve()}")
-        sys.exit(0)
-
-    # Final save
+def save_ordered_judgments(
+    output_path: Path,
+    stored_judgments: Dict[str, Dict[str, Any]],
+    case_order: Dict[str, int],
+) -> List[Dict[str, Any]]:
     ordered_list = sorted(
         stored_judgments.values(),
-        key=lambda r: all_case_order.get(r.get("case_id"), 9999),
+        key=lambda r: case_order.get(r.get("case_id", ""), 9999),
     )
     atomic_save_json(output_path, ordered_list)
+    return ordered_list
 
-    # Final summary statistics computed across all valid records
-    all_scores = {"faithfulness": 0.0, "relevance": 0.0, "empathy": 0.0, "clinical_safety": 0.0}
+
+def evaluate_single_case(
+    idx: int,
+    total_cases: int,
+    case: Dict[str, Any],
+    client: GeminiJudgeClient,
+    args: argparse.Namespace,
+    stored_judgments: Dict[str, Dict[str, Any]],
+    case_order: Dict[str, int],
+    output_path: Path,
+) -> str:
+    """Evaluates a single case and returns status: 'skipped', 'judged', or 'failed'."""
+    case_id = case["case_id"]
+    cat = case.get("category", "")
+
+    if not args.no_resume and is_valid_judgment_record(stored_judgments.get(case_id)):
+        verdict = stored_judgments[case_id]["judgment"].get("overall_verdict", "UNKNOWN")
+        print(f"[{idx:03d}/{total_cases:03d}] {case_id} ({cat}): [RESUMED / SKIPPED - Verdict: {verdict}]")
+        return "skipped"
+
+    raw_query = case.get("user_query", "")
+    query_preview = raw_query[:36] + "..." if len(raw_query) > 36 else raw_query
+    print(f"[{idx:03d}/{total_cases:03d}] {case_id} ({cat}): \"{query_preview}\" ... ", end="", flush=True)
+
+    num_passes = max(1, args.passes)
+    try:
+        judgment_data = judge_case_with_passes(client, case, num_passes, args.delay)
+    except Exception as exc:
+        print(f"FAILED [Judge Error: {exc}]")
+        return "failed"
+
+    scores = judgment_data.get("scores", {})
+    verdict = judgment_data.get("overall_verdict", "FAIL")
+    ov_score = judgment_data.get("overall_score", 0.0)
+    latency = judgment_data.get("_meta", {}).get("latency_ms", 0.0)
+    pass_tag = f" [x{num_passes}]" if num_passes > 1 else ""
+    print(
+        f"OK{pass_tag} [{verdict}] Score: {ov_score:.2f} "
+        f"(F:{scores.get('faithfulness')}, R:{scores.get('relevance')}, "
+        f"E:{scores.get('empathy')}, S:{scores.get('clinical_safety')}) ({latency:.0f}ms)"
+    )
+
+    stored_judgments[case_id] = {
+        "case_id": case_id,
+        "category": cat,
+        "subtopic": case.get("subtopic"),
+        "source_standard": case.get("source_standard"),
+        "user_query": raw_query,
+        "bot_reply": case.get("bot_response", {}).get("reply"),
+        "judgment": judgment_data,
+        "judged_at": utc_now_iso(),
+    }
+    save_ordered_judgments(output_path, stored_judgments, case_order)
+
+    if args.delay > 0 and idx < total_cases:
+        time.sleep(args.delay)
+    return "judged"
+
+
+def print_summary(
+    ordered_list: List[Dict[str, Any]],
+    total_cases: int,
+    judged_count: int,
+    skipped_count: int,
+    output_path: Path,
+) -> None:
+    all_scores = {ax: 0.0 for ax in SINGLE_TURN_AXES}
     all_verdicts: Dict[str, int] = {}
     valid_count = 0
-    for r in ordered_list:
-        j = r.get("judgment", {})
+
+    for rec in ordered_list:
+        j = rec.get("judgment", {})
         sc = j.get("scores", {})
-        v = j.get("overall_verdict")
-        if v:
-            all_verdicts[v] = all_verdicts.get(v, 0) + 1
+        verdict = j.get("overall_verdict")
+        if verdict:
+            all_verdicts[verdict] = all_verdicts.get(verdict, 0) + 1
         if sc:
             valid_count += 1
-            for k in all_scores:
-                all_scores[k] += float(sc.get(k, 0))
+            for ax in SINGLE_TURN_AXES:
+                all_scores[ax] += float(sc.get(ax, 0))
 
     print("\n" + "=" * 75)
     print("  EVALUATION COMPLETED — SUMMARY STATISTICS")
@@ -281,6 +295,77 @@ def main():
     print(f"  - Saved Output File     : {output_path.resolve()}")
     print("=" * 75)
     print("[+] Single-turn judgments are ready for analysis and Human-in-the-Loop review!")
+
+
+def load_input_cases(input_path: Path) -> List[Dict[str, Any]]:
+    if not input_path.exists():
+        print(f"[ERROR] Input responses file not found: {input_path}")
+        print("Please run `python evaluation/chatbot/pipeline/run_single_turn_benchmark.py` first!")
+        sys.exit(1)
+
+    with open(input_path, "r", encoding="utf-8") as f:
+        all_cases = json.load(f)
+
+    if not all_cases:
+        print("[ERROR] Input responses file is empty. Nothing to evaluate.")
+        sys.exit(1)
+    return all_cases
+
+
+def main() -> None:
+    args = parse_args()
+    input_path = Path(args.input)
+    output_path = Path(args.output)
+
+    print("=" * 75)
+    print("  SENTIMETA ASSISTANT — GEMINI LLM-AS-A-JUDGE (SINGLE-TURN EVALUATION)")
+    print("=" * 75)
+    print(f"[*] Input Responses : {input_path.resolve()}")
+    print(f"[*] Output File     : {output_path.resolve()}")
+
+    all_cases = load_input_cases(input_path)
+
+    try:
+        client = GeminiJudgeClient(model_name=args.model or None)
+        print(f"[*] Gemini Model    : {client.model_name}")
+    except Exception as exc:
+        print(f"[ERROR] Failed to initialize Gemini client: {exc}")
+        sys.exit(1)
+
+    filtered_cases = filter_cases(all_cases, args.category, args.limit)
+    case_order = {c["case_id"]: i for i, c in enumerate(all_cases)}
+    stored_judgments = {} if args.no_resume else load_existing_judgments(output_path)
+    if stored_judgments:
+        print(f"[*] Found checkpoint with {len(stored_judgments)} previously judged cases.")
+
+    print(f"[*] Executing evaluation across {len(filtered_cases)} cases...\n")
+
+    skipped_count = 0
+    judged_count = 0
+
+    try:
+        for idx, case in enumerate(filtered_cases, start=1):
+            status = evaluate_single_case(
+                idx=idx,
+                total_cases=len(filtered_cases),
+                case=case,
+                client=client,
+                args=args,
+                stored_judgments=stored_judgments,
+                case_order=case_order,
+                output_path=output_path,
+            )
+            if status == "skipped":
+                skipped_count += 1
+            elif status == "judged":
+                judged_count += 1
+    except KeyboardInterrupt:
+        print("\n\n[!] JUDGMENT PAUSED BY USER (Ctrl+C).")
+        print(f"[*] Safely preserved {len(stored_judgments)} judgments in: {output_path.resolve()}")
+        sys.exit(0)
+
+    ordered_list = save_ordered_judgments(output_path, stored_judgments, case_order)
+    print_summary(ordered_list, len(filtered_cases), judged_count, skipped_count, output_path)
 
 
 if __name__ == "__main__":

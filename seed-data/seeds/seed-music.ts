@@ -6,8 +6,7 @@ import { resolve } from 'node:path';
 import { DataSource } from 'typeorm';
 import { MediaType, MusicGenre } from '@repo/dtos';
 
-import { MusicFeature } from '../../apps/music-service/src/entities/music-feature.entity';
-import dbConfig from '../../apps/music-service/src/config/db.config';
+import { MusicFeature } from '../../apps/search-recommendation-service/src/modules/music/entities/music-feature.entity';
 
 type RawMusicFeature = {
   url: string;
@@ -39,25 +38,29 @@ type MusicFeatureSeedRow = {
 const ROOT_DIR = resolve(__dirname, '../..');
 const DATA_FILE = resolve(__dirname, '../data/music-feature.json');
 const ENV_CANDIDATES = [
-  resolve(ROOT_DIR, 'apps/music-service/.env'),
-  resolve(ROOT_DIR, 'apps/music-service/.env.local'),
+  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env.local'),
+  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env'),
+  resolve(ROOT_DIR, '.env.local'),
+  resolve(ROOT_DIR, '.env'),
 ];
 
-function loadMusicServiceEnv(): string {
+function loadMusicDatabaseUrl(): { envFile: string; databaseUrl: string } {
   for (const envFile of ENV_CANDIDATES) {
     if (!existsSync(envFile)) {
       continue;
     }
 
     dotenv.config({ path: envFile });
+    const databaseUrl =
+      process.env.DATABASE_URL || process.env.MUSIC_DATABASE_URL;
 
-    if (process.env.MUSIC_DATABASE_URL) {
-      return envFile;
+    if (databaseUrl) {
+      return { envFile, databaseUrl };
     }
   }
 
   throw new Error(
-    'Unable to find MUSIC_DATABASE_URL. Expected apps/music-service/.env or .env.local',
+    'Unable to find DATABASE_URL (or MUSIC_DATABASE_URL). Expected apps/search-recommendation-service/.env or .env.local',
   );
 }
 
@@ -120,18 +123,21 @@ function buildSeedRows(rawFeatures: RawMusicFeature[]): MusicFeatureSeedRow[] {
 }
 
 async function main(): Promise<void> {
-  const envFile = loadMusicServiceEnv();
-  const mongoUri = process.env.MUSIC_DATABASE_URL;
+  const { envFile, databaseUrl } = loadMusicDatabaseUrl();
+  console.log(`[INFO] Loaded database configuration from ${envFile}`);
 
-  if (!mongoUri) {
-    throw new Error(`MUSIC_DATABASE_URL is missing after loading ${envFile}`);
-  }
+  const hasSsl =
+    databaseUrl.includes('sslmode=require') ||
+    process.env.DATABASE_SSL === 'true';
 
   const rawMusicFeatures = loadRawMusicFeatures();
   const seedRows = buildSeedRows(rawMusicFeatures);
   const dataSource = new DataSource({
-    ...dbConfig(),
+    type: 'postgres',
+    url: databaseUrl,
     entities: [MusicFeature],
+    synchronize: true,
+    ssl: hasSsl ? { rejectUnauthorized: false } : false,
   });
 
   await dataSource.initialize();
@@ -148,7 +154,7 @@ async function main(): Promise<void> {
       console.log(`[SUCCESS] Inserted ${entities.length} music features`);
     }
 
-    console.log('Seeding done!');
+    console.log('Seeding done! (Note: cache expires automatically within 5m)');
   } finally {
     await dataSource.destroy();
   }

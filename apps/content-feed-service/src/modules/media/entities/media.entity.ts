@@ -44,6 +44,7 @@ export class Media {
   @Column({
     type: "enum",
     enum: MediaResourceType,
+    enumName: "media_resource_type_enum",
     default: MediaResourceType.IMAGE,
   })
   resourceType: MediaResourceType;

@@ -27,6 +27,13 @@ try:
         buckets=(0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0),
     )
 
+    CHATBOT_TTFT_SECONDS = Histogram(
+        "chatbot_ttft_seconds",
+        "Time to first content token/chunk (TTFT) for chatbot streaming turns in seconds",
+        ["scenario"],
+        buckets=(0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0),
+    )
+
     CHATBOT_TOKEN_USAGE_TOTAL = Counter(
         "chatbot_token_usage_total",
         "Total token usage from LLM completions",
@@ -62,6 +69,16 @@ def record_turn_latency(seconds: float, scenario: str = "default") -> None:
         try:
             CHATBOT_TURN_LATENCY_SECONDS.labels(
                 scenario=str(scenario or "default")
+            ).observe(max(seconds, 0.0))
+        except Exception:
+            pass
+
+
+def record_ttft(seconds: float, scenario: str = "stream") -> None:
+    if _METRICS_ENABLED:
+        try:
+            CHATBOT_TTFT_SECONDS.labels(
+                scenario=str(scenario or "stream")
             ).observe(max(seconds, 0.0))
         except Exception:
             pass

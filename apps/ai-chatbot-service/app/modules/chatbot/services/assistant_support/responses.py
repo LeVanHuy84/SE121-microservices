@@ -138,8 +138,9 @@ def community_response(reason: str) -> AssistantRespondData:
         )
     else:
         message = (
-            "Mình chưa thể xử lý câu có từ ngữ tục tĩu hoặc xúc phạm. "
-            "Bạn có thể diễn đạt lại lịch sự hơn để mình hỗ trợ chính xác."
+            "Mình nghe thấy bạn đang rất bực bội và không hài lòng. "
+            "Mình xin lỗi nếu trải nghiệm vừa rồi chưa tốt — bạn có thể chia sẻ cụ thể vấn đề bạn đang gặp "
+            "với ngôn từ nhẹ nhàng hơn để mình hỗ trợ bạn ngay nhé."
         )
     return AssistantRespondData(
         reply=message,

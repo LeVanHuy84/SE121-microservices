@@ -43,19 +43,29 @@
     {
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "id": 2,
-      "title": "Chatbot Turn Latency (P50 / P95)",
+      "title": "Chatbot Turn Latency & TTFT (P50 / P95)",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum(rate(chatbot_turn_latency_seconds_bucket[5m])) by (le))",
-          "legendFormat": "Chatbot P50",
+          "expr": "histogram_quantile(0.50, sum(rate(chatbot_ttft_seconds_bucket[5m])) by (le))",
+          "legendFormat": "Chatbot TTFT P50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(chatbot_turn_latency_seconds_bucket[5m])) by (le))",
-          "legendFormat": "Chatbot P95",
+          "expr": "histogram_quantile(0.95, sum(rate(chatbot_ttft_seconds_bucket[5m])) by (le))",
+          "legendFormat": "Chatbot TTFT P95",
           "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(chatbot_turn_latency_seconds_bucket[5m])) by (le))",
+          "legendFormat": "Chatbot Total P50",
+          "refId": "C"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(chatbot_turn_latency_seconds_bucket[5m])) by (le))",
+          "legendFormat": "Chatbot Total P95",
+          "refId": "D"
         }
       ],
       "fieldConfig": {
@@ -152,5 +162,5 @@
   "timezone": "browser",
   "title": "SE121 AI, VLM & Mental Health Pipeline",
   "uid": "se121-ai-pipeline",
-  "version": 1
+  "version": 2
 }

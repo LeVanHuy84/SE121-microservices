@@ -140,6 +140,38 @@ describe("Suite 1: Xác thực, Phân quyền & Bảo vệ Cổng (Auth & Roles 
       );
     });
 
+    it("shares only concurrent verifications of the same session token", async () => {
+      const strategy = new ClerkStrategy(mockClerkClient, mockConfigService);
+      const verify = jest.mocked(clerkBackend.verifyToken);
+      verify.mockImplementation(
+        async (token) =>
+          ({
+            sub: token,
+          }) as Awaited<ReturnType<typeof clerkBackend.verifyToken>>,
+      );
+      const request = (token: string) =>
+        ({ headers: { authorization: `Bearer ${token}` } }) as Parameters<
+          ClerkStrategy["validate"]
+        >[0];
+
+      const burst = Array.from({ length: 12 }, () =>
+        strategy.validate(request("session-a")),
+      );
+      const sessions = await Promise.all([
+        ...burst,
+        strategy.validate(request("session-b")),
+      ]);
+
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(sessions.slice(0, 12).map((session) => session.userId)).toEqual(
+        Array(12).fill("session-a"),
+      );
+      expect(sessions[12].userId).toBe("session-b");
+
+      await strategy.validate(request("session-a"));
+      expect(verify).toHaveBeenCalledTimes(3);
+    });
+
     it("TC-GW-03: throws UnauthorizedException(401) when token verification fails or is expired", async () => {
       const strategy = new ClerkStrategy(mockClerkClient, mockConfigService);
       const req: any = {
@@ -154,6 +186,10 @@ describe("Suite 1: Xác thực, Phân quyền & Bảo vệ Cổng (Auth & Roles 
       await expect(strategy.validate(req)).rejects.toThrow(
         new UnauthorizedException("Invalid token"),
       );
+      await expect(strategy.validate(req)).rejects.toThrow(
+        new UnauthorizedException("Invalid token"),
+      );
+      expect(clerkBackend.verifyToken).toHaveBeenCalledTimes(2);
       consoleSpy.mockRestore();
     });
   });

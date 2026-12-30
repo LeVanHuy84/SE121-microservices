@@ -79,7 +79,9 @@ import { LoggingConsumerModule } from "./modules/logging/consumer/consumer.modul
         },
       }),
     }),
-    ScheduleModule.forRoot(),
+    ...((process.env.SERVICE_ROLE || "all").toLowerCase() !== "api"
+      ? [ScheduleModule.forRoot()]
+      : []),
 
     // Post Modules
     PostModule,

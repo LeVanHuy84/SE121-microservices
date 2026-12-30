@@ -57,8 +57,8 @@ flowchart LR
     A["Google GoEmotions (58k Reddit Samples)"] --> B["Trích xuất Đơn nhãn 100% PURE (Loại bỏ Annoyance)"]
     B --> C["Google Chrome Persistent Context (Gemini NMT Backend)"]
     C --> D["Quality Gate & Lọc rác (<3 từ, Xóa trùng lặp)"]
-    D --> E["Hợp nhất UIT-VSMEC (6,927) + GoEmotions (4,292) = 11,192 mẫu"]
-    E --> F["Stratified Split 70% Train / 15% Val / 15% Test"]
+    D --> E["Hợp nhất UIT-VSMEC + GoEmotions = 11,194 mẫu (v1.2 leak-free)"]
+    E --> F["Hold-out 693 mẫu UIT-VSMEC Official Test / Stratified 85% Train - 15% Val"]
 ```
 
 1. **Trích xuất thuần khiết (100% Pure Label Extraction):**
@@ -76,19 +76,19 @@ flowchart LR
 - **Tính Cân Bằng Tự Nhiên (Natural Class Balance):** Sau khi bổ sung, mỗi lớp cảm xúc đạt từ **1,100 đến 1,375 mẫu** (tỷ lệ xấp xỉ $12\% - 18\%$ mỗi nhãn), đưa tập dữ liệu về trạng thái cân bằng lý tưởng.
 
 ```text
-BẢNG THỐNG KÊ CORPUS SAU KHI HỢP NHẤT (11,192 MẪU SẠCH):
+BẢNG THỐNG KÊ CORPUS SAU KHI HỢP NHẤT (11,194 MẪU SẠCH — v1.2):
 ┌──────────────────────────────┬───────────────────────────────┐
 │ Nhãn Cảm xúc                 │ Số lượng mẫu sau Augmentation │
 ├──────────────────────────────┼───────────────────────────────┤
-│ 0: Enjoyment                 │ 1,965 mẫu (17.5%)             │
-│ 1: Sadness                   │ 1,679 mẫu (15.0%)             │
-│ 2: Disgust                   │ 1,688 mẫu (15.1%)             │
-│ 3: Anger (100% Pure)         │ 1,680 mẫu (15.0%)             │
-│ 4: Fear                      │ 1,387 mẫu (12.4%)             │
-│ 5: Surprise                  │ 1,509 mẫu (13.5%)             │
-│ 6: Other                     │ 1,284 mẫu (11.5%)             │
+│ 0: Enjoyment                 │ 1,965 mẫu (17.6%)             │
+│ 1: Sadness                   │ 1,671 mẫu (14.9%)             │
+│ 2: Disgust                   │ 1,707 mẫu (15.2%)             │
+│ 3: Anger (100% Pure)         │ 1,665 mẫu (14.9%)             │
+│ 4: Fear                      │ 1,396 mẫu (12.5%)             │
+│ 5: Surprise                  │ 1,500 mẫu (13.4%)             │
+│ 6: Other                     │ 1,290 mẫu (11.5%)             │
 ├──────────────────────────────┼───────────────────────────────┤
-│ TỔNG CỘNG                    │ 11,192 mẫu (Cân bằng cao)    │
+│ TỔNG CỘNG                    │ 11,194 mẫu (8,925/1,576/693)  │
 └──────────────────────────────┴───────────────────────────────┘
 ```
 
@@ -96,7 +96,7 @@ BẢNG THỐNG KÊ CORPUS SAU KHI HỢP NHẤT (11,192 MẪU SẠCH):
 
 ## ⚙️ 3. QUY TRÌNH HUẤN LUYỆN (FINE-TUNING) & SIÊU THAM SỐ
 
-[Xem sổ tay `fintune v1.1`](/evaluation/emotion/versions/v1.1_final/finetune_phobert_emotion_v1.1.ipynb)
+[Xem sổ tay `finetune v1.2`](/evaluation/emotion/versions/v1.2/finetune_phobert_emotion_v1.2.ipynb) | [Dữ liệu & leakage check `v1.2`](/evaluation/emotion/data/v1.2/README.md)
 
 ### 3.1 Lựa Chọn Kiến Trúc Mô Hình
 - **Mô hình được chọn:** `vinai/phobert-base-v2` (**135M tham số**).
@@ -124,41 +124,54 @@ BẢNG THỐNG KÊ CORPUS SAU KHI HỢP NHẤT (11,192 MẪU SẠCH):
 
 ## 📈 4. KẾT QUẢ THỰC NGHIỆM ĐẠT ĐƯỢC
 
-### 4.1 Đánh Giá Trên Tập Test Độc Lập (Held-Out Test Set: 1,679 Mẫu)
-Tập Test được phân chia phân tầng ngặt nghèo (Stratified Split 15%), hoàn toàn độc lập và không bị rò rỉ vào quá trình Train/Val.
+### 4.1 Đánh Giá Trên Tập Test Chuẩn Độc Lập (UIT-VSMEC Official Test Set: 693 Mẫu — Phiên Bản v1.2 Leak-Free)
+Tập Test sử dụng nguyên vẹn **693 mẫu UIT-VSMEC Official Test Set** (`vsmec_official_test.json`), tách biệt hoàn toàn khỏi tập Train/Val (`train ∩ test = 0`, `val ∩ test = 0`, `train ∩ val = 0`; loại bỏ 692 mẫu trùng khỏi pool cũ trước khi chia 8,925 Train / 1,576 Val).
+
+Nguồn số liệu: `evaluation/emotion/results/phobert_v1.2_onnx_benchmark_report.json` (PyTorch FP32 / ONNX FP32 — tương đương tuyệt đối).
 
 ```text
 ==================================================
-   EVALUATING BEST MODEL ON HELD-OUT TEST SET
+   EVALUATING PHOBERT EMOTION v1.2 ON UIT-VSMEC OFFICIAL TEST (693 SAMPLES)
 ==================================================
               precision    recall  f1-score   support
 
-   Enjoyment     0.7107    0.7661    0.7374       295
-     Sadness     0.7526    0.5697    0.6485       251
-     Disgust     0.5692    0.5625    0.5658       256
-       Anger     0.5747    0.6024    0.5882       249
-        Fear     0.6667    0.6476    0.6570       210
-    Surprise     0.7162    0.7067    0.7114       225
-       Other     0.5065    0.6062    0.5519       193
+   Enjoyment     0.7389    0.6891    0.7131       193
+     Sadness     0.7404    0.6638    0.7000       116
+     Disgust     0.6115    0.6439    0.6273       132
+       Anger     0.4839    0.3750    0.4225        40
+        Fear     0.6809    0.6957    0.6882        46
+    Surprise     0.5500    0.5946    0.5714        37
+       Other     0.5263    0.6202    0.5694       129
 
-    accuracy                         0.6403      1679
-   macro avg     0.6424    0.6373    0.6372      1679
-weighted avg     0.6470    0.6403    0.6410      1679
+    accuracy                         0.6407       693
+   macro avg     0.6188    0.6118    0.6131       693
+weighted avg     0.6466    0.6407    0.6418       693
 ```
 
-### 4.2 Bảng So Sánh Chi Tiết Before vs After
+> **Ghi chú đối chiếu:** Log đánh giá trực tiếp trong notebook huấn luyện (`evaluation/emotion/versions/v1.2/log/test_log.txt`) ghi nhận Accuracy `0.6392` (63.92%) / Macro F1 `0.6124` (61.24%) / Weighted F1 `0.6405` trên cùng 693 mẫu; chênh lệch nhỏ ~0.15% đến từ pipeline benchmark/tiền xử lý lúc xuất ONNX. Bản **v1.1** cũ trên tập split nội bộ 1,679 mẫu từng đạt Accuracy `64.03%` / Macro F1 `63.72%`.
 
-| Nhãn Cảm Xúc | Baseline Ban Đầu (UIT-VSMEC Gốc) | Bản Tối Ưu Hiện Tại (V1.1 Pure Data) | Mức Độ Cải Thiện | Đánh Giá Ý Nghĩa Kỹ Thuật |
-| :--- | :---: | :---: | :---: | :--- |
-| **Anger (Tức giận)** | $F_1 = 0.4987$ | **$F_1 = 0.5882$** | 🚀 **+8.95%** | Xóa bỏ hoàn toàn điểm nghẽn Anger. Recall đạt $60.24\%$. |
-| **Sadness (Buồn bã)** | $F_1 = 0.5940$ | **$F_1 = 0.6485$** | 🚀 **+5.45%** | **Precision đạt tới $75.26\%$** — cực kỳ tự tin, không bắt nhầm. |
-| **Surprise (Ngạc nhiên)** | $F_1 = 0.6071$ | **$F_1 = 0.7114$** | 🚀 **+10.43%** | Bứt phá mạnh mẽ, nhận diện sắc thái ngạc nhiên chính xác cao. |
-| **Enjoyment (Vui vẻ)** | $F_1 = 0.7174$ | **$F_1 = 0.7374$** | 🚀 **+2.00%** | Nhãn chủ đạo tiếp tục giữ phong độ vững chắc, Recall đạt $76.61\%$. |
-| **Fear (Sợ hãi)** | $F_1 = 0.6744$ | **$F_1 = 0.6570$** | $\approx -1.7\%$ | Duy trì mức ổn định trên tập test rộng hơn (+37 mẫu). |
-| **Disgust (Khinh bỉ)** | $F_1 = 0.5233$ | **$F_1 = 0.5658$** | 🚀 **+4.25%** | Cải thiện độ phân giải giữa Disgust và Other. |
-| **Other (Khác)** | $F_1 = 0.5054$ | **$F_1 = 0.5519$** | 🚀 **+4.65%** | Giảm thiểu đáng kể hiện tượng đoán mò nhãn rác. |
-| **Accuracy Tổng Thể** | **$59.38\%$** | **$64.03\%$** | 🚀 **+4.65%** | Đạt độ chính xác tổng quát cao trên 7 lớp phân loại. |
-| **Macro F1-Score** | **$58.86\%$** | **$63.72\%$** | 🚀 **+4.86%** | Vượt qua giới hạn SOTA của UIT-VSMEC công bố ($58\% - 63\%$). |
+#### Benchmark Triển Khai ONNX (Trên 693 Mẫu UIT-VSMEC Official Test)
+
+| Định Dạng | Kích Thước (MB) | Accuracy | Macro F1 | Weighted F1 | Avg Latency (ms) | P95 Latency (ms) | Throughput (FPS) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **PyTorch FP32** | 515.02 | 64.07% | 61.31% | 64.18% | 183.07 | 195.24 | 5.5 |
+| **ONNX FP32** | 515.26 | **64.07%** | **61.31%** | **64.18%** | **132.19** | **167.50** | **7.6** |
+| **ONNX INT8** | 129.56 | 61.04% | 59.39% | 61.47% | 155.06 | 222.17 | 6.4 |
+
+### 4.2 Bảng So Sánh Chi Tiết Before vs After (UIT-VSMEC Official Test v1.2)
+
+| Nhãn Cảm Xúc | Baseline Ban Đầu (UIT-VSMEC Gốc) | Bản v1.2 Hiện Tại (693 mẫu Official Test) | Support | Mức Độ Cải Thiện | Đánh Giá Ý Nghĩa Kỹ Thuật |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Anger (Tức giận)** | $F_1 = 0.4987$ | **$F_1 = 0.4225$** | 40 | $-7.62\%$ | Tập Official Test chỉ có 40 mẫu Anger; bị giới hạn bởi chênh lệch phân phối nguồn dữ liệu và số mẫu nhỏ. |
+| **Sadness (Buồn bã)** | $F_1 = 0.5940$ | **$F_1 = 0.7000$** | 116 | 🚀 **+10.60%** | **Precision $74.04\%$, Recall $66.38\%$** — cực kỳ hiệu quả cho cảnh báo rủi ro cảm xúc. |
+| **Surprise (Ngạc nhiên)** | $F_1 = 0.6071$ | **$F_1 = 0.5714$** | 37 | $-3.57\%$ | Support rất nhỏ (37 mẫu) trên tập Official Test. |
+| **Enjoyment (Vui vẻ)** | $F_1 = 0.7174$ | **$F_1 = 0.7131$** | 193 | $-0.43\%$ | Nhãn chủ đạo ổn định, Precision đạt $73.89\%$. |
+| **Fear (Sợ hãi)** | $F_1 = 0.6744$ | **$F_1 = 0.6882$** | 46 | 🚀 **+1.38%** | Cân bằng tốt giữa Precision ($68.09\%$) và Recall ($69.57\%$). |
+| **Disgust (Khinh bỉ)** | $F_1 = 0.5233$ | **$F_1 = 0.6273$** | 132 | 🚀 **+10.40%** | Cải thiện mạnh độ phân giải giữa Disgust và Other. |
+| **Other (Khác)** | $F_1 = 0.5054$ | **$F_1 = 0.5694$** | 129 | 🚀 **+6.40%** | Giảm thiểu đáng kể hiện tượng nhầm lẫn nhãn trung tính/khác. |
+| **Accuracy Tổng Thể** | **$59.38\%$** | **$64.07\%$** | **693** | 🚀 **+4.69%** | Đánh giá leak-free trên tập UIT-VSMEC Official Test chuẩn. |
+| **Macro F1-Score** | **$58.86\%$** | **$61.31\%$** | **693** | 🚀 **+2.45%** | Tăng đều trên các lớp trọng yếu (Sadness, Disgust, Other, Fear). |
+| **Weighted F1-Score** | — | **$64.18\%$** | **693** | — | Nhất quán giữa PyTorch FP32 và ONNX FP32. |
 
 ---
 
@@ -179,8 +192,8 @@ weighted avg     0.6470    0.6403    0.6410      1679
 - **Công thức:**
   $$\text{Precision} = \frac{TP}{TP + FP}, \quad \text{Recall} = \frac{TP}{TP + FN}$$
 - **Ý nghĩa trong Nghiệp vụ Sức khỏe Tinh thần:**
-  - **Precision của Sadness đạt 75.26% có ý nghĩa gì?** Có nghĩa là khi mô hình kết luận một bài viết mang cảm xúc "Buồn bã", xác suất câu đó thực sự mang tâm trạng buồn lên tới $75.26\%$. Điều này đặc biệt quan trọng để hệ thống **không kích hoạt nhầm các thông báo can thiệp tâm lý** khi người dùng chỉ đang nói đùa hoặc châm biếm nhẹ.
-  - **Recall của Anger đạt 60.24%:** Mô hình phát hiện được hơn $60\%$ các biểu hiện tức giận trong cộng đồng, không để lọt các tình huống xung đột bùng phát.
+  - **Precision của Sadness đạt 74.04% có ý nghĩa gì?** Có nghĩa là khi mô hình kết luận một bài viết mang cảm xúc "Buồn bã", xác suất câu đó thực sự mang tâm trạng buồn lên tới $74.04\%$. Điều này đặc biệt quan trọng để hệ thống **không kích hoạt nhầm các thông báo can thiệp tâm lý** khi người dùng chỉ đang nói đùa hoặc châm biếm nhẹ.
+  - **Recall của Sadness đạt 66.38% & Fear đạt 69.57%:** Mô hình bắt tốt các dấu hiệu buồn bã/lo âu trên tập test chính thức (trong khi Anger hiện có Recall `37.50%` trên 40 mẫu Official Test — cần tiếp tục cải thiện dữ liệu/đặc trưng cho lớp thiểu số này).
 
 ### 5.3 So Sánh: Accuracy vs Weighted F1 vs Macro F1
 - **Accuracy (Độ chính xác thô):**
@@ -189,4 +202,4 @@ weighted avg     0.6470    0.6403    0.6410      1679
 - **Weighted F1 (F1 có trọng số):**
   $$\text{Weighted F1} = \sum_{i=1}^{K} \frac{N_i}{N} \cdot F1_i$$
   *Nhược điểm:* Vẫn ưu tiên quyền lợi cho các nhãn có nhiều mẫu ($N_i$ lớn).
-- **Kết luận:** Trong nghiên cứu này, **Macro F1 ($63.72\%$)** được chọn làm tiêu chí tối thượng để tối ưu hóa checkpoint tốt nhất (`metric_for_best_model='f1'`). Con số này chứng minh mô hình có năng lực phân loại thực chất, đồng đều và sẵn sàng phục vụ triển khai production.
+- **Kết luận:** Trong nghiên cứu này, **Macro F1 ($61.31\%$ trên v1.2 / 693 mẫu UIT-VSMEC Official Test)** được chọn làm tiêu chí tối thượng để tối ưu hóa checkpoint tốt nhất (`metric_for_best_model='f1'`). Con số này được đo lường không rò rỉ dữ liệu (leak-free), phản ánh trung thực năng lực phân loại trên 7 lớp cảm xúc và nhất quán giữa PyTorch FP32 và ONNX FP32 (`64.07%` Accuracy, `132.19 ms` latency trung bình).

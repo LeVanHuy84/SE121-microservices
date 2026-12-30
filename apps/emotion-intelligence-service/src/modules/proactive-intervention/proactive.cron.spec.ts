@@ -18,7 +18,8 @@ describe('ProactiveCron', () => {
     };
 
     mockProactiveService = {
-      evaluatePassiveUser: jest.fn<any>(),
+      evaluatePassiveBatch:
+        jest.fn<ProactiveInterventionService['evaluatePassiveBatch']>(),
     } as any;
 
     const module: TestingModule = await Test.createTestingModule({
@@ -43,7 +44,7 @@ describe('ProactiveCron', () => {
   });
 
   describe('runDailyProactiveSweep', () => {
-    it('should query active risk users and evaluate each user', async () => {
+    it('should query active risk users and evaluate a batch', async () => {
       const mockUsers = [
         { userId: 'user1', riskLevel: RiskLevel.HIGH_RISK },
         { userId: 'user2', riskLevel: RiskLevel.CRISIS },
@@ -52,14 +53,12 @@ describe('ProactiveCron', () => {
       const execMock = jest.fn<any>().mockResolvedValue(mockUsers);
       mockRiskStateModel.find.mockReturnValue({ exec: execMock });
 
-      mockProactiveService.evaluatePassiveUser
-        .mockResolvedValueOnce({ userId: 'user1' } as any) // User 1 gets intervention
-        .mockResolvedValueOnce(null); // User 2 in cooldown / null
+      mockProactiveService.evaluatePassiveBatch.mockResolvedValueOnce(1);
 
       await cron.runDailyProactiveSweep();
 
       const { find } = mockRiskStateModel;
-      const { evaluatePassiveUser } = mockProactiveService;
+      const { evaluatePassiveBatch } = mockProactiveService;
 
       expect(find).toHaveBeenCalledWith({
         riskLevel: {
@@ -71,9 +70,8 @@ describe('ProactiveCron', () => {
           ],
         },
       });
-      expect(evaluatePassiveUser).toHaveBeenCalledWith('user1');
-      expect(evaluatePassiveUser).toHaveBeenCalledWith('user2');
-      expect(evaluatePassiveUser).toHaveBeenCalledTimes(2);
+      expect(evaluatePassiveBatch).toHaveBeenCalledWith(mockUsers);
+      expect(evaluatePassiveBatch).toHaveBeenCalledTimes(1);
     });
 
     it('should handle empty active risk users list gracefully', async () => {
@@ -82,8 +80,8 @@ describe('ProactiveCron', () => {
 
       await cron.runDailyProactiveSweep();
 
-      const { evaluatePassiveUser } = mockProactiveService;
-      expect(evaluatePassiveUser).not.toHaveBeenCalled();
+      const { evaluatePassiveBatch } = mockProactiveService;
+      expect(evaluatePassiveBatch).not.toHaveBeenCalled();
     });
 
     it('should catch and log errors if database query fails', async () => {

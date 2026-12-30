@@ -49,7 +49,11 @@ def slugify(text: str) -> str:
 def get_reviewer_file_path(reviewer_name: str, mode: str) -> Path:
     slug = slugify(reviewer_name)
     mode_str = "single" if mode == "single" else "multi"
-    return RESULTS_DIR / f"human_eval_{mode_str}_{slug}.json"
+    human_path = RESULTS_DIR / f"human_eval_{mode_str}_{slug}.json"
+    ai_path = RESULTS_DIR / f"ai_eval_{mode_str}_{slug}.json"
+    if not human_path.exists() and ai_path.exists():
+        return ai_path
+    return human_path
 
 
 def read_json_file(path: Path) -> Any:

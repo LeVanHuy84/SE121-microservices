@@ -354,7 +354,16 @@ class TurnPreparer:
             and phobert_label == "HATE_SPEECH"
             and phobert_hate_score >= 0.70
         ):
-            data = cmd._community_response("hate_speech")
+            norm_msg = normalize_for_guard(request.message)
+            is_bot_directed_frustration = (
+                any(
+                    cue in norm_msg
+                    for cue in ("con bot", "bot nay", "chatbot nay", "tro ly nay", "ai nay")
+                )
+                and community_decision.reason != "unsafe_content"
+            )
+            block_reason = "profanity" if is_bot_directed_frustration else "hate_speech"
+            data = cmd._community_response(block_reason)
             return PreparedTurn(
                 working_request=request,
                 conv_id=conv_id,
@@ -766,9 +775,12 @@ class TurnPreparer:
             active_tier = (
                 "TIER_2_PFA" if distress_level == "acute_pfa" else "TIER_3_CBT"
             )
+            # Keep acute PFA sticky for 1 short follow-up turn so multi-turn dialogues can
+            # naturally step down to Tier 3 Socratic/CBT once acute panic cues subside.
+            tier_ttl = 1 if active_tier == "TIER_2_PFA" else 3
             session_emotional_state = {
                 "active_tier": active_tier,
-                "remaining_turns_ttl": 3,
+                "remaining_turns_ttl": tier_ttl,
                 "topic_anchor": working_request.message[:200],
             }
             effective_session_tier = active_tier

@@ -123,7 +123,31 @@ describe('RecommendationStateRepository', () => {
   });
 
   describe('Profile Embeddings', () => {
-    it('upsertProfileEmbedding should save embedding entity and update vector via raw query', async () => {
+    it('upsertProfileEmbedding should save 768-dim vector columns directly in a single save', async () => {
+      const embedding = new Array(768).fill(0.1);
+      const queryEmbedding = new Array(768).fill(0.2);
+
+      await service.upsertProfileEmbedding(
+        'user-1',
+        'profile text',
+        embedding,
+        queryEmbedding,
+        'model-v1',
+        new Date().toISOString(),
+      );
+
+      expect(profileEmbeddingRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          embeddingVector: embedding,
+          queryEmbeddingVector: queryEmbedding,
+          dimensions: 768,
+        }),
+      );
+      expect(profileEmbeddingRepo.query).not.toHaveBeenCalled();
+    });
+
+    it('upsertProfileEmbedding should store null vector columns when dimensions do not match 768', async () => {
       await service.upsertProfileEmbedding(
         'user-1',
         'profile text',
@@ -133,11 +157,15 @@ describe('RecommendationStateRepository', () => {
         new Date().toISOString(),
       );
 
-      expect(profileEmbeddingRepo.save).toHaveBeenCalled();
-      expect(profileEmbeddingRepo.query).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE profile_embeddings'),
-        expect.any(Array),
+      expect(profileEmbeddingRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          embeddingVector: null,
+          queryEmbeddingVector: null,
+          dimensions: 2,
+        }),
       );
+      expect(profileEmbeddingRepo.query).not.toHaveBeenCalled();
     });
 
     it('deleteProfileEmbedding should delete by userId', async () => {

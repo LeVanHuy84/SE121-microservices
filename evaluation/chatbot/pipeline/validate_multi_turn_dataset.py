@@ -151,6 +151,24 @@ def validate_multi_turn_dataset():
         print(f"{src.value:<35} | {cnt:<10}")
     print("-" * 65)
 
+    tag_counts = Counter(
+        tag.value for d in validated_dialogues for tag in d.challenge_tags
+    )
+    depth_counts = Counter(len(d.turns) for d in validated_dialogues)
+
+    print("\n[+] Turn-Depth Distribution:")
+    print("-" * 65)
+    for depth in sorted(depth_counts):
+        print(f"  - {depth} turns : {depth_counts[depth]} Dialogue Cases")
+
+    print("\n[+] Multi-Turn Challenge Tags Breakdown:")
+    print("-" * 65)
+    print(f"{'Challenge Tag':<35} | {'Dialogues':<10}")
+    print("-" * 65)
+    for tag, cnt in tag_counts.most_common():
+        print(f"{tag:<35} | {cnt:<10}")
+    print("-" * 65)
+
     print("\n" + "=" * 75)
     print("  RESULT: MULTI-TURN BENCHMARK DATASET IS 100% VALIDATED & READY!")
     print("=" * 75)
