@@ -9,7 +9,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 1. Đăng nhập [Azure Portal](https://portal.azure.com/) bằng tài khoản có credit. Tìm **Subscriptions** và kiểm tra tên subscription cần dùng.
 2. Dùng ô tìm kiếm trên cùng, gõ **Virtual machines**, chọn mục trong nhóm **Services**, rồi bấm **Create → Azure virtual machine**.
 3. Tại **Basics → Project details**, chọn đúng **Subscription**. Ở **Resource group**, bấm **Create new**, nhập `rg-se121-demo` rồi bấm **OK**.
-4. Tại **Instance details**, điền tên VM và chọn region. Trong **Size**, bấm **See all sizes**, tìm `D2as_v5`, chọn dòng 2 vCPU và 8 GiB rồi bấm **Select**.
+4. Tại **Instance details**, điền tên VM và chọn region. Trong **Size**, bấm **See all sizes**, tìm `D4as_v5`, chọn dòng 4 vCPU và 16 GiB rồi bấm **Select**.
 
 | Mục | Giá trị |
 | --- | --- |
@@ -19,7 +19,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 | Region | `Central India` |
 | Availability options | No infrastructure redundancy required, nếu có |
 | Image | Canonical Ubuntu Server 24.04 LTS, x64 Gen2 |
-| Size | `Standard_D2as_v5`, 2 vCPU và 8 GiB RAM |
+| Size | `Standard_D4as_v5`, 4 vCPU và 16 GiB RAM |
 | Pricing | On-Demand, bỏ chọn Azure Spot |
 
 5. Trong **Administrator account**, chọn **SSH public key**, nhập username `azureuser`, chọn **Generate new key pair** và đặt tên khóa `vm-se121-demo-key`. Nếu đã có SSH key, chọn **Use existing public key** và dùng nội dung file `.pub`.
@@ -27,7 +27,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 
 ### 1.2. Chọn đĩa và mạng
 
-1. Mở tab **Disks**. Ở **OS disk type**, chọn **Standard SSD**. Ở **OS disk size**, chọn **128 GiB** nếu Portal cho chọn ngay. Đĩa này dùng chung cho Ubuntu, image Docker, model AI và các volume demo.
+1. Mở tab **Disks**. Ở **OS disk type**, chọn **Standard SSD**. Ở **OS disk size**, chọn **64 GiB** nếu Portal cho chọn ngay. Đĩa này dùng chung cho Ubuntu, image Docker, model AI và các volume demo. (Nếu chọn 64 GiB thì nhớ xóa file `se121-images.tar` sau khi nạp image ở mục 4 để giữ đĩa thoáng.)
 2. Mở tab **Networking**. Trong **Virtual network**, chọn VNet mới mà Portal đề xuất hoặc bấm **Create new** và đặt tên `vnet-se121-demo`. Dùng subnet mặc định của VNet mới.
 3. Tại **Public IP**, chọn IP mới mà Portal đề xuất hoặc bấm **Create new**, đặt tên `pip-se121-demo`, chọn **Standard**, **IPv4** và **Static** nếu các trường được hiển thị. IP này phải gắn với card mạng của VM để SSH từ Windows và mở web qua Caddy.
 4. Tại **NIC network security group**, chọn **Advanced**. Trong **Configure network security group**, bấm **Create new**, nhập `nsg-se121-demo` rồi bấm **OK**. Giữ **Public inbound ports** ở **None** nếu trường này xuất hiện. Trong **Load balancing**, chọn **None**. [Tạo VM và NSG trên Portal](https://learn.microsoft.com/en-us/azure/virtual-network/quickstart-create-virtual-network)
@@ -35,7 +35,7 @@ Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../doc
 ### 1.3. Tạo VM và lấy IP
 
 1. Mở **Management** và kiểm tra **Auto-shutdown**. Để tắt nếu link demo cần chạy cả ngày.
-2. Chọn **Review + create**. Kiểm tra region, SKU, disk và public IP. Mức tham chiếu cho `D2as_v5` tại Central India là **26,69 USD tiền VM trong 20 ngày chạy liên tục**, cộng đĩa, IP và các khoản phát sinh. Nếu Portal báo lỗi quota hoặc availability, đọc lý do trước khi đổi vùng. [Giá theo vùng](https://whichvm.com/azure/d2as-v5)
+2. Chọn **Review + create**. Kiểm tra region, SKU, disk và public IP. Mức tham chiếu Linux On-Demand cho `D4as_v5` tại Central India là khoảng **0,111 USD/giờ** (**~53,28 USD tiền VM trong 20 ngày chạy liên tục**, hoặc **~81,03 USD cho 730 giờ/tháng**), cộng đĩa 64 GiB, IP và các khoản phát sinh. Với ngân sách còn khoảng **86,5 USD**, nên theo dõi sát **Cost Management** nếu chạy 24/7 dài ngày. Nếu Portal báo lỗi quota hoặc availability, đọc lý do trước khi đổi vùng. [Giá máy ảo Azure](https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/)
 3. Kiểm tra tên `nsg-se121-demo` trong phần tổng kết **Networking** hoặc trong ô cấu hình NSG ở tab **Networking**, rồi bấm **Create**. Nếu Azure tạo khóa cho bạn, bấm **Download private key and create resource**. Ghi lại đường dẫn file `.pem` trên Windows.
 4. Chờ **Your deployment is complete**, bấm **Go to resource**. Trong **Overview**, kiểm tra VM ở trạng thái **Running** rồi sao chép **Public IP address**:
 5. Nếu **Public IP address** trống, vào **VM → Networking → Network settings**, mở **Network interface → IP configurations → ipconfig1**. Ở phần **Public IP address**, chọn **Associate** và chọn hoặc tạo IP Standard tĩnh rồi lưu. [Gắn public IP vào card mạng VM](https://learn.microsoft.com/en-us/azure/virtual-network/associate-public-ip-address-vm)
@@ -309,5 +309,5 @@ Khi cần tạo lại dataset, chạy lệnh dưới đây trên Windows với m
 
 ## 7. Theo dõi trong thời gian demo
 
-- Kiểm tra trạng thái container và mức RAM khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB**. Nếu VM thiếu RAM hoặc thường xuyên nghẽn CPU, cân nhắc nâng lên `Standard_D4as_v5` trước khi chia sẻ link.
+- Kiểm tra trạng thái container, mức RAM và dung lượng đĩa (`df -h /`) khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB** (khá dư dả trên VM **16 GiB RAM**); vì đĩa OS là **64 GiB**, nhớ xóa `se121-images.tar` sau khi `docker image load` và dọn image cũ nếu cập nhật nhiều lần.
 - Xem chi phí thực tế sau ngày đầu trong **Cost Management** hoặc **Education Hub**. Nếu cần demo 24/7, giữ VM chạy trong thời gian công bố link. Nếu dùng theo lịch hẹn, có thể dừng tại Portal và xác nhận trạng thái **Stopped (Deallocated)** để dừng phí compute. Đĩa và IP có thể vẫn tính phí. [Theo dõi Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/navigate-costs) · [Trạng thái VM và tính phí](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing)
