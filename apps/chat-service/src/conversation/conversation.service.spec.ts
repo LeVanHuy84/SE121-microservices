@@ -422,4 +422,119 @@ describe('ConversationService', () => {
     });
     expect(result._id).toBe('conv-existing-1');
   });
+
+  it('getConversationById handles cache hit, unauthorized, DB miss, and not found', async () => {
+    const service = createService();
+    (cache as any).getConversationDetail = jest.fn()
+      .mockResolvedValueOnce({ _id: 'c1', participants: ['u1', 'u2'] })
+      .mockResolvedValueOnce({ _id: 'c1', participants: ['u2'] })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+
+    const hit = await service.getConversationById('u1', 'c1');
+    expect(hit._id).toBe('c1');
+
+    await expect(service.getConversationById('u1', 'c1')).rejects.toThrow(
+      'You are not in this conversation',
+    );
+
+    conversationModel.findById.mockReturnValueOnce(createQuery(null));
+    await expect(service.getConversationById('u1', 'missing')).rejects.toThrow(
+      'Conversation not found',
+    );
+
+    (cache as any).setConversationDetail = jest.fn().mockResolvedValue(undefined);
+    (cache as any).upsertConversationToUserList = jest.fn().mockResolvedValue(undefined);
+    conversationModel.findById.mockReturnValueOnce(
+      createQuery({ _id: 'c2', participants: ['u1', 'u2'], isGroup: false }),
+    );
+    const fromDb = await service.getConversationById('u1', 'c2');
+    expect(fromDb._id).toBe('c2');
+    expect((cache as any).setConversationDetail).toHaveBeenCalled();
+  });
+
+  it('getConversations returns empty on empty flag and returns full cached page', async () => {
+    const service = createService();
+    cache.hasEmptyFlag.mockResolvedValueOnce(true);
+    const empty = await service.getConversations('u1', { limit: 10 } as any);
+    expect(empty.data).toEqual([]);
+
+    cache.hasEmptyFlag.mockResolvedValueOnce(false);
+    cache.getUserConversationsPage.mockResolvedValueOnce({
+      items: [{ _id: 'c1' }, { _id: 'c2' }],
+      nextCursor: '123',
+      hasNext: true,
+    });
+    const page = await service.getConversations('u1', { limit: 2 } as any);
+    expect(page.data).toHaveLength(2);
+    expect(page.hasNextPage).toBe(true);
+  });
+
+  it('createConversation validates participant count, direct metadata, and group rules', async () => {
+    const service = createService();
+    await expect(
+      service.createConversation('u1', { participants: ['u1'], isGroup: false }),
+    ).rejects.toThrow('at least 2 participants');
+
+    await expect(
+      service.createConversation('u1', { participants: ['u2', 'u3'], isGroup: false }),
+    ).rejects.toThrow('exactly 2 participants');
+
+    await expect(
+      service.createConversation('u1', { participants: ['u2'], isGroup: false, groupName: 'X' }),
+    ).rejects.toThrow('cannot have group name');
+
+    await expect(
+      service.createConversation('u1', { participants: ['u2'], isGroup: true, groupName: 'Grp' }),
+    ).rejects.toThrow('at least 3 participants');
+
+    await expect(
+      service.createConversation('u1', { participants: ['u2', 'u3'], isGroup: true, groupName: '   ' }),
+    ).rejects.toThrow('Group name cannot be empty');
+
+    jest.spyOn(service, 'updateConversationCache').mockResolvedValue({ _id: 'conv-created-1' } as any);
+    (outboxService as any).enqueue = jest.fn().mockResolvedValue(undefined);
+    const grp = await service.createConversation('u1', {
+      participants: ['u2', 'u3'],
+      isGroup: true,
+      groupName: 'Study Team',
+      groupAvatar: { publicId: 'pub-1', url: 'https://img/g.png' } as any,
+    });
+    expect(grp._id).toBe('conv-created-1');
+    expect(outboxService.enqueueChatEvent).toHaveBeenCalledWith(
+      'conversation.created',
+      expect.any(Object),
+      'conv-created-1',
+      session,
+    );
+  });
+
+  it('updateConversation enforces group, participant, and admin checks', async () => {
+    const service = createService();
+    conversationModel.findById.mockReturnValueOnce(createQuery(null));
+    await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
+      'Conversation not found',
+    );
+
+    conversationModel.findById.mockReturnValueOnce(
+      createQuery({ _id: 'c1', isGroup: false, participants: ['u1', 'u2'] }),
+    );
+    await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
+      'Cannot update direct conversation',
+    );
+
+    conversationModel.findById.mockReturnValueOnce(
+      createQuery({ _id: 'c1', isGroup: true, participants: ['u2', 'u3'], admins: ['u2'] }),
+    );
+    await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
+      'You are not in this conversation',
+    );
+
+    conversationModel.findById.mockReturnValueOnce(
+      createQuery({ _id: 'c1', isGroup: true, participants: ['u1', 'u2', 'u3'], admins: ['u2'] }),
+    );
+    await expect(service.updateConversation('u1', 'c1', {})).rejects.toThrow(
+      'You are not admin of this conversation',
+    );
+  });
 });
