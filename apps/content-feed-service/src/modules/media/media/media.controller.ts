@@ -54,4 +54,15 @@ export class MediaController {
   ) {
     return this.mediaService.createDownloadUrl(data.publicId, data.ttlSeconds);
   }
+
+  @TcpMessagePattern("media.attachByUrls")
+  async attachByUrls(
+    @Payload()
+    data: {
+      urls: string[];
+      contentId?: string;
+    },
+  ) {
+    return this.mediaService.attachMediaByUrls(data.urls, data.contentId);
+  }
 }

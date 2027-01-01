@@ -205,8 +205,9 @@ export class UserService {
       plainToInstance(
         UserResponseDTO,
         {
-          ...user,
           ...user.profile,
+          ...user,
+          id: user.id,
         },
         {
           excludeExtraneousValues: true,
@@ -579,8 +580,9 @@ export class UserService {
       plainToInstance(
         UserResponseDTO,
         {
-          ...user,
           ...user.profile,
+          ...user,
+          id: user.id,
         },
         {
           excludeExtraneousValues: true,

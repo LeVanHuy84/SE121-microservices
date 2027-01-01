@@ -16,9 +16,11 @@ import {
 } from 'src/mongo/schema/user_risk_states.schema';
 import { AiConsumer } from './ai.consumer';
 import { AiService } from './ai.service';
+import { ProactiveInterventionModule } from '../proactive-intervention/proactive-intervention.module';
 
 @Module({
   imports: [
+    ProactiveInterventionModule,
     MongooseModule.forFeature([
       {
         name: UserEmotionSnapshot.name,

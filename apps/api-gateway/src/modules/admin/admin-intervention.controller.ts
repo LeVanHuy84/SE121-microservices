@@ -4,13 +4,14 @@ import {
   Delete,
   Get,
   Inject,
+  Logger,
   Param,
   Post,
   Put,
   Query,
 } from "@nestjs/common";
 import { ClientProxy } from "@nestjs/microservices";
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, timeout } from "rxjs";
 import {
   CreateEmergencyHotlineDto,
   CreateInterventionResourceDto,
@@ -24,10 +25,37 @@ import { RequireRole } from "src/common/decorators/require-role.decorator";
 
 @Controller("admin/interventions")
 export class AdminInterventionController {
+  private readonly logger = new Logger(AdminInterventionController.name);
+
   constructor(
     @Inject(MICROSERVICES_CLIENTS.EMOTION_INTELLIGENCE_SERVICE)
     private readonly client: ClientProxy,
+    @Inject(MICROSERVICES_CLIENTS.CONTENT_FEED_SERVICE)
+    private readonly contentFeedClient: ClientProxy,
   ) {}
+
+  private async attachResourceMedia(
+    urls: Array<string | undefined>,
+    contentId?: string,
+  ): Promise<void> {
+    const validUrls = urls.filter(
+      (u): u is string => typeof u === "string" && u.trim().length > 0,
+    );
+    if (!validUrls.length) return;
+    try {
+      await firstValueFrom(
+        this.contentFeedClient
+          .send("media.attachByUrls", { urls: validUrls, contentId })
+          .pipe(timeout(2000)),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Failed to mark intervention resource media as ATTACHED (non-blocking): ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
 
   // --- Intervention Resources Endpoints ---
   @Get("resources")
@@ -41,9 +69,14 @@ export class AdminInterventionController {
   @Post("resources")
   @RequireRole(SystemRole.ADMIN)
   async createInterventionResource(@Body() dto: CreateInterventionResourceDto) {
-    return await firstValueFrom(
+    const created = await firstValueFrom(
       this.client.send("emotion-admin.intervention.resource.create", dto),
     );
+    await this.attachResourceMedia(
+      [dto.mediaUrl, dto.thumbnailUrl],
+      created?._id ? String(created._id) : undefined,
+    );
+    return created;
   }
 
   @Put("resources/:id")
@@ -52,12 +85,17 @@ export class AdminInterventionController {
     @Param("id") id: string,
     @Body() dto: UpdateInterventionResourceDto,
   ) {
-    return await firstValueFrom(
+    const updated = await firstValueFrom(
       this.client.send("emotion-admin.intervention.resource.update", {
         id,
         dto,
       }),
     );
+    await this.attachResourceMedia(
+      [dto.mediaUrl, dto.thumbnailUrl],
+      id,
+    );
+    return updated;
   }
 
   @Delete("resources/:id")

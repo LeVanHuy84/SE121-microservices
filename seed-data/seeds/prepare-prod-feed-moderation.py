@@ -17,6 +17,16 @@ MODEL_REPO = "huyleit/phobert-vi-moderation-v1.2"
 MODEL_FILE = "onnx/phobert_moderation_int8.onnx"
 DEFAULT_TOKENIZER = "huyleit/phobert-emotion-social"
 EMOTIONS = ("anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise")
+DEFAULT_TOTAL_POSTS = 1500
+DEFAULT_EMOTION_RATIOS = {
+    "neutral": 0.30,
+    "joy": 0.26,
+    "sadness": 0.14,
+    "anger": 0.10,
+    "surprise": 0.08,
+    "fear": 0.06,
+    "disgust": 0.06,
+}
 PREVIOUS_SEED_SIZE = 400
 SEARCH_KEYWORDS = (
     "tâm lý",
@@ -44,31 +54,49 @@ def main() -> None:
     )
     parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--output", type=Path, default=OUTPUT)
-    parser.add_argument("--per-label", type=int, default=200)
+    parser.add_argument("--per-label", type=int, default=None)
+    parser.add_argument("--total", type=int, default=DEFAULT_TOTAL_POSTS)
     parser.add_argument("--onnx", type=Path)
     parser.add_argument("--tokenizer", default=DEFAULT_TOKENIZER)
     args = parser.parse_args()
+    if args.per_label is not None:
+        target_counts = dict.fromkeys(EMOTIONS, args.per_label)
+    else:
+        if args.total <= 0:
+            parser.error("--total must be a positive integer")
+        raw_counts = {
+            emotion: DEFAULT_EMOTION_RATIOS[emotion] * args.total
+            for emotion in EMOTIONS
+        }
+        target_counts = {emotion: int(value) for emotion, value in raw_counts.items()}
+        remainder = args.total - sum(target_counts.values())
+        for emotion in sorted(
+            EMOTIONS, key=lambda name: raw_counts[name] - target_counts[name], reverse=True
+        )[:remainder]:
+            target_counts[emotion] += 1
+
     with args.source.open(encoding="utf-8-sig") as stream:
         samples = json.load(stream)["results"]
     random = Random(123)
-    groups = []
+    indices = []
     for emotion in EMOTIONS:
-        indices = [
+        available = [
             index
             for index, sample in enumerate(samples)
             if sample["prediction"]["dominantEmotion"].lower() == emotion
         ]
-        previous = [index for index in indices if index < PREVIOUS_SEED_SIZE]
-        if not len(previous) <= args.per_label <= len(indices):
+        previous = [index for index in available if index < PREVIOUS_SEED_SIZE]
+        target = target_counts[emotion]
+        if not len(previous) <= target <= len(available):
             parser.error(
-                f"--per-label must be between {len(previous)} and {len(indices)} for {emotion}"
+                f"Target count {target} for {emotion} must be between {len(previous)} and {len(available)}"
             )
         new = random.sample(
-            [index for index in indices if index >= PREVIOUS_SEED_SIZE],
-            args.per_label - len(previous),
+            [index for index in available if index >= PREVIOUS_SEED_SIZE],
+            target - len(previous),
         )
-        groups.append(sorted(previous + new))
-    indices = [index for row in zip(*groups, strict=True) for index in row]
+        indices.extend(previous + new)
+    random.shuffle(indices)
 
     # Run the real local model without starting the AI service or loading its credentials.
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
@@ -154,11 +182,19 @@ def main() -> None:
         if position % 100 == 0:
             print(f"Moderated {position}/{len(indices)} posts", flush=True)
 
+    total_count = len(results)
     metadata = {
         "source": args.source.name,
-        "model": model_path.name if args.onnx else f"{MODEL_REPO}/{MODEL_FILE}",
+        "model": str(model_path.resolve().relative_to(ROOT)).replace("\\", "/")
+        if args.onnx and model_path.resolve().is_relative_to(ROOT)
+        else (model_path.name if args.onnx else f"{MODEL_REPO}/{MODEL_FILE}"),
         "tokenizer": args.tokenizer,
-        "samplesPerEmotion": dict.fromkeys(EMOTIONS, args.per_label),
+        "totalPosts": total_count,
+        "samplesPerEmotion": target_counts,
+        "emotionRatios": {
+            emotion: round(target_counts[emotion] / total_count, 4)
+            for emotion in EMOTIONS
+        },
         "precision": phobert_moderator.precision,
         "hardBlockThreshold": moderation_aggregator.hard_block_threshold,
         "crisisThreshold": moderation_aggregator.crisis_threshold,

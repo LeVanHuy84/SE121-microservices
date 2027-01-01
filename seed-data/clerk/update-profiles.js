@@ -420,7 +420,11 @@ function buildRichProfilePayload(record, random) {
   const avatarSeed = encodeURIComponent(
     `${record.email || ''}-${firstName}-${lastName}`,
   );
-  const avatarId = Math.floor(random() * 70) + 1;
+  const EXCLUDED_AVATAR_IDS = new Set([6]);
+  let avatarId = Math.floor(random() * 70) + 1;
+  while (EXCLUDED_AVATAR_IDS.has(avatarId)) {
+    avatarId = Math.floor(random() * 70) + 1;
+  }
 
   return {
     firstName,
@@ -436,6 +440,39 @@ function buildRichProfilePayload(record, random) {
   };
 }
 
+async function uploadAvatarToClerk(clerkClient, clerkUser, sourceAvatarUrl) {
+  try {
+    const res = await fetch(sourceAvatarUrl, {
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching ${sourceAvatarUrl}`);
+    }
+    const contentType = res.headers.get('content-type') || 'image/jpeg';
+    const blob = await res.blob();
+    const ext = contentType.includes('png') ? 'png' : 'jpg';
+    const file = new File([blob], `avatar-${clerkUser.id}.${ext}`, {
+      type: contentType,
+    });
+    const updatedUser = await clerkClient.users.updateUserProfileImage(
+      clerkUser.id,
+      { file },
+    );
+    if (updatedUser?.imageUrl) {
+      return { url: updatedUser.imageUrl, synced: true };
+    }
+    throw new Error('Clerk did not return imageUrl after upload');
+  } catch (error) {
+    console.warn(
+      `CẢNH BÁO ${clerkUser.emailAddresses?.[0]?.emailAddress || clerkUser.id} | upload avatar lên Clerk lỗi: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      url: clerkUser.imageUrl || sourceAvatarUrl,
+      synced: false,
+    };
+  }
+}
+
 function buildCreateUserPayload(clerkUser, profilePayload) {
   return {
     id: clerkUser.id,
@@ -448,6 +485,7 @@ function buildCreateUserPayload(clerkUser, profilePayload) {
     company: profilePayload.company,
     school: profilePayload.school,
     interests: profilePayload.interests,
+    avatarUrl: profilePayload.avatarUrl,
   };
 }
 
@@ -593,6 +631,13 @@ async function run() {
         );
         continue;
       }
+
+      const avatarResult = await uploadAvatarToClerk(
+        clerkClient,
+        clerkUser,
+        profilePayload.avatarUrl,
+      );
+      profilePayload.avatarUrl = avatarResult.url;
 
       const createPayload = buildCreateUserPayload(clerkUser, profilePayload);
       const jwt = await tokenPool.getTokenForUser(clerkUser.id);

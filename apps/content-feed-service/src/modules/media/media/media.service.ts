@@ -455,4 +455,54 @@ export class MediaService {
 
     return this.mediaRepo.save(existing);
   }
+
+  private extractCloudinaryPublicId(url?: string): string | null {
+    if (!url) return null;
+    try {
+      const parsed = new URL(url);
+      if (!parsed.hostname.endsWith("res.cloudinary.com")) {
+        return null;
+      }
+      const match = parsed.pathname.match(
+        /\/(?:image|video|raw)\/upload\/(?:v\d+\/)?(.+)$/,
+      );
+      if (!match?.[1]) return null;
+      const isRaw = parsed.pathname.includes("/raw/upload/");
+      return isRaw ? match[1] : match[1].replace(/\.[^/.]+$/, "");
+    } catch {
+      return null;
+    }
+  }
+
+  async attachMediaByUrls(
+    urls: string[],
+    contentId?: string,
+  ): Promise<{ attached: number }> {
+    const publicIds = Array.from(
+      new Set(
+        (urls || [])
+          .map((u) => this.extractCloudinaryPublicId(u))
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    if (!publicIds.length) {
+      return { attached: 0 };
+    }
+
+    const result = await this.mediaRepo
+      .createQueryBuilder()
+      .update(Media)
+      .set({
+        status: MediaStatus.ATTACHED,
+        expiresAt: null as any,
+        ...(contentId ? { contentId } : {}),
+      })
+      .where("publicId IN (:...publicIds)", { publicIds })
+      .andWhere("status IN (:...statuses)", {
+        statuses: [MediaStatus.PENDING, MediaStatus.UPLOADED],
+      })
+      .execute();
+
+    return { attached: result.affected ?? 0 };
+  }
 }

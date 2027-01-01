@@ -1,6 +1,6 @@
 # Hướng dẫn triển khai backend SE121 lên Azure
 
-Môi trường demo gồm một VM Ubuntu chạy [Docker Compose demo](../../docker-compose.demo.yml). PostgreSQL và MongoDB dùng lại các kết nối online của bản production đã kiểm thử. Redis, Kafka, RabbitMQ và Elasticsearch chạy trên VM. Caddy nhận HTTPS và chuyển tiếp API cùng WebSocket tới Gateway.
+Môi trường chạy gồm một VM Ubuntu chạy [Docker Compose production](../../docker-compose.prod.yml). PostgreSQL (`pgvector`), MongoDB (replica set `rs0`), Redis, Kafka, RabbitMQ, Elasticsearch và bộ monitoring (Jaeger, Prometheus, Alertmanager, Grafana, Loki, Promtail) đều chạy ngay trên VM. Caddy nhận HTTPS và chuyển tiếp API cùng WebSocket tới Gateway.
 
 ## 1. Tạo máy ảo trên Azure Portal
 
@@ -101,7 +101,7 @@ install -d -m 700 ~/se121-demo
 
 ### 3.1. Build và đóng gói image
 
-Mở Docker Desktop ở chế độ **Linux containers**, rồi mở **PowerShell tại root repo**. Docker build lấy code hiện có trong workspace theo Dockerfile và `.dockerignore`. Kiểm tra các thay đổi local trước khi build. Bộ image chạy trên Azure x64 cần platform `linux/amd64`.
+Mở Docker Desktop ở chế độ **Linux containers**, rồi mở **PowerShell tại root repo**. Docker build lấy code hiện có trong workspace theo Dockerfile và `.dockerignore`. Kiểm tra các thay đổi local trước khi build. Bộ image chạy trên Azure x64 cần platform `linux/amd64`. Nếu đã build sẵn 7 image `se121/<service>:latest` đúng `linux/amd64`, có thể bỏ qua dòng `build` và chỉ chạy bước kiểm tra + `docker image save`.
 
 ```powershell
 $services = @(
@@ -111,7 +111,7 @@ $services = @(
 )
 
 $env:DOCKER_DEFAULT_PLATFORM = "linux/amd64"
-docker compose --env-file .env.production.local -f docker-compose.demo.yml build $services
+docker compose --env-file .env.production.local -f docker-compose.prod.yml build $services
 if ($LASTEXITCODE -ne 0) { throw "Image build failed" }
 
 $images = $services | ForEach-Object { "se121/${_}:latest" }
@@ -125,7 +125,7 @@ docker image save -o $archive $images
 if ($LASTEXITCODE -ne 0) { throw "Image archive failed" }
 ```
 
-VM tự tải các image Kafka, Redis, RabbitMQ và Elasticsearch khi khởi động. Job `elasticsearch-seed` dùng chung image của search/recommendation.
+VM tự tải các image hạ tầng (PostgreSQL, MongoDB, Kafka, Redis, RabbitMQ, Elasticsearch) và monitoring (Jaeger, Prometheus, Alertmanager, Grafana, Loki, Promtail) khi khởi động. Các service `content-feed-worker`, `content-feed-migrate` và `elasticsearch-seed` dùng chung image đã đóng gói.
 
 ### 3.2. Gửi image và cấu hình bằng Termius SFTP
 
@@ -150,7 +150,8 @@ Trong tab SFTP, mở thư mục remote `/home/azureuser/se121-demo` và chuyển
 | File trên Windows | Thư mục đích trong `/home/azureuser/se121-demo` |
 | --- | --- |
 | `se121-images.tar` từ thư mục tạm của Windows | Root |
-| `docker-compose.demo.yml` và `.env.production.local` từ root repo | Root |
+| `docker-compose.prod.yml` và `.env.production.local` từ root repo | Root |
+| Thư mục `infrastructure/` từ root repo | `infrastructure/` |
 | `apps/<service>/.env.production.local` của từng app | `apps/<service>/` tương ứng |
 | `apps/content-feed-service/firebase-service-account.json` | `apps/content-feed-service/` |
 
@@ -168,8 +169,11 @@ if ($LASTEXITCODE -ne 0) { throw "Remote directory setup failed" }
 scp -i $key $archive "${vm}:~/se121-demo/"
 if ($LASTEXITCODE -ne 0) { throw "Image archive upload failed" }
 
-scp -i $key .\docker-compose.demo.yml "${vm}:~/se121-demo/"
+scp -i $key .\docker-compose.prod.yml "${vm}:~/se121-demo/"
 if ($LASTEXITCODE -ne 0) { throw "Compose upload failed" }
+
+scp -r -i $key .\infrastructure "${vm}:~/se121-demo/"
+if ($LASTEXITCODE -ne 0) { throw "Infrastructure config upload failed" }
 ```
 
 Gửi bộ cấu hình production đang chạy qua SCP. Compose đọc file root và file riêng của từng ứng dụng, đồng thời mount cấu hình Firebase của content-feed.
@@ -195,7 +199,7 @@ chmod 600 .env.production.local apps/*/.env.production.local
 chmod 600 apps/content-feed-service/firebase-service-account.json
 ```
 
-Nếu frontend demo có domain khác bản test, cập nhật `CORS_ORIGINS` trong file cấu hình của Gateway bằng origin của frontend, ví dụ `https://demo.example.com`. File cấu hình root cần có `RABBITMQ_USER` và `RABBITMQ_PASS` như bản production.
+Nếu frontend demo có domain khác bản test, cập nhật `CORS_ORIGINS` trong file cấu hình của Gateway bằng origin của frontend, ví dụ `https://demo.example.com`. File cấu hình root `.env.production.local` cần có đủ `RABBITMQ_USER`, `RABBITMQ_PASS`, `POSTGRES_PASSWORD` và `GRAFANA_ADMIN_PASSWORD`.
 
 ## 4. Nạp image và chạy backend
 
@@ -204,28 +208,28 @@ Trong **Termius hoặc phiên SSH Ubuntu**, nạp bộ image vừa chuyển rồ
 ```bash
 cd ~/se121-demo
 sudo docker image load -i se121-images.tar
-sudo docker compose --env-file .env.production.local -f docker-compose.demo.yml config --services
-sudo docker compose --env-file .env.production.local -f docker-compose.demo.yml up -d --no-build --pull missing
-sudo docker compose --env-file .env.production.local -f docker-compose.demo.yml ps -a
+sudo docker compose --env-file .env.production.local -f docker-compose.prod.yml config --services
+sudo docker compose --env-file .env.production.local -f docker-compose.prod.yml up -d --no-build --pull missing
+sudo docker compose --env-file .env.production.local -f docker-compose.prod.yml ps -a
 curl -fsS http://127.0.0.1:4000/api/v1/ready
 ```
 
-Sau khi stack chạy ổn, có thể xóa file `se121-images.tar` trên VM để lấy lại dung lượng. Khi cập nhật bản demo, build và gửi lại archive, chạy `docker image load` rồi chạy lại lệnh `up`.
+Sau khi stack chạy ổn, xóa file `se121-images.tar` trên VM để lấy lại dung lượng. Khi cập nhật bản mới, build và gửi lại archive, chạy `docker image load` rồi chạy lại lệnh `up`.
 
-Nếu đường upload quá chậm, phương án dự phòng là chuyển cả mã nguồn đúng phiên bản lên VM, giải nén tại `~/se121-demo` để có các build context, rồi chạy `sudo docker compose --parallel 1 --env-file .env.production.local -f docker-compose.demo.yml up -d --build`.
+Nếu đường upload quá chậm, phương án dự phòng là chuyển cả mã nguồn đúng phiên bản lên VM, giải nén tại `~/se121-demo` để có các build context, rồi chạy `sudo docker compose --parallel 1 --env-file .env.production.local -f docker-compose.prod.yml up -d --build`.
 
 Nếu Gateway chưa sẵn sàng, xem trạng thái và log theo service:
 
 ```bash
-sudo docker compose --env-file .env.production.local -f docker-compose.demo.yml logs --tail=100 api-gateway
+sudo docker compose --env-file .env.production.local -f docker-compose.prod.yml logs --tail=100 api-gateway
 sudo docker stats --no-stream
 free -h
 df -h /
 ```
 
-Compose chạy migration khi khởi động. Image user-social chạy Drizzle, search/recommendation chạy TypeORM, và job `content-feed-migrate` tạo hoặc nâng cấp schema trước khi content-feed khởi động. Job `elasticsearch-seed` đợi schema sẵn sàng rồi đồng bộ user, nhóm và bài viết từ PostgreSQL sang Elasticsearch.
+Compose tự khởi tạo database và chạy migration khi khởi động: `postgres-init` tạo các database và bật extension `pgvector`, `mongodb-init` khởi tạo replica set `rs0`, image user-social chạy Drizzle, search/recommendation chạy TypeORM, và job `content-feed-migrate` tạo hoặc nâng cấp schema trước khi `content-feed-service` và `content-feed-worker` khởi động. Job `elasticsearch-seed` đợi schema sẵn sàng rồi đồng bộ user, nhóm và bài viết từ PostgreSQL sang Elasticsearch.
 
-Nếu dùng database PostgreSQL mới, tạo database và cấu hình URI trước khi chạy `up`. User-social và search/recommendation cần database hỗ trợ `pgvector`. Kiểm tra URI, TLS và IP allowlist nếu container báo lỗi kết nối. Chỉ chạy các lệnh seed dữ liệu demo hoặc nạp tài liệu RAG khi môi trường thực sự cần bộ dữ liệu đó.
+`docker-compose.prod.yml` tự ghi đè các biến kết nối DB (`DATABASE_URL`, `POSTGRES_URL`, `MONGODB_URI`, `MONGO_URL`) trỏ tới container `postgres` và `mongodb` nội bộ trên VM. Chỉ chạy các lệnh seed dữ liệu demo hoặc nạp tài liệu RAG khi môi trường thực sự cần bộ dữ liệu đó.
 
 ## 5. Mở HTTPS và nối frontend
 
@@ -249,9 +253,9 @@ Caddy cấp chứng chỉ khi DNS và cổng công khai đã thiết lập đún
 
 ## 6. Seed dữ liệu demo
 
-Dùng `docker-compose.demo.yml` để deploy theo hướng dẫn này. Azure VM chạy app, Redis và Elasticsearch. Các file env của từng service phải trỏ tới PostgreSQL và MongoDB online dự định dùng cho demo. Giá trị `postgres` và `mongodb` của stack Docker prod trên Windows cần được thay bằng URI online trong cấu hình Azure.
+Dùng `docker-compose.prod.yml` để deploy theo hướng dẫn này. PostgreSQL, MongoDB, Redis và Elasticsearch đều chạy trong Docker trên VM và đã mở sẵn trên `127.0.0.1` (`5432`, `27017`, `6379`, `9200`).
 
-Nếu các database online đã có dữ liệu demo, dùng bộ file upload ở mục 3 và chạy Compose ở mục 4. Job `elasticsearch-seed` sẽ đồng bộ dữ liệu PostgreSQL vào các index trống trên VM.
+Nếu database trong volume chưa có dữ liệu, thực hiện các bước dưới đây. Khi chạy lại Compose sau đó, job `elasticsearch-seed` sẽ đồng bộ dữ liệu PostgreSQL vào các index trống trên VM.
 
 ### 6.1. Cập nhật profile, quan hệ bạn bè và tạo nhóm từ Windows
 
@@ -276,30 +280,20 @@ Chỉ thực hiện bước này nếu cần tạo bộ dữ liệu feed mẫu. 
 | Dataset feed đã kiểm duyệt | `seed-data/data/prod-feed-moderated.json` |
 | Catalog nhạc mẫu | `seed-data/data/music-feature.json` |
 
-Trong cấu hình Azure của content-feed và emotion-intelligence, giữ `MONGODB_URI` của MongoDB online. Giữ `POSTGRES_URL` của content-feed và `DATABASE_URL` của user-social lẫn search-recommendation trỏ tới các database PostgreSQL online tương ứng. Đặt `REDIS_HOST=127.0.0.1` và `REDIS_PORT=6379` trong file env content-feed, cùng `ES_NODE=http://127.0.0.1:9200` trong file env search-recommendation để script trên host dùng Redis và Elasticsearch của VM. Compose vẫn cấp địa chỉ Docker nội bộ cho app trong container.
+Trong file env khi chạy script seed trên host (Ubuntu), trỏ `POSTGRES_URL`/`DATABASE_URL` về `127.0.0.1:5432`, `MONGODB_URI` về `127.0.0.1:27017`, `REDIS_HOST=127.0.0.1`, `REDIS_PORT=6379`, và `ES_NODE=http://127.0.0.1:9200`. Compose vẫn tự ghi đè địa chỉ Docker nội bộ cho app trong container.
 
-Trên Ubuntu, dùng Node.js 20 và npm. Tạo file Compose bổ sung ngay trên VM để script host kết nối qua loopback:
+Trên Ubuntu, dùng Node.js 20 và npm:
 
 ```bash
 cd ~/se121-demo
-cat > docker-compose.seed-loopback.yml <<'YAML'
-services:
-  redis:
-    ports:
-      - '127.0.0.1:6379:6379'
-  elasticsearch:
-    ports:
-      - '127.0.0.1:9200:9200'
-YAML
-
 sudo docker compose --env-file .env.production.local \
-  -f docker-compose.demo.yml -f docker-compose.seed-loopback.yml \
-  up -d --wait redis elasticsearch
+  -f docker-compose.prod.yml \
+  up -d --wait postgres mongodb redis elasticsearch
 npm ci
 npm run seed:prod:feed
 ```
 
-Giữ cổng Redis và Elasticsearch trên loopback. Các lần deploy dùng Compose demo ở mục 4 sẽ áp dụng lại cấu hình mặc định. `seed:prod:feed` tạo thêm quan hệ bạn bè mẫu, lưu kết quả moderation và chỉ đưa bài còn hiển thị vào feed, trending và Elasticsearch. Nếu có `music-feature.json`, lệnh thay toàn bộ catalog hiện tại bằng catalog mẫu. Chỉ chạy trên database dành cho demo.
+`seed:prod:feed` tạo thêm quan hệ bạn bè mẫu, lưu kết quả moderation và chỉ đưa bài còn hiển thị vào feed, trending và Elasticsearch. Nếu có `music-feature.json`, lệnh thay toàn bộ catalog hiện tại bằng catalog mẫu. Chỉ chạy trên database dành cho demo.
 
 Khi cần tạo lại dataset, chạy lệnh dưới đây trên Windows với môi trường Python của AI service và model moderation ONNX đã tải. Lệnh chọn 200 mẫu cho mỗi nhãn cảm xúc, kiểm duyệt nội dung bằng PhoBERT và ghi JSON để chuyển lên VM.
 
@@ -309,5 +303,43 @@ Khi cần tạo lại dataset, chạy lệnh dưới đây trên Windows với m
 
 ## 7. Theo dõi trong thời gian demo
 
-- Kiểm tra trạng thái container, mức RAM và dung lượng đĩa (`df -h /`) khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn container là **6,5 GiB** (khá dư dả trên VM **16 GiB RAM**); vì đĩa OS là **64 GiB**, nhớ xóa `se121-images.tar` sau khi `docker image load` và dọn image cũ nếu cập nhật nhiều lần.
+- Kiểm tra trạng thái container, mức RAM và dung lượng đĩa (`df -h /`) khi idle qua đêm và khi chạy các luồng demo. Tổng giới hạn bộ nhớ các container chạy nền của `docker-compose.prod.yml` là khoảng **12,6 GiB** (vừa trên VM **16 GiB RAM**); vì đĩa OS là **64 GiB** và stack prod có thêm volume DB + monitoring, nhớ xóa `se121-images.tar` sau khi `docker image load` và dọn image cũ nếu cập nhật nhiều lần.
 - Xem chi phí thực tế sau ngày đầu trong **Cost Management** hoặc **Education Hub**. Nếu cần demo 24/7, giữ VM chạy trong thời gian công bố link. Nếu dùng theo lịch hẹn, có thể dừng tại Portal và xác nhận trạng thái **Stopped (Deallocated)** để dừng phí compute. Đĩa và IP có thể vẫn tính phí. [Theo dõi Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/navigate-costs) · [Trạng thái VM và tính phí](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing)
+
+## 8. Seed `seed:prod:feed` từ Windows qua SSH tunnel (khỏi up source lên VM)
+
+Cách này giúp chạy `npm run seed:prod:feed` ngay trên Windows (dùng `node_modules` và `seed-data/` có sẵn trên máy) mà **không cần upload source code hay cài Node.js lên VM**, tiết kiệm dung lượng cho đĩa OS 64 GiB.
+
+### 8.1. Mở SSH tunnel tới 4 cổng nội bộ của VM
+
+Đảm bảo các container `postgres`, `mongodb`, `redis`, `elasticsearch` trên VM đang chạy (và đã lắng nghe trên `127.0.0.1` theo `docker-compose.prod.yml`). Trên **PowerShell Windows #1**, mở tunnel và **giữ cửa sổ này mở** trong lúc seed:
+
+```powershell
+$vm = "azureuser@104.211.92.90"
+$key = "D:\Downloads\vm-se121-demo-key.pem"
+
+ssh -i $key -N `
+  -L 5432:127.0.0.1:5432 `
+  -L 27017:127.0.0.1:27017 `
+  -L 6379:127.0.0.1:6379 `
+  -L 9200:127.0.0.1:9200 `
+  $vm
+```
+
+*(Nếu Windows báo cổng `5432`/`27017`/`6379`/`9200` đang bận do Docker Desktop local, tắt stack local trước hoặc tạm map sang cổng khác rồi đổi cổng tương ứng trong file env local.)*
+
+### 8.2. Chạy seed từ PowerShell Windows #2
+
+1. Trong các file env local dùng khi chạy script seed, đảm bảo kết nối trỏ về `127.0.0.1`:
+   - `POSTGRES_URL` / `DATABASE_URL` → `postgresql://<USER>:<PASS>@127.0.0.1:5432/<DB_NAME>`
+   - `MONGODB_URI` → `mongodb://127.0.0.1:27017/<DB_NAME>?directConnection=true`
+   - `REDIS_HOST=127.0.0.1` và `REDIS_PORT=6379`
+   - `ES_NODE=http://127.0.0.1:9200`
+2. Tại **root repo trên Windows**, chạy:
+
+```powershell
+npm run seed:prod:feed
+```
+
+3. Sau khi seed xong, nhấn `Ctrl + C` ở cửa sổ SSH tunnel (#1) để đóng các cổng forward.
+4. *(Lưu ý:)* `seed:prod:feed` chạy trên DB đang forward; chỉ thực hiện trên database dành cho demo/khởi tạo mới vì nếu có `music-feature.json`, lệnh sẽ thay toàn bộ catalog nhạc hiện tại.

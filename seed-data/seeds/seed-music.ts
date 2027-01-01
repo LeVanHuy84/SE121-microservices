@@ -1,12 +1,17 @@
 import 'reflect-metadata';
 
-import * as dotenv from 'dotenv';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { MediaType, MusicGenre } from '@repo/dtos';
 
 import { MusicFeature } from '../../apps/search-recommendation-service/src/modules/music/entities/music-feature.entity';
+import {
+  loadSeedEnvFile,
+  loadServiceEnvFallback,
+  resolveHostForRunner,
+} from './seed-env';
 
 type RawMusicFeature = {
   url: string;
@@ -35,32 +40,35 @@ type MusicFeatureSeedRow = {
   arousal: number;
 };
 
-const ROOT_DIR = resolve(__dirname, '../..');
 const DATA_FILE = resolve(__dirname, '../data/music-feature.json');
-const ENV_CANDIDATES = [
-  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env.local'),
-  resolve(ROOT_DIR, 'apps/search-recommendation-service/.env'),
-  resolve(ROOT_DIR, '.env.local'),
-  resolve(ROOT_DIR, '.env'),
-];
 
 function loadMusicDatabaseUrl(): { envFile: string; databaseUrl: string } {
-  for (const envFile of ENV_CANDIDATES) {
-    if (!existsSync(envFile)) {
-      continue;
-    }
+  const seedEnv = loadSeedEnvFile();
+  const seedUrl =
+    seedEnv.env.SEARCH_REC_DATABASE_URL?.trim() ||
+    seedEnv.env.DATABASE_URL?.trim() ||
+    seedEnv.env.MUSIC_DATABASE_URL?.trim();
 
-    dotenv.config({ path: envFile });
-    const databaseUrl =
-      process.env.DATABASE_URL || process.env.MUSIC_DATABASE_URL;
+  if (seedUrl) {
+    return {
+      envFile: seedEnv.path ?? 'seed-data/.env.seed',
+      databaseUrl: resolveHostForRunner(seedUrl, 'postgres'),
+    };
+  }
 
-    if (databaseUrl) {
-      return { envFile, databaseUrl };
-    }
+  const fallback = loadServiceEnvFallback('search-recommendation-service');
+  const fallbackUrl =
+    fallback.DATABASE_URL?.trim() || fallback.MUSIC_DATABASE_URL?.trim();
+
+  if (fallbackUrl) {
+    return {
+      envFile: 'apps/search-recommendation-service/.env* (fallback)',
+      databaseUrl: resolveHostForRunner(fallbackUrl, 'postgres'),
+    };
   }
 
   throw new Error(
-    'Unable to find DATABASE_URL (or MUSIC_DATABASE_URL). Expected apps/search-recommendation-service/.env or .env.local',
+    'Unable to find SEARCH_REC_DATABASE_URL in seed-data/.env.seed (or DATABASE_URL/MUSIC_DATABASE_URL in apps/search-recommendation-service/.env*).',
   );
 }
 
@@ -122,6 +130,46 @@ function buildSeedRows(rawFeatures: RawMusicFeature[]): MusicFeatureSeedRow[] {
   });
 }
 
+async function invalidateMusicCatalogCache(): Promise<void> {
+  const seedEnv = loadSeedEnvFile();
+  const fallback = loadServiceEnvFallback('search-recommendation-service');
+  const rawHost =
+    seedEnv.env.REDIS_HOST?.trim() ||
+    fallback.REDIS_HOST?.trim() ||
+    process.env.REDIS_HOST?.trim() ||
+    '127.0.0.1';
+  const rawPort =
+    seedEnv.env.REDIS_PORT?.trim() ||
+    fallback.REDIS_PORT?.trim() ||
+    process.env.REDIS_PORT?.trim() ||
+    '6379';
+  const host = resolveHostForRunner(rawHost, 'redis');
+  const port = Number(rawPort) || 6379;
+
+  const redis = new Redis({
+    host,
+    port,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 3000,
+  });
+
+  try {
+    await redis.connect();
+    const version = await redis.incr('music:catalog:version');
+    console.log(
+      `[SUCCESS] Invalidated music catalog cache (music:catalog:version -> ${version})`,
+    );
+  } catch (error) {
+    console.warn(
+      `[WARN] Could not invalidate Redis cache at ${host}:${port}:`,
+      error instanceof Error ? error.message : error,
+    );
+  } finally {
+    redis.disconnect();
+  }
+}
+
 async function main(): Promise<void> {
   const { envFile, databaseUrl } = loadMusicDatabaseUrl();
   console.log(`[INFO] Loaded database configuration from ${envFile}`);
@@ -154,7 +202,8 @@ async function main(): Promise<void> {
       console.log(`[SUCCESS] Inserted ${entities.length} music features`);
     }
 
-    console.log('Seeding done! (Note: cache expires automatically within 5m)');
+    await invalidateMusicCatalogCache();
+    console.log('Seeding done!');
   } finally {
     await dataSource.destroy();
   }

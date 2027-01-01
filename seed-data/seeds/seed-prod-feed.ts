@@ -1,11 +1,15 @@
 import * as fs from 'node:fs';
 import { resolve } from 'node:path';
 import { Client as ElasticClient } from '@elastic/elasticsearch';
-import * as dotenv from 'dotenv';
 import * as mongoose from 'mongoose';
 import Redis from 'ioredis';
 import { Client as PgClient } from 'pg';
 import { loadGeneratedUsers } from './generated-users';
+import {
+  loadSeedEnvFile,
+  loadServiceEnvFallback,
+  resolveHostForRunner,
+} from './seed-env';
 import {
   ModerationAction,
   ModerationLabel,
@@ -20,7 +24,6 @@ import {
   UserIndexMapping,
 } from '../../apps/search-recommendation-service/src/modules/search/user/user.mapping';
 
-const ROOT_DIR = resolve(__dirname, '../..');
 const DATASET_PATH = resolve(__dirname, '../data/prod-feed-moderated.json');
 const MUSIC_DATA_PATH = resolve(__dirname, '../data/music-feature.json');
 
@@ -59,8 +62,14 @@ interface PhobertResultsFile {
   results: PhobertSample[];
 }
 
-const DEFAULT_POST_COUNT = 1400;
+const DEFAULT_POST_COUNT = 1500;
 const DEFAULT_FEED_ITEMS_PER_USER = 50;
+const FEED_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+
+function deterministicUnitRandom(seed: number): number {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 function parseNumericArg(flagName: string, fallback: number): number {
   const prefix = `--${flagName}=`;
@@ -95,63 +104,6 @@ async function deleteRedisKeysByPattern(
   } while (cursor !== '0');
 
   return deleted;
-}
-
-function loadEnvFileMap(filePath: string): Record<string, string> {
-  if (!fs.existsSync(filePath)) {
-    return {};
-  }
-  const content = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
-  return dotenv.parse(content);
-}
-
-function loadServiceEnv(serviceName: string): {
-  env: Record<string, string>;
-  loadedFrom: string[];
-} {
-  const candidates = [
-    resolve(ROOT_DIR, '.env.production.local'),
-    resolve(ROOT_DIR, `apps/${serviceName}/.env`),
-    resolve(ROOT_DIR, `apps/${serviceName}/.env.local`),
-    resolve(ROOT_DIR, `apps/${serviceName}/.env.production.local`),
-  ];
-
-  const merged: Record<string, string> = {};
-  const loadedFrom: string[] = [];
-
-  for (const filePath of candidates) {
-    if (!fs.existsSync(filePath)) {
-      continue;
-    }
-    Object.assign(merged, loadEnvFileMap(filePath));
-    loadedFrom.push(filePath);
-  }
-
-  return { env: merged, loadedFrom };
-}
-
-function resolveHostForRunner(urlOrHost: string, dockerHost: string): string {
-  if (urlOrHost === dockerHost) {
-    return '127.0.0.1';
-  }
-
-  return urlOrHost.replace(
-    /^([a-z][a-z\d+.-]*:\/\/)([^/?#]+)/i,
-    (original: string, scheme: string, authority: string) => {
-      const hostStart = authority.lastIndexOf('@') + 1;
-      const hostAndPort = authority.slice(hostStart);
-      if (
-        hostAndPort !== dockerHost &&
-        !hostAndPort.startsWith(`${dockerHost}:`)
-      ) {
-        return original;
-      }
-
-      const userInfo = authority.slice(0, hostStart);
-      const port = hostAndPort.slice(dockerHost.length);
-      return `${scheme}${userInfo}127.0.0.1${port}`;
-    },
-  );
 }
 
 function connectMongoForRunner(uri: string, dbName: string) {
@@ -216,47 +168,81 @@ async function main() {
     DEFAULT_FEED_ITEMS_PER_USER,
   );
 
-  const contentFeedCfg = loadServiceEnv('content-feed-service');
-  const emotionCfg = loadServiceEnv('emotion-intelligence-service');
-  const userSocialCfg = loadServiceEnv('user-social-service');
-  const searchRecCfg = loadServiceEnv('search-recommendation-service');
+  const seedEnv = loadSeedEnvFile();
+  const hasSeedEnv = (key: string) => Boolean(seedEnv.env[key]?.trim());
 
-  const feedMongoUri = contentFeedCfg.env.MONGODB_URI;
-  const feedPgUrl = contentFeedCfg.env.POSTGRES_URL;
-  const emotionMongoUri = emotionCfg.env.MONGODB_URI;
-  const userSocialPgUrl = userSocialCfg.env.DATABASE_URL;
-  const searchRecPgUrl = searchRecCfg.env.DATABASE_URL;
+  const contentFeedFallback =
+    hasSeedEnv('CONTENT_FEED_MONGODB_URI') &&
+    hasSeedEnv('CONTENT_FEED_POSTGRES_URL') &&
+    hasSeedEnv('REDIS_HOST') &&
+    hasSeedEnv('REDIS_PORT')
+      ? {}
+      : loadServiceEnvFallback('content-feed-service');
+  const emotionFallback = hasSeedEnv('EMOTION_MONGODB_URI')
+    ? {}
+    : loadServiceEnvFallback('emotion-intelligence-service');
+  const userSocialFallback = hasSeedEnv('USER_SOCIAL_DATABASE_URL')
+    ? {}
+    : loadServiceEnvFallback('user-social-service');
+  const searchRecFallback =
+    hasSeedEnv('SEARCH_REC_DATABASE_URL') && hasSeedEnv('ES_NODE')
+      ? {}
+      : loadServiceEnvFallback('search-recommendation-service');
+
+  const feedMongoUri =
+    seedEnv.env.CONTENT_FEED_MONGODB_URI?.trim() ||
+    contentFeedFallback.MONGODB_URI;
+  const feedPgUrl =
+    seedEnv.env.CONTENT_FEED_POSTGRES_URL?.trim() ||
+    contentFeedFallback.POSTGRES_URL;
+  const emotionMongoUri =
+    seedEnv.env.EMOTION_MONGODB_URI?.trim() || emotionFallback.MONGODB_URI;
+  const userSocialPgUrl =
+    seedEnv.env.USER_SOCIAL_DATABASE_URL?.trim() ||
+    userSocialFallback.DATABASE_URL;
+  const searchRecPgUrl =
+    seedEnv.env.SEARCH_REC_DATABASE_URL?.trim() ||
+    searchRecFallback.DATABASE_URL;
   const esNode = resolveHostForRunner(
-    searchRecCfg.env.ES_NODE || process.env.ES_NODE || 'http://127.0.0.1:9200',
+    seedEnv.env.ES_NODE?.trim() ||
+      searchRecFallback.ES_NODE ||
+      process.env.ES_NODE ||
+      'http://127.0.0.1:9200',
     'elasticsearch',
   );
-  const esUser = searchRecCfg.env.ES_USER?.trim();
-  const esPass = searchRecCfg.env.ES_PASS?.trim();
-  const redisCfg = buildRedisConfig(contentFeedCfg.env);
+  const esUser =
+    seedEnv.env.ES_USER?.trim() || searchRecFallback.ES_USER?.trim();
+  const esPass =
+    seedEnv.env.ES_PASS?.trim() || searchRecFallback.ES_PASS?.trim();
+  const redisCfg = buildRedisConfig({
+    ...contentFeedFallback,
+    ...(seedEnv.env.REDIS_HOST ? { REDIS_HOST: seedEnv.env.REDIS_HOST } : {}),
+    ...(seedEnv.env.REDIS_PORT ? { REDIS_PORT: seedEnv.env.REDIS_PORT } : {}),
+  });
 
   if (!feedMongoUri) {
     throw new Error(
-      'Missing MONGODB_URI in apps/content-feed-service (.env.production.local / .env.local / .env)',
+      'Missing CONTENT_FEED_MONGODB_URI in seed-data/.env.seed (or MONGODB_URI in apps/content-feed-service/.env*)',
     );
   }
   if (!feedPgUrl) {
     throw new Error(
-      'Missing POSTGRES_URL in apps/content-feed-service (.env.production.local / .env.local / .env)',
+      'Missing CONTENT_FEED_POSTGRES_URL in seed-data/.env.seed (or POSTGRES_URL in apps/content-feed-service/.env*)',
     );
   }
   if (!emotionMongoUri) {
     throw new Error(
-      'Missing MONGODB_URI in apps/emotion-intelligence-service (.env.production.local / .env.local / .env)',
+      'Missing EMOTION_MONGODB_URI in seed-data/.env.seed (or MONGODB_URI in apps/emotion-intelligence-service/.env*)',
     );
   }
   if (!userSocialPgUrl) {
     throw new Error(
-      'Missing DATABASE_URL in apps/user-social-service (.env.production.local / .env.local / .env)',
+      'Missing USER_SOCIAL_DATABASE_URL in seed-data/.env.seed (or DATABASE_URL in apps/user-social-service/.env*)',
     );
   }
   if (!searchRecPgUrl) {
     throw new Error(
-      'Missing DATABASE_URL in apps/search-recommendation-service (.env.production.local / .env.local / .env)',
+      'Missing SEARCH_REC_DATABASE_URL in seed-data/.env.seed (or DATABASE_URL in apps/search-recommendation-service/.env*)',
     );
   }
 
@@ -265,6 +251,7 @@ async function main() {
   console.log('================================================================');
   console.log('  SEED PRODUCTION DATA (GENERATED USERS)');
   console.log('================================================================');
+  console.log(`Seed env file:       ${seedEnv.path ?? '(fallback to apps/*/.env*)'}`);
   console.log(`Generated users:     ${userIds.length}`);
   console.log(`Posts to seed:       ${numPosts}`);
   console.log(`Feed items / user:   ${feedItemsPerUser}`);
@@ -466,7 +453,20 @@ async function main() {
         neutral: 0.6,
       };
 
-      const postCreatedAt = new Date(now - (numPosts - idx) * 60 * 1000);
+      // Spread posts naturally across the last 14 days (denser in recent days, with deterministic jitter).
+      const recencyProgress = (numPosts - 1 - idx) / Math.max(1, numPosts - 1);
+      const weightedOffsetMs = Math.pow(recencyProgress, 1.65) * FEED_LOOKBACK_MS;
+      const jitterMs =
+        (deterministicUnitRandom(sample.sourceIndex + idx * 17) - 0.5) *
+        8 *
+        60 *
+        60 *
+        1000;
+      const clampedOffsetMs = Math.min(
+        FEED_LOOKBACK_MS,
+        Math.max(5 * 60 * 1000, weightedOffsetMs + jitterMs),
+      );
+      const postCreatedAt = new Date(now - clampedOffsetMs);
       const rank = idx + 1;
       const viralFactor = Math.floor(12000 / Math.pow(rank, 0.42));
       const noise = (idx * 37) % 73;
@@ -537,7 +537,7 @@ async function main() {
           const post = await feedPg.query<{ is_deleted: boolean }>(
             `INSERT INTO posts (
               id, user_id, group_id, feeling, content, media, audience,
-              "mainEmotion", moderation_action, has_warning, needs_mental_support,
+              main_emotion, moderation_action, has_warning, needs_mental_support,
               warning_reason, is_deleted, created_at, updated_at
             ) VALUES (
               $1::uuid, $2::varchar, NULL, $3, $4, '[]'::jsonb, 'PUBLIC',
@@ -546,7 +546,7 @@ async function main() {
             ON CONFLICT (id) DO UPDATE SET
               user_id = EXCLUDED.user_id,
               content = EXCLUDED.content,
-              "mainEmotion" = EXCLUDED."mainEmotion",
+              main_emotion = EXCLUDED.main_emotion,
               moderation_action = EXCLUDED.moderation_action,
               has_warning = EXCLUDED.has_warning,
               needs_mental_support = EXCLUDED.needs_mental_support,
@@ -810,10 +810,8 @@ async function main() {
         startIdx + effectiveFeedItemsPerUser,
       );
 
-      userSnapshots.forEach((snap, rank) => {
-        const itemCreatedAt = new Date(
-          now - (effectiveFeedItemsPerUser - rank) * 60 * 1000,
-        );
+      userSnapshots.forEach((snap) => {
+        const itemCreatedAt = snap.postCreatedAt;
         const realSnapshotId =
           snapshotMap.get(snap.postId)?.toHexString() || snap._id.toHexString();
         feedItemDocs.push({

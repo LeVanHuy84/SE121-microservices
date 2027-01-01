@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getRedisConnectionToken } from '@nestjs-modules/ioredis';
 import { getModelToken } from '@nestjs/mongoose';
@@ -32,7 +33,7 @@ describe('ProactiveInterventionService', () => {
   let getProactiveOptedInUserIds: jest.Mock<
     UserClientService['getProactiveOptedInUserIds']
   >;
-  let mockRabbitmqChannel: any;
+  let mockNotificationClient: any;
   let mockRedisPipeline: {
     hset: jest.Mock<any>;
     expire: jest.Mock<any>;
@@ -45,7 +46,9 @@ describe('ProactiveInterventionService', () => {
       .fn<UserClientService['getProactiveOptedInUserIds']>()
       .mockImplementation(async (ids) => new Set(ids));
     mockRiskStateModel = {
-      findOne: jest.fn<any>(),
+      findOne: jest.fn<any>().mockReturnValue({
+        exec: jest.fn<any>().mockResolvedValue(null),
+      }),
       updateOne: jest.fn<any>().mockReturnValue({
         exec: jest.fn<any>().mockResolvedValue({ acknowledged: true }),
       }),
@@ -81,8 +84,8 @@ describe('ProactiveInterventionService', () => {
       getRelaxingMusicBySignal: jest.fn<any>(),
     } as any;
 
-    mockRabbitmqChannel = {
-      publish: jest.fn<any>().mockResolvedValue(true),
+    mockNotificationClient = {
+      emit: jest.fn<any>().mockReturnValue(of(true)),
     };
 
     mockRedisPipeline = {
@@ -130,8 +133,8 @@ describe('ProactiveInterventionService', () => {
           useValue: { getProactiveOptedInUserIds },
         },
         {
-          provide: 'RABBITMQ_CHANNEL',
-          useValue: mockRabbitmqChannel,
+          provide: 'NOTIFICATION_SERVICE',
+          useValue: mockNotificationClient,
         },
         {
           provide: getRedisConnectionToken(),
@@ -207,8 +210,7 @@ describe('ProactiveInterventionService', () => {
           }),
         }),
       );
-      expect(mockRabbitmqChannel.publish).toHaveBeenCalledWith(
-        'notification',
+      expect(mockNotificationClient.emit).toHaveBeenCalledWith(
         'proactive.intervention',
         result,
       );
@@ -311,7 +313,7 @@ describe('ProactiveInterventionService', () => {
 
       expect(getProactiveOptedInUserIds).toHaveBeenCalledWith(['user1']);
       expect(mockResourceModel.find).not.toHaveBeenCalled();
-      expect(mockRabbitmqChannel.publish).not.toHaveBeenCalled();
+      expect(mockNotificationClient.emit).not.toHaveBeenCalled();
     });
 
     it('should evaluate as CRISIS when chatbot reports HIGH or CRITICAL risk level', async () => {
@@ -338,7 +340,7 @@ describe('ProactiveInterventionService', () => {
       expect(result).toBeDefined();
       expect(result?.riskLevel).toBe(RiskLevel.HIGH_RISK);
       expect(result?.triggers).toContain(TriggerFlag.LONG_TERM_SADNESS);
-      expect(mockRabbitmqChannel.publish).toHaveBeenCalled();
+      expect(mockNotificationClient.emit).toHaveBeenCalled();
     });
 
     it('should default to CRISIS when chatbot reports other/extreme levels', async () => {
@@ -361,7 +363,7 @@ describe('ProactiveInterventionService', () => {
       expect(result).toBeDefined();
       expect(result?.riskLevel).toBe(RiskLevel.CRISIS);
       expect(result?.triggers).toContain(TriggerFlag.SUICIDAL_IDEATION);
-      expect(mockRabbitmqChannel.publish).toHaveBeenCalled();
+      expect(mockNotificationClient.emit).toHaveBeenCalled();
     });
   });
 
@@ -484,7 +486,7 @@ describe('ProactiveInterventionService', () => {
         mockSelectorService,
         { getProactiveOptedInUserIds } as UserClientService,
         undefined, // musicClientService undefined
-        mockRabbitmqChannel,
+        mockNotificationClient,
       );
 
       const result = await serviceWithoutMusic.buildInterventionResponse(
@@ -571,8 +573,8 @@ describe('ProactiveInterventionService', () => {
 
   describe('RabbitMQ Error Handling', () => {
     it('should catch and log rabbitmq publish errors without throwing', async () => {
-      mockRabbitmqChannel.publish.mockRejectedValue(
-        new Error('RabbitMQ connection lost'),
+      mockNotificationClient.emit.mockReturnValue(
+        throwError(() => new Error('RabbitMQ connection lost')),
       );
       mockIntentSafetyMatcher.matchesEmergencyIntent.mockReturnValue(true);
       mockHotlineModel.find.mockReturnValue({

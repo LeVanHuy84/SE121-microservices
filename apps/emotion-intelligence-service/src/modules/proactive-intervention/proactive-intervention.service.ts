@@ -6,8 +6,9 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRedis } from '@nestjs-modules/ioredis';
-import type { ChannelWrapper } from 'amqp-connection-manager';
+import { ClientProxy } from '@nestjs/microservices';
 import Redis from 'ioredis';
+import { lastValueFrom, timeout } from 'rxjs';
 import {
   RiskLevel,
   TriggerFlag,
@@ -60,8 +61,8 @@ export class ProactiveInterventionService {
     private readonly userClientService: UserClientService,
     @Optional() private readonly musicClientService?: MusicClientService,
     @Optional()
-    @Inject('RABBITMQ_CHANNEL')
-    private readonly rabbitmqChannel?: ChannelWrapper,
+    @Inject('NOTIFICATION_SERVICE')
+    private readonly notificationClient?: ClientProxy,
     @Optional() @InjectRedis() private readonly redis?: Redis,
   ) {}
 
@@ -107,6 +108,21 @@ export class ProactiveInterventionService {
       !(await this.isProactiveAllowed(userId))
     ) {
       return null;
+    }
+
+    // Chống spam cho cảnh báo non-crisis (HIGH_RISK); riêng CRISIS luôn ưu tiên gửi ngay để đảm bảo an toàn
+    if (riskLevel !== RiskLevel.CRISIS) {
+      const riskState = await this.riskStateModel
+        .findOne({ userId }, { lastInterventionAt: 1 })
+        .exec();
+      if (
+        this.isSpamCooldownActive(riskLevel, riskState?.lastInterventionAt)
+      ) {
+        this.logger.debug(
+          `Skipping real-time ${riskLevel} intervention for user=${userId} due to active spam cooldown`,
+        );
+        return null;
+      }
     }
 
     const primaryEmotion =
@@ -466,16 +482,16 @@ export class ProactiveInterventionService {
       }
     }
 
-    // 3. Bắn Notification đến RabbitMQ
-    if (this.rabbitmqChannel) {
+    // 3. Bắn Notification đến RabbitMQ queue (NestJS RMQ pattern)
+    if (this.notificationClient) {
       try {
-        await this.rabbitmqChannel.publish(
-          'notification',
-          'proactive.intervention',
-          result,
+        await lastValueFrom(
+          this.notificationClient
+            .emit('proactive.intervention', result)
+            .pipe(timeout(2000)),
         );
         this.logger.log(
-          `Published PROACTIVE_INTERVENTION to RabbitMQ (notification exchange) for user=${userId}`,
+          `Published PROACTIVE_INTERVENTION to RabbitMQ (proactive.intervention) for user=${userId}`,
         );
       } catch (err) {
         this.logger.warn(

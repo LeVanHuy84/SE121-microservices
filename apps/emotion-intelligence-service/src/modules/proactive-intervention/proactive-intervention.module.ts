@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ClientsModule, Transport } from '@nestjs/microservices';
 import { IntentSafetyMatcher } from './intent-safety.matcher';
 import { ProactiveInterventionService } from './proactive-intervention.service';
 import { InterventionSelectorService } from './intervention-selector.service';
 import { ProactiveCron } from './proactive.cron';
 import { MusicClientModule } from '../client/music/music-client.module';
 import { UserClientModule } from '../client/user/user-client.module';
-import { RabbitmqModule } from '@repo/common';
 
 import { MongooseModule } from '@nestjs/mongoose';
 import {
@@ -38,13 +39,34 @@ import { ProactiveInterventionController } from './proactive-intervention.contro
     ]),
     MusicClientModule,
     UserClientModule,
-    RabbitmqModule.register({
-      urls: [process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672'],
-      exchanges: [
-        { name: 'notification', type: 'topic' },
-        { name: 'broadcast', type: 'fanout' },
-      ],
-    }),
+    ClientsModule.registerAsync([
+      {
+        name: 'NOTIFICATION_SERVICE',
+        imports: [ConfigModule],
+        inject: [ConfigService],
+        useFactory: (config: ConfigService) => {
+          const explicitUrl = config.get<string>('RABBITMQ_URL');
+          const user = config.get<string>('RABBITMQ_USER') || 'guest';
+          const pass = config.get<string>('RABBITMQ_PASS') || 'guest';
+          const host = config.get<string>('RABBITMQ_HOST') || 'localhost';
+          const port = config.get<string>('RABBITMQ_PORT') || '5672';
+          const queue =
+            config.get<string>('RABBITMQ_QUEUE') || 'create_notification_queue';
+          const url = explicitUrl || `amqp://${user}:${pass}@${host}:${port}`;
+
+          return {
+            transport: Transport.RMQ,
+            options: {
+              urls: [url],
+              queue,
+              queueOptions: {
+                durable: true,
+              },
+            },
+          };
+        },
+      },
+    ]),
   ],
   providers: [
     IntentSafetyMatcher,

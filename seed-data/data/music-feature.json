@@ -63,15 +63,6 @@
     "arousal": 0.36297215383353176
   },
   {
-    "url": "https://cdn.pixabay.com/audio/2025/12/30/audio_6477e71e4c.mp3",
-    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
-    "title": "",
-    "artist": "",
-    "genre": "lofi",
-    "valence": 0.39425235469187664,
-    "arousal": 0.4162682305194806
-  },
-  {
     "url": "https://cdn.pixabay.com/audio/2025/12/30/audio_97e5dca380.mp3",
     "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
     "title": "Coffee Lofi - Lofi Music Chill Ambient",
@@ -109,7 +100,7 @@
   },
   {
     "url": "https://cdn.pixabay.com/audio/2026/03/04/audio_519f90a870.mp3",
-    "coverUrl": "https://pixabay.com/apple-touch-icon.png",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/04/03/16-32-35-657_200x200.jpg",
     "title": "Lofi Chill Music",
     "artist": "MusicForPeople",
     "genre": "lofi",
@@ -180,21 +171,300 @@
     "arousal": 0.32754581085391715
   },
   {
-    "url": "https://a01.nct.vn/Believe_Audio135/MotivationMusicInspirational-AmbientRelax-8069751.mp3?st=_GmnXMTp-6qDLiBzLOKUgQ&e=1777118525&a=6&p=0&r=e4c35f9c3ae3ab1050a6aebfa6607f77",
-    "coverUrl": "https://image-cdn.nct.vn/song/2022/10/16/5/e/5/8/1665917074535_300.jpg",
-    "title": "Healing music sound",
-    "artist": "Ambient Relax",
-    "genre": "lofi",
-    "valence": 0.38621559117965387,
-    "arousal": 0.42018489583333335
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cloud%20Dancer.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/04/03/16-32-35-657_200x200.jpg",
+    "title": "Cloud Dancer",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.84,
+    "arousal": 0.78
   },
   {
-    "url": "https://stream.nct.vn/Believe_Audio135/MusicForFocusMeditationMusic-AmbientRelax-8069753.mp3?st=VKlBwvO8lFuFHLQ9F9ZHoQ&e=1777118525&a=6&p=0&r=8cdd144fac74b2f025e2b4b2ed05c6c1",
-    "coverUrl": "https://image-cdn.nct.vn/song/2022/10/16/5/e/5/8/1665917074535_300.jpg",
-    "title": "Music For Focus Meditation Music",
-    "artist": "Ambient Relax",
-    "genre": "lofi",
-    "valence": 0.39151481874946975,
-    "arousal": 0.4422138988095237
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Paradise_Found.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/02/10/07-52-21-275_200x200.png",
+    "title": "Paradise Found",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.88,
+    "arousal": 0.68
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Boogie%20Party.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/06/18-23-30-894_200x200.jpg",
+    "title": "Boogie Party",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.86,
+    "arousal": 0.82
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Space%20Jazz.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/05/08-58-36-18_200x200.png",
+    "title": "Space Jazz",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.71,
+    "arousal": 0.56
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Goblin_Tinker_Soldier_Spy.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/10/07-22-28-71_200x200.png",
+    "title": "Goblin Tinker Soldier Spy",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.74,
+    "arousal": 0.64
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/I%20Got%20a%20Stick%20Arr%20Bryan%20Teoh.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-44-37-336_200x200.png",
+    "title": "I Got a Stick Arr Bryan Teoh",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.82,
+    "arousal": 0.75
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Adventures%20in%20Adventureland.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/09/10/02-21-15-628_200x200.jpg",
+    "title": "Adventures in Adventureland",
+    "artist": "Kevin MacLeod",
+    "genre": "pop",
+    "valence": 0.89,
+    "arousal": 0.8
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Brain%20Dance.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
+    "title": "Brain Dance",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.68,
+    "arousal": 0.82
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ethernight%20Club.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
+    "title": "Ethernight Club",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.54,
+    "arousal": 0.76
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Gothamlicious.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/01/06/10-43-46-417_200x200.png",
+    "title": "Gothamlicious",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.32,
+    "arousal": 0.79
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Equatorial%20Complex.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/22/14-46-49-571_200x200.png",
+    "title": "Equatorial Complex",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.64,
+    "arousal": 0.38
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/SCP-x3x.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/02/10/07-52-21-275_200x200.png",
+    "title": "SCP-x3x (I am Not OK)",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.16,
+    "arousal": 0.66
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/SCP-x1x.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/22/14-44-44-274_200x200.png",
+    "title": "SCP-x1x (Gateway to Hell)",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.14,
+    "arousal": 0.74
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Stay%20the%20Course.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/03/06/17-33-28-849_200x200.jpg",
+    "title": "Stay the Course",
+    "artist": "Kevin MacLeod",
+    "genre": "edm",
+    "valence": 0.38,
+    "arousal": 0.52
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Morning.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/28/17-52-37-733_200x200.png",
+    "title": "Morning",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.76,
+    "arousal": 0.24
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Evening.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/02/14/19-38-46-901_200x200.png",
+    "title": "Evening",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.66,
+    "arousal": 0.28
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Immersed.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/26/16-38-59-705_200x200.png",
+    "title": "Immersed",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.34,
+    "arousal": 0.22
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bittersweet.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/28/17-52-37-733_200x200.png",
+    "title": "Bittersweet",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.26,
+    "arousal": 0.26
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Heavy%20Heart.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/22/14-46-42-686_200x200.png",
+    "title": "Heavy Heart",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.18,
+    "arousal": 0.28
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Man%20Down.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/04/03/16-32-35-657_200x200.jpg",
+    "title": "Man Down",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.15,
+    "arousal": 0.32
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/SCP-x6x.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/02/10/07-52-21-275_200x200.png",
+    "title": "SCP-x6x (Hopes)",
+    "artist": "Kevin MacLeod",
+    "genre": "acoustic",
+    "valence": 0.22,
+    "arousal": 0.2
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Burn%20The%20World%20Waltz%20.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/06/18-23-30-894_200x200.jpg",
+    "title": "Burn The World Waltz",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.24,
+    "arousal": 0.9
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Feral%20Angel%20Waltz%20.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/05/08-58-36-18_200x200.png",
+    "title": "Feral Angel Waltz",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.28,
+    "arousal": 0.86
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Big%20Drumming.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/10/07-22-28-71_200x200.png",
+    "title": "Big Drumming",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.42,
+    "arousal": 0.88
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dentaneosuchus%20Hunt.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-44-37-336_200x200.png",
+    "title": "Dentaneosuchus Hunt",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.35,
+    "arousal": 0.81
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sauropod%20Spotting.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/09/10/02-21-15-628_200x200.jpg",
+    "title": "Sauropod Spotting",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.58,
+    "arousal": 0.74
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cretaceous%20Dawn.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
+    "title": "Cretaceous Dawn",
+    "artist": "Kevin MacLeod",
+    "genre": "rock",
+    "valence": 0.48,
+    "arousal": 0.7
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Ice%20Giants.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/30/09-56-00-656_200x200.png",
+    "title": "The Ice Giants",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.29,
+    "arousal": 0.72
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Crusade%20-%20Heavy%20Industry.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/01/06/10-43-46-417_200x200.png",
+    "title": "Crusade - Heavy Industry",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.21,
+    "arousal": 0.78
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Magic%20Escape%20Room.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/22/14-46-49-571_200x200.png",
+    "title": "Magic Escape Room",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.65,
+    "arousal": 0.66
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/SCP-x7x.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2026/03/06/18-23-30-894_200x200.jpg",
+    "title": "SCP-x7x (6th Floor)",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.19,
+    "arousal": 0.46
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/SCP-x5x.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/12/22/14-44-44-274_200x200.png",
+    "title": "SCP-x5x (Outer Thoughts)",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.23,
+    "arousal": 0.36
+  },
+  {
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sergio%27s%20Magic%20Dustbin.mp3",
+    "coverUrl": "https://cdn.pixabay.com/audio/2025/03/06/17-33-28-849_200x200.jpg",
+    "title": "Sergio's Magic Dustbin",
+    "artist": "Kevin MacLeod",
+    "genre": "other",
+    "valence": 0.83,
+    "arousal": 0.84
   }
 ]
