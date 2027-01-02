@@ -468,8 +468,13 @@ class RespondCommand:
             )
 
         generated_proposals = reply_proposals[:3]
-        pending_actions.extend(generated_proposals)
-        pending_actions = pending_actions[:3]
+        # Prioritize proposals and cards over navigation hints so they aren't dropped by [:3]
+        nav_actions = [
+            a
+            for a in pending_actions
+            if getattr(a, "type", None) not in ("show_card", "propose_action")
+        ]
+        pending_actions = (generated_proposals + generated_cards + nav_actions)[:3]
 
         reply_content = self._sanitize_assistant_reply(cleaned_reply)
         if not turn.final_contexts:
@@ -674,7 +679,11 @@ class RespondCommand:
         )
         if isinstance(messages_or_prompt, list):
             try:
-                from langchain_core.messages import AIMessage, ToolMessage
+                from langchain_core.messages import (
+                    AIMessage,
+                    SystemMessage,
+                    ToolMessage,
+                )
             except ImportError:
                 return augmented_prompt, cards, tool_results
 
@@ -696,6 +705,16 @@ class RespondCommand:
                 followup_messages.append(
                     ToolMessage(content=res_content, tool_call_id=tc_id)
                 )
+            followup_messages.append(
+                SystemMessage(
+                    content=(
+                        "CHỈ ĐỊNH TỔNG HỢP: Chỉ trả lời dựa trên dữ liệu thực tế trong các ToolMessage ở trên. "
+                        "Không tự suy diễn tên, số lượng hay trạng thái ngoài dữ liệu trả về. "
+                        "Nếu danh sách rỗng thì nói rõ không có dữ liệu; nếu công cụ báo lỗi thì nói rõ chưa thể kiểm tra. "
+                        "Không lấy độ dài một trang (limit) làm tổng số khi không có trường total."
+                    )
+                )
+            )
             return followup_messages, cards, tool_results
         return augmented_prompt, cards, tool_results
 

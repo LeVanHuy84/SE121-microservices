@@ -41,6 +41,47 @@ class MicroserviceToolHandlers:
     # ==========================================================================
     # Social Domain Handlers
     # ==========================================================================
+    @staticmethod
+    def _extract_total(res: Any, items: list[Any]) -> int | None:
+        if isinstance(res, dict):
+            if res.get("total") is not None:
+                return res["total"]
+            if res.get("hasNextPage") is True:
+                return None
+        return len(items)
+
+    async def _hydrate_user_profiles(
+        self, items: list[Any], limit: int, ctx: ToolExecutionContext
+    ) -> list[dict[str, Any]]:
+        profile_keys = (
+            "id",
+            "username",
+            "name",
+            "firstName",
+            "lastName",
+            "displayName",
+            "fullName",
+            "avatarUrl",
+        )
+
+        async def load_profile(item: Any) -> dict[str, Any]:
+            if isinstance(item, str):
+                profile = await self.http_client.get(
+                    f"/users/{item}", auth_token=ctx.auth_token
+                )
+                return (
+                    profile
+                    if isinstance(profile, dict) and "_error" not in profile
+                    else {"id": item}
+                )
+            return item if isinstance(item, dict) else {}
+
+        profiles = await asyncio.gather(*(load_profile(item) for item in items[:limit]))
+        return [
+            {key: profile[key] for key in profile_keys if key in profile}
+            for profile in profiles
+        ]
+
     async def get_my_friends(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
@@ -65,35 +106,7 @@ class MicroserviceToolHandlers:
                 "Không thể đọc danh sách bạn bè lúc này.",
             )
 
-        async def load_friend(item: Any) -> dict[str, Any]:
-            if isinstance(item, str):
-                profile = await self.http_client.get(
-                    f"/users/{item}", auth_token=ctx.auth_token
-                )
-                return (
-                    profile
-                    if isinstance(profile, dict) and "_error" not in profile
-                    else {}
-                )
-            return item if isinstance(item, dict) else {}
-
-        profiles = await asyncio.gather(*(load_friend(item) for item in items[:limit]))
-        friends = [
-            {
-                key: profile[key]
-                for key in (
-                    "id",
-                    "name",
-                    "firstName",
-                    "lastName",
-                    "displayName",
-                    "fullName",
-                    "avatarUrl",
-                )
-                if key in profile
-            }
-            for profile in profiles
-        ]
+        friends = await self._hydrate_user_profiles(items, limit, ctx)
         return {
             "total": page.get(
                 "total",
@@ -122,7 +135,7 @@ class MicroserviceToolHandlers:
             )
         if isinstance(res, dict):
             users = res.get("data") or res.get("users") or []
-            return {"total": len(users), "users": users[:3]}
+            return {"total": self._extract_total(res, users), "users": users[:3]}
         if isinstance(res, list):
             return {"total": len(res), "users": res[:3]}
         return res
@@ -142,6 +155,15 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy danh sách lời mời kết bạn lúc này.",
             )
+        if isinstance(res, dict) and isinstance(res.get("data"), list):
+            items = res["data"]
+            if items and isinstance(items[0], str):
+                hydrated = await self._hydrate_user_profiles(items, limit, ctx)
+                return {
+                    "total": self._extract_total(res, items),
+                    "data": hydrated,
+                    "hasNextPage": bool(res.get("hasNextPage")) or len(items) > limit,
+                }
         return res
 
     async def get_friend_recommendations(
@@ -335,10 +357,9 @@ class MicroserviceToolHandlers:
     async def get_my_emotion_summary(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        days = args.get("days", 7)
+        del args
         res = await self.http_client.get(
             "/emotions/summary",
-            params={"days": days},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
@@ -398,10 +419,9 @@ class MicroserviceToolHandlers:
     async def get_mindfulness_exercises(
         self, args: dict[str, Any], ctx: ToolExecutionContext
     ) -> Any:
-        emotion = args.get("emotion_type", "căng thẳng")
+        emotion = args.get("emotion_type")
         res = await self.http_client.get(
             "/emotions/insights",
-            params={"emotion": emotion},
             auth_token=ctx.auth_token,
         )
         if isinstance(res, dict) and "_error" in res:
@@ -409,6 +429,29 @@ class MicroserviceToolHandlers:
                 "get_mindfulness_exercises",
                 res,
                 "Không thể lấy bài tập thư giãn lúc này.",
+            )
+        if isinstance(res, dict) and emotion and "requestedEmotion" not in res:
+            return {**res, "requestedEmotion": emotion}
+        return res
+
+    async def get_my_intervention_history(
+        self, args: dict[str, Any], ctx: ToolExecutionContext
+    ) -> Any:
+        raw_limit = args.get("limit", 10)
+        try:
+            limit = max(1, min(int(raw_limit), 20))
+        except (TypeError, ValueError):
+            limit = 10
+        res = await self.http_client.get(
+            "/emotions/interventions/history",
+            params={"limit": limit},
+            auth_token=ctx.auth_token,
+        )
+        if isinstance(res, dict) and "_error" in res:
+            return self._error_result(
+                "get_my_intervention_history",
+                res,
+                "Không thể lấy lịch sử cảnh báo và hỗ trợ tâm lý lúc này.",
             )
         return res
 
@@ -495,7 +538,7 @@ class MicroserviceToolHandlers:
             if isinstance(res, dict)
             else (res if isinstance(res, list) else [])
         )
-        return {"total": len(items), "posts": items[:5]}
+        return {"total": self._extract_total(res, items), "posts": items[:5]}
 
     async def get_my_posts_overview(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -517,7 +560,7 @@ class MicroserviceToolHandlers:
             if isinstance(res, dict)
             else (res if isinstance(res, list) else [])
         )
-        return {"total": len(items), "posts": items[:limit]}
+        return {"total": self._extract_total(res, items), "posts": items[:limit]}
 
     async def get_post_comments_summary(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -610,7 +653,17 @@ class MicroserviceToolHandlers:
             if isinstance(res, dict)
             else (res if isinstance(res, list) else [])
         )
-        return {"total": len(items), "notifications": items[:limit]}
+        unread_items = [
+            n
+            for n in items
+            if not isinstance(n, dict) or n.get("isRead") is not True
+        ]
+        return {
+            "total": None
+            if (isinstance(res, dict) and res.get("hasNextPage") is True)
+            else len(unread_items),
+            "notifications": unread_items[:limit],
+        }
 
     async def get_unread_messages_summary(
         self, args: dict[str, Any], ctx: ToolExecutionContext
@@ -666,6 +719,20 @@ class MicroserviceToolHandlers:
                 res,
                 "Không thể lấy cài đặt quyền riêng tư vào lúc này.",
             )
+        if isinstance(res, dict):
+            privacy_keys = (
+                "privacy",
+                "privacySettings",
+                "profileVisibility",
+                "allowFriendRequestsFrom",
+                "showOnlineStatus",
+                "isPrivate",
+                "proactiveInterventionOptIn",
+                "aiPolicy",
+            )
+            projected = {k: res[k] for k in privacy_keys if k in res}
+            if projected:
+                return projected
         return res
 
 
@@ -693,6 +760,9 @@ def register_production_handlers(
         "get_my_emotion_summary", handlers.get_my_emotion_summary
     )
     dispatcher.register_handler("get_my_emotion_trends", handlers.get_my_emotion_trends)
+    dispatcher.register_handler(
+        "get_my_intervention_history", handlers.get_my_intervention_history
+    )
     dispatcher.register_handler(
         "get_recommended_music_for_mood", handlers.get_recommended_music_for_mood
     )

@@ -226,16 +226,10 @@ GET_MY_EMOTION_SUMMARY = ToolDefinition(
     name="get_my_emotion_summary",
     domain="emotions",
     target_service="emotion-intelligence-service",
-    description="Lấy tóm tắt và phân tích cảm xúc gần đây (7 ngày qua) của người dùng hiện tại.",
+    description="Lấy tóm tắt và phân tích cảm xúc gần đây của người dùng hiện tại.",
     parameters={
         "type": "object",
-        "properties": {
-            "days": {
-                "type": "integer",
-                "description": "Số ngày cần tổng hợp dữ liệu (mặc định 7)",
-                "default": 7,
-            }
-        },
+        "properties": {},
         "required": [],
     },
 )
@@ -282,13 +276,32 @@ GET_MINDFULNESS_EXERCISES = ToolDefinition(
     domain="emotions",
     target_service="emotion-intelligence-service",
     policy_scope="public",
-    description="Gợi ý các bài tập thở, thư giãn tâm trí hoặc bài tập chánh niệm phù hợp với trạng thái cảm xúc.",
+    description="Lấy các gợi ý và thông tin chi tiết về cảm xúc, bài tập thư giãn tâm trí hoặc chăm sóc tinh thần của người dùng.",
     parameters={
         "type": "object",
         "properties": {
             "emotion_type": {
                 "type": "string",
                 "description": "Trạng thái cảm xúc hiện tại (ví dụ: căng thẳng, lo âu, mệt mỏi, áp lực)",
+            }
+        },
+        "required": [],
+    },
+)
+
+GET_MY_INTERVENTION_HISTORY = ToolDefinition(
+    name="get_my_intervention_history",
+    domain="emotions",
+    target_service="emotion-intelligence-service",
+    policy_scope="personal",
+    description="Lấy lịch sử các cảnh báo rủi ro và gợi ý can thiệp hỗ trợ tâm lý chủ động gần đây của người dùng hiện tại.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "limit": {
+                "type": "integer",
+                "description": "Số lượng bản ghi tối đa cần lấy (mặc định 10, tối đa 20)",
+                "default": 10,
             }
         },
         "required": [],
@@ -456,6 +469,7 @@ ALL_TOOLS: dict[str, ToolDefinition] = {
     # Emotions & Music
     GET_MY_EMOTION_SUMMARY.name: GET_MY_EMOTION_SUMMARY,
     GET_MY_EMOTION_TRENDS.name: GET_MY_EMOTION_TRENDS,
+    GET_MY_INTERVENTION_HISTORY.name: GET_MY_INTERVENTION_HISTORY,
     GET_RECOMMENDED_MUSIC_FOR_MOOD.name: GET_RECOMMENDED_MUSIC_FOR_MOOD,
     GET_MINDFULNESS_EXERCISES.name: GET_MINDFULNESS_EXERCISES,
     # Content
@@ -488,6 +502,7 @@ DOMAIN_TOOLS: dict[str, list[ToolDefinition]] = {
     "emotions": [
         GET_MY_EMOTION_SUMMARY,
         GET_MY_EMOTION_TRENDS,
+        GET_MY_INTERVENTION_HISTORY,
         GET_RECOMMENDED_MUSIC_FOR_MOOD,
         GET_MINDFULNESS_EXERCISES,
     ],

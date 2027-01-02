@@ -291,13 +291,15 @@ def extract_cards(
         ):
             group_list = []
             if isinstance(data, dict):
-                group_list = (
-                    data.get("groups")
-                    or data.get("recommendations")
-                    or data.get("invitations")
-                    or data.get("data")
-                    or [data]
+                raw_groups = next(
+                    (
+                        data[k]
+                        for k in ("groups", "recommendations", "invitations", "data")
+                        if k in data and isinstance(data[k], list)
+                    ),
+                    None,
                 )
+                group_list = raw_groups if raw_groups is not None else [data]
             elif isinstance(data, list):
                 group_list = data
             for raw_g in group_list[:2]:
@@ -348,16 +350,19 @@ def extract_cards(
         elif name == "get_recommended_music_for_mood":
             track_list = []
             if isinstance(data, dict):
-                track_list = (
-                    data.get("tracks")
-                    or data.get("data")
-                    or data.get("recommendations")
-                    or [data]
+                raw_tracks = next(
+                    (
+                        data[k]
+                        for k in ("tracks", "data", "recommendations")
+                        if k in data and isinstance(data[k], list)
+                    ),
+                    None,
                 )
+                track_list = raw_tracks if raw_tracks is not None else [data]
             elif isinstance(data, list):
                 track_list = data
             for t in track_list[:2]:
-                if isinstance(t, dict):
+                if isinstance(t, dict) and (t.get("id") or t.get("title") or t.get("name")):
                     t_title = t.get("title") or t.get("name") or "Bài hát thư giãn"
                     t_artist = t.get("artist") or "Nghệ sĩ Sentimeta"
                     cover_obj = t.get("coverImage")
@@ -400,7 +405,15 @@ def extract_cards(
         ):
             post_list = []
             if isinstance(data, dict):
-                post_list = data.get("posts") or data.get("data") or [data]
+                raw_posts = next(
+                    (
+                        data[k]
+                        for k in ("posts", "savedPosts", "data")
+                        if k in data and isinstance(data[k], list)
+                    ),
+                    None,
+                )
+                post_list = raw_posts if raw_posts is not None else [data]
             elif isinstance(data, list):
                 post_list = data
             for raw_p in post_list[:2]:
@@ -447,6 +460,7 @@ def extract_cards(
         elif name in ("get_my_emotion_summary", "get_my_emotion_trends"):
             if isinstance(data, dict):
                 dominant = data.get("dominantEmotion") or data.get("topEmotion")
+                trend = data.get("trend")
                 if dominant:
                     cards.append(
                         ShowCardAction(
@@ -457,6 +471,25 @@ def extract_cards(
                                 subtitle="Báo cáo phân tích cảm xúc cá nhân gần đây",
                                 actionUrl="/emotions",
                                 actionLabel="Xem phân tích cảm xúc",
+                                metadata=data,
+                            ),
+                        )
+                    )
+                elif name == "get_my_emotion_trends" and (
+                    trend is not None
+                    or data.get("current") is not None
+                    or data.get("data")
+                ):
+                    trend_label = str(trend or "stable")
+                    cards.append(
+                        ShowCardAction(
+                            label="Xem xu hướng",
+                            payload=CardPayload(
+                                cardType="emotion",
+                                title=f"Xu hướng cảm xúc: {trend_label}",
+                                subtitle="Báo cáo biến động cảm xúc theo thời gian",
+                                actionUrl="/emotions",
+                                actionLabel="Xem xu hướng cảm xúc",
                                 metadata=data,
                             ),
                         )

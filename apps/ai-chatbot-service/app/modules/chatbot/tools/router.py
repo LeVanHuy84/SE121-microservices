@@ -47,6 +47,11 @@ _MENTAL_HEALTH_TOOL_CUES: tuple[str, ...] = (
     "cam xuc 7 ngay",
     "emotion summary",
     "emotion trend",
+    "can thiep",
+    "canh bao",
+    "lich su canh bao",
+    "lich su can thiep",
+    "ho tro tam ly",
 )
 
 GLOBAL_TOOLS: list[ToolDefinition] = [
@@ -226,6 +231,13 @@ class ToolRouter:
                 "get_post_comments_summary": (" binh luan ", " comment "),
                 "get_my_saved_posts": (" da luu ", " luu lai "),
                 "get_unread_messages_summary": (" tin nhan ", " chua doc "),
+                "get_my_intervention_history": (
+                    " canh bao ",
+                    " can thiep ",
+                    " lich su canh bao ",
+                    " lich su can thiep ",
+                    " ho tro tam ly ",
+                ),
             }
             prioritized: list[ToolDefinition] = []
             rest: list[ToolDefinition] = []
@@ -266,9 +278,9 @@ class ToolRouter:
         if not tier1_tools and not tier2_tools:
             _take(_filter_allowed(list(DEFAULT_ESSENTIAL_TOOLS)), read_budget)
         else:
-            # Structured quota: 2 surface + 3 intent + 1 global
-            _take(tier2_allowed, SURFACE_SLOT_QUOTA)
+            # Structured quota: prioritize 3 intent + 2 surface + 1 global
             _take(tier1_allowed, INTENT_SLOT_QUOTA)
+            _take(tier2_allowed, SURFACE_SLOT_QUOTA)
             _take(global_allowed, GLOBAL_SLOT_QUOTA)
             # Spill remaining budget to intent -> surface -> global
             if len(selected) < read_budget:

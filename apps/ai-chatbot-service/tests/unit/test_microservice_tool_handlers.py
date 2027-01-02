@@ -126,6 +126,7 @@ class MicroserviceToolHandlersTests(unittest.IsolatedAsyncioTestCase):
     async def test_emotion_and_music_handlers(self) -> None:
         self.http.get.return_value = {"dominant": "calm"}
         self.assertEqual(await self.handlers.get_my_emotion_summary({"days": 7}, _make_ctx()), {"dominant": "calm"})
+        self.assertNotIn("params", self.http.get.call_args_list[-1].kwargs)
         self.assertEqual(await self.handlers.get_my_emotion_trends({"period": "month"}, _make_ctx()), {"dominant": "calm"})
         self.assertEqual(
             self.http.get.call_args_list[-1].kwargs["params"],
@@ -133,13 +134,29 @@ class MicroserviceToolHandlersTests(unittest.IsolatedAsyncioTestCase):
         )
         music = await self.handlers.get_recommended_music_for_mood({"mood": "buồn"}, _make_ctx())
         self.assertEqual(music["requestedMood"], "buồn")
-        self.assertEqual(await self.handlers.get_mindfulness_exercises({"emotion_type": "lo âu"}, _make_ctx()), {"dominant": "calm"})
+        mindfulness = await self.handlers.get_mindfulness_exercises({"emotion_type": "lo âu"}, _make_ctx())
+        self.assertEqual(mindfulness["dominant"], "calm")
+        self.assertEqual(mindfulness["requestedEmotion"], "lo âu")
+        self.assertNotIn("params", self.http.get.call_args_list[-1].kwargs)
+
+        self.http.get.return_value = [{"id": "i1", "riskLevel": "HIGH_RISK"}]
+        history = await self.handlers.get_my_intervention_history({"limit": 99}, _make_ctx())
+        self.assertEqual(history, [{"id": "i1", "riskLevel": "HIGH_RISK"}])
+        self.assertEqual(
+            self.http.get.call_args_list[-1].args[0],
+            "/emotions/interventions/history",
+        )
+        self.assertEqual(
+            self.http.get.call_args_list[-1].kwargs["params"],
+            {"limit": 20},
+        )
 
         self.http.get.return_value = {"_error": "timeout"}
         self.assertEqual((await self.handlers.get_my_emotion_summary({}, _make_ctx()))["_error"], "timeout")
         self.assertEqual((await self.handlers.get_my_emotion_trends({}, _make_ctx()))["_error"], "timeout")
         self.assertEqual((await self.handlers.get_recommended_music_for_mood({}, _make_ctx()))["_error"], "timeout")
         self.assertEqual((await self.handlers.get_mindfulness_exercises({}, _make_ctx()))["_error"], "timeout")
+        self.assertEqual((await self.handlers.get_my_intervention_history({}, _make_ctx()))["_error"], "timeout")
 
     async def test_content_and_feed_handlers(self) -> None:
         long_text = "x" * 150
@@ -225,4 +242,4 @@ class MicroserviceToolHandlersTests(unittest.IsolatedAsyncioTestCase):
 
         dispatcher = MagicMock()
         register_production_handlers(dispatcher, http_client=self.http)
-        self.assertEqual(dispatcher.register_handler.call_count, 22)
+        self.assertEqual(dispatcher.register_handler.call_count, 23)

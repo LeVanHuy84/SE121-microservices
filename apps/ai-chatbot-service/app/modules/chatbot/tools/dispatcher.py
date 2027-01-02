@@ -143,7 +143,15 @@ class ToolDispatcher:
                 error=f"Công cụ '{tool_name}' tạm thời chưa được kết nối dịch vụ.",
             )
 
-        timeout = timeout_seconds or self.default_timeout_seconds
+        per_tool_timeout = {
+            "get_my_friends": 4.5,
+            "get_my_friend_requests": 4.5,
+        }
+        timeout = (
+            timeout_seconds
+            or per_tool_timeout.get(tool_name)
+            or self.default_timeout_seconds
+        )
         try:
             raw_result = await asyncio.wait_for(handler(args, context), timeout=timeout)
             sanitized = sanitize_tool_output(raw_result)
@@ -397,8 +405,12 @@ class ToolDispatcher:
         self.register_handler("get_my_groups", stub_my_groups)
         self.register_handler("get_group_invitations", stub_group_invitations)
         self.register_handler("get_group_recommendations", stub_group_recommendations)
+        async def stub_intervention_history(args, ctx):
+            return {"items": [], "total": 0}
+
         self.register_handler("get_my_emotion_summary", stub_emotion_summary)
         self.register_handler("get_my_emotion_trends", stub_emotion_trends)
+        self.register_handler("get_my_intervention_history", stub_intervention_history)
         self.register_handler("get_recommended_music_for_mood", stub_recommended_music)
         self.register_handler("get_mindfulness_exercises", stub_mindfulness_exercises)
         self.register_handler("get_my_posts_overview", stub_my_posts_overview)

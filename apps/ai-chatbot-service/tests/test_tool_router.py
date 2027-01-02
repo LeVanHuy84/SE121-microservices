@@ -9,13 +9,14 @@ from app.modules.chatbot.tools.router import (
 
 
 class ToolCatalogAndRouterTest(unittest.TestCase):
-    def test_catalog_contains_all_22_tools(self):
-        self.assertEqual(len(ALL_TOOLS), 22)
+    def test_catalog_contains_all_23_tools(self):
+        self.assertEqual(len(ALL_TOOLS), 23)
         expected_domains = {"social", "groups", "emotions", "content", "account"}
         self.assertEqual(set(DOMAIN_TOOLS.keys()), expected_domains)
         self.assertIn("get_my_friends", ALL_TOOLS)
         self.assertIn("search_users", ALL_TOOLS)
         self.assertIn("get_trending_posts", ALL_TOOLS)
+        self.assertIn("get_my_intervention_history", ALL_TOOLS)
 
         for name, tool in ALL_TOOLS.items():
             self.assertEqual(tool.name, name)

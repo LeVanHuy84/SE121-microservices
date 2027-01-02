@@ -237,6 +237,31 @@ class PromptBuilder:
         )
         return "\n".join(lines)
 
+    def _build_proactive_context_lines(self, snapshot) -> str:
+        """Format proactive intervention context and suggested action from longitudinal snapshot."""
+        if snapshot is None:
+            return ""
+
+        action_hints = {
+            "CRISIS_HOTLINE": "Sẵn sàng cung cấp đường dây nóng hỗ trợ khẩn cấp (1900 599 830, 111, 115) nếu người dùng đang bế tắc hoặc mất an toàn.",
+            "MEDICAL_DOCUMENT": "Khi phù hợp, nhẹ nhàng khuyến khích người dùng tìm hiểu tài liệu chuyên môn hoặc trao đổi với chuyên gia tâm lý.",
+            "PLAYLIST_AND_TIPS": "Khi phù hợp, có thể gợi ý nghe nhạc thư giãn hoặc một mẹo chăm sóc bản thân nhẹ nhàng.",
+            "TRIGGER_PROACTIVE_CHECKIN": "Chủ động hỏi thăm nhẹ nhàng, không tạo áp lực.",
+            "CHATBOT_COMPANION": "Duy trì sự lắng nghe đồng hành, ấm áp và kiên nhẫn.",
+        }
+
+        lines: list[str] = []
+        prompt_ctx = str(getattr(snapshot, "chatbot_prompt_context", None) or "").strip()
+        if prompt_ctx:
+            lines.append(f"- Ngữ cảnh can thiệp gần nhất (nội bộ, không nhắc lại nguyên văn): {prompt_ctx}")
+
+        suggested_action = str(getattr(snapshot, "suggested_action", None) or "NO_ACTION").strip().upper()
+        hint = action_hints.get(suggested_action)
+        if hint:
+            lines.append(f"- Gợi ý hành động ({suggested_action}): {hint}")
+
+        return "\n".join(lines)
+
     def _build_emotion_tone_directive(
         self,
         snapshot,
@@ -259,21 +284,48 @@ class PromptBuilder:
         ):
             return ""
 
-        if not has_chat_distress:
-            return ""
-
-        has_negative_emotion = snapshot is not None and (
-            snapshot.primary_emotion or ""
-        ).lower() in {"sadness", "fear", "anger", "disgust"}
-        persistent_distress = (
-            bool(getattr(snapshot, "persistent_distress", False)) if snapshot else False
-        )
         hysteresis_level = (
             str(
                 getattr(snapshot, "hysteresis_risk_level", "NORMAL") or "NORMAL"
             ).upper()
             if snapshot
             else "NORMAL"
+        )
+        needs_proactive = (
+            bool(getattr(snapshot, "needs_proactive_checkin", False))
+            if snapshot
+            else False
+        )
+        proactive_lines = self._build_proactive_context_lines(snapshot)
+
+        if not has_chat_distress:
+            if snapshot is None or not (
+                hysteresis_level in {"HIGH_RISK", "CRISIS"} or needs_proactive
+            ):
+                return ""
+            suggested_action = str(
+                getattr(snapshot, "suggested_action", None) or "NO_ACTION"
+            ).upper()
+            parts = [
+                f"TONE_DIRECTIVE (THEO DÕI CẢM XÚC CHỦ ĐỘNG - {hysteresis_level}): "
+                "Tin nhắn hiện tại mang tính trung tính, nhưng hệ thống ghi nhận người dùng đang có tín hiệu rủi ro cảm xúc hoặc cần hỏi thăm gần đây.",
+                "- Vẫn trả lời đúng trọng tâm câu hỏi hiện tại với giọng điệu ấm áp, nhẹ nhàng và bình tĩnh ('mình - bạn').",
+                "- KHÔNG đột ngột báo động, KHÔNG phán xét và KHÔNG ép bài tập thở khi người dùng không đề cập căng thẳng cơ thể.",
+                "- Cuối câu trả lời, có thể thêm tối đa một câu quan tâm tự nhiên, không áp lực (ví dụ: 'Nếu lúc nào cần tâm sự thêm, mình vẫn luôn ở đây nghe bạn').",
+            ]
+            if hysteresis_level == "CRISIS" or suggested_action == "CRISIS_HOTLINE":
+                parts.append(
+                    "- Lưu ý an toàn: Nếu nhận thấy bất kỳ dấu hiệu tuyệt vọng hay mất an toàn nào, hãy cung cấp đường dây nóng hỗ trợ khẩn cấp (1900 599 830, 111, 115)."
+                )
+            if proactive_lines:
+                parts.append(proactive_lines)
+            return "\n".join(parts)
+
+        has_negative_emotion = snapshot is not None and (
+            snapshot.primary_emotion or ""
+        ).lower() in {"sadness", "fear", "anger", "disgust"}
+        persistent_distress = (
+            bool(getattr(snapshot, "persistent_distress", False)) if snapshot else False
         )
 
         is_tier_2 = (distress_level == "acute_pfa") or (
@@ -305,6 +357,8 @@ class PromptBuilder:
                 "- Nếu người dùng mô tả triệu chứng thực thể cấp tính nghiêm trọng như đau ngực dữ dội, khó thở nặng hoặc cảm giác sắp ngất/sắp chết (kể cả trong cơn hoảng loạn), bên cạnh trấn an, hãy kèm một câu khuyến cáo ngắn gọi cấp cứu 115 hoặc đến cơ sở y tế nếu triệu chứng không thuyên giảm.\n"
                 "- Kết thúc bằng một câu quan tâm nhẹ nhàng, không áp lực (ví dụ: 'Mình vẫn đang ở đây nghe bạn')."
             )
+            if proactive_lines:
+                directive += f"\n{proactive_lines}"
             return directive
 
         if snapshot is not None and not persistent_distress:
@@ -333,6 +387,8 @@ class PromptBuilder:
             "     - Nếu người dùng phân vân, bế tắc hướng đi hoặc áp lực so sánh: đặt câu hỏi làm rõ điều trong tầm kiểm soát (vd: 'Trong tất cả những điều đang đè nặng lúc này, đâu là một bước nhỏ nhất nằm trong tầm tay của bạn hôm nay?').\n"
             "- KHÔNG dùng câu an ủi sáo rỗng ('mỗi người có tốc độ riêng', 'rồi mọi chuyện sẽ ổn thôi') và KHÔNG dồn dập hỏi cung. Chỉ hỏi tối đa một câu duy nhất."
         )
+        if proactive_lines:
+            directive += f"\n{proactive_lines}"
 
         return directive
 

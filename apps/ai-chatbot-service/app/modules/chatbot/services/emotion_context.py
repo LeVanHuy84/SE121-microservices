@@ -337,35 +337,15 @@ class EmotionContextService:
         suggested_action = "NO_ACTION"
         chatbot_prompt_context: str | None = None
 
-        # Fallback to local emotion_aggregates repo only for acute emotion label if needed
-        if acute_emotion == "neutral" and self._repo is not None:
-            docs = await self._repo.get_user_recent_analyses(user_id, limit=3)
-            if docs:
-                latest = docs[0]
-                acute_emotion = (
-                    latest.get("primaryEmotion")
-                    or latest.get("finalEmotion")
-                    or "neutral"
-                ).lower()
-                acute_risk_level = (
-                    latest.get("mentalHealthRiskLevel") or "none"
-                ).lower()
-                suggested_action = latest.get("suggestedAction") or "NO_ACTION"
-                neg_count = sum(
-                    1
-                    for d in docs
-                    if (
-                        d.get("primaryEmotion") or d.get("finalEmotion") or "neutral"
-                    ).lower()
-                    in _NEGATIVE_EMOTIONS
-                )
-                persistent_distress = neg_count >= 2
-        elif acute_emotion == "neutral":
-            from app.core.messaging import get_emotion_aggregate_repo
+        # Fallback to local emotion_aggregates repo when acute hash is missing/neutral
+        if acute_emotion == "neutral":
+            repo = self._repo
+            if repo is None:
+                from app.core.messaging import get_emotion_aggregate_repo
 
-            repo = get_emotion_aggregate_repo()
+                repo = get_emotion_aggregate_repo()
             if repo is not None:
-                docs = await repo.get_user_recent_analyses(user_id, limit=1)
+                docs = await repo.get_user_recent_analyses(user_id, limit=3)
                 if docs:
                     latest = docs[0]
                     acute_emotion = (
@@ -376,6 +356,18 @@ class EmotionContextService:
                     acute_risk_level = (
                         latest.get("mentalHealthRiskLevel") or "none"
                     ).lower()
+                    suggested_action = latest.get("suggestedAction") or "NO_ACTION"
+                    neg_count = sum(
+                        1
+                        for d in docs
+                        if (
+                            d.get("primaryEmotion")
+                            or d.get("finalEmotion")
+                            or "neutral"
+                        ).lower()
+                        in _NEGATIVE_EMOTIONS
+                    )
+                    persistent_distress = neg_count >= 2
 
         risk_level = _derive_legacy_risk_level(hysteresis_risk_level, acute_risk_level)
 

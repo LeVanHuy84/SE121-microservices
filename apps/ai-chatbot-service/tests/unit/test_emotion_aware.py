@@ -399,6 +399,52 @@ class TestSteppedCareAndPromptLimits(unittest.TestCase):
         self.assertIn("thở 4-7-8", directive)
         self.assertIn("TUYỆT ĐỐI KHÔNG", directive)
 
+    def test_neutral_turn_injects_proactive_directive_for_high_risk_hysteresis(
+        self,
+    ) -> None:
+        snapshot = EmotionSnapshot(
+            primary_emotion="sadness",
+            risk_level="high",
+            hysteresis_risk_level="HIGH_RISK",
+            suggested_action="MEDICAL_DOCUMENT",
+            chatbot_prompt_context="Người dùng đang trải qua nhiều ngày căng thẳng liên tiếp.",
+        )
+        directive = self.builder._build_emotion_tone_directive(
+            snapshot, in_chat_distress=False
+        )
+        self.assertIn("THEO DÕI CẢM XÚC CHỦ ĐỘNG - HIGH_RISK", directive)
+        self.assertIn("MEDICAL_DOCUMENT", directive)
+        self.assertIn("nhiều ngày căng thẳng liên tiếp", directive)
+
+    def test_neutral_turn_crisis_includes_hotline_reminder(self) -> None:
+        snapshot = EmotionSnapshot(
+            hysteresis_risk_level="CRISIS",
+            suggested_action="CRISIS_HOTLINE",
+            chatbot_prompt_context="Ưu tiên hỗ trợ an toàn.",
+        )
+        directive = self.builder._build_emotion_tone_directive(
+            snapshot, in_chat_distress=False
+        )
+        self.assertIn("CRISIS", directive)
+        self.assertIn("1900 599 830", directive)
+        self.assertIn("Ưu tiên hỗ trợ an toàn.", directive)
+
+    def test_tier2_includes_proactive_context_and_suggested_action(self) -> None:
+        snapshot = EmotionSnapshot(
+            primary_emotion="fear",
+            risk_level="high",
+            hysteresis_risk_level="HIGH_RISK",
+            suggested_action="PLAYLIST_AND_TIPS",
+            chatbot_prompt_context="Gợi ý nghỉ ngơi nhẹ nhàng.",
+            persistent_distress=True,
+        )
+        directive = self.builder._build_emotion_tone_directive(
+            snapshot, in_chat_distress=True
+        )
+        self.assertIn("TIER 2 - SƠ CỨU TÂM LÝ PFA", directive)
+        self.assertIn("PLAYLIST_AND_TIPS", directive)
+        self.assertIn("Gợi ý nghỉ ngơi nhẹ nhàng.", directive)
+
     def test_tier3_in_chat_distress_without_snapshot(self) -> None:
         directive = self.builder._build_emotion_tone_directive(
             None,
