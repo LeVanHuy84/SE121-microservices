@@ -143,7 +143,8 @@ export class PostQueryService {
 
     const qb = this.buildPostQuery(query)
       .where("p.userId = :userId", { userId })
-      .andWhere("p.groupId IS NULL");
+      .andWhere("p.groupId IS NULL")
+      .andWhere("p.isDeleted = false");
 
     if (userId === currentUserId) {
       // chính mình → xem hết
@@ -213,7 +214,8 @@ export class PostQueryService {
     const qb = this.buildPostQuery(query)
       .innerJoin("p.postGroupInfo", "pgi")
       .where("p.groupId = :groupId", { groupId })
-      .andWhere("pgi.status = :status", { status });
+      .andWhere("pgi.status = :status", { status })
+      .andWhere("p.isDeleted = false");
 
     const ids = await qb
       .select(["p.id", "p.createdAt", "p.isDeleted"])

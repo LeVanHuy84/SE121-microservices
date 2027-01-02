@@ -325,6 +325,23 @@ class OpenAICompatibleProvider:
         async with self._get_client().stream(
             "POST", f"{self.base_url}/chat/completions", json=payload
         ) as response:
+            if response.status_code == 400 and any(
+                m.get("role") == "tool" for m in payload.get("messages", [])
+            ):
+                err_body = (await response.aread()).decode("utf-8", errors="ignore")
+                logger.warning(
+                    "Stream tool synthesis 400 from %s (%s); retrying with flattened tool results",
+                    self.base_url,
+                    err_body[:300],
+                )
+                flattened_payload = {
+                    **payload,
+                    "messages": _flatten_tool_messages(payload["messages"]),
+                }
+                flattened_payload.pop("tools", None)
+                async for chunk in self._stream_response(flattened_payload, model):
+                    yield chunk
+                return
             response.raise_for_status()
             async for line in response.aiter_lines():
                 if not line.startswith("data:"):
@@ -345,8 +362,19 @@ class OpenAICompatibleProvider:
                 if content := delta.get("content"):
                     yield LlmChunk(content, model, self.provider_name)
                 for part in delta.get("tool_calls") or []:
+                    part_index = part.get("index")
+                    if part_index is None:
+                        part_id = part.get("id")
+                        if part_id:
+                            matched = next(
+                                (idx for idx, c in calls.items() if c.get("id") == part_id),
+                                None,
+                            )
+                            part_index = matched if matched is not None else len(calls)
+                        else:
+                            part_index = max(calls) if calls else 0
                     call = calls.setdefault(
-                        part["index"],
+                        part_index,
                         {"id": "", "function": {"name": "", "arguments": ""}},
                     )
                     if part.get("id"):

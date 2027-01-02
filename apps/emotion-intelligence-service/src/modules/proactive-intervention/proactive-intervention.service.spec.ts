@@ -209,6 +209,7 @@ describe('ProactiveInterventionService', () => {
             lastInterventionType: 'CRISIS_HOTLINE',
           }),
         }),
+        { upsert: true },
       );
       expect(mockNotificationClient.emit).toHaveBeenCalledWith(
         'proactive.intervention',

@@ -6,13 +6,7 @@ const mongoose = require('mongoose');
 const Redis = require('ioredis');
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
-const ENV_CANDIDATES = [
-  path.resolve(ROOT_DIR, 'apps/emotion-intelligence-service/.env'),
-  path.resolve(ROOT_DIR, 'apps/emotion-intelligence-service/.env.local'),
-  path.resolve(ROOT_DIR, 'apps/content-feed-service/.env'),
-  path.resolve(ROOT_DIR, '.env'),
-  path.resolve(ROOT_DIR, '.env.local'),
-];
+const DEFAULT_SEED_ENV = path.resolve(ROOT_DIR, 'seed-data/.env.seed');
 
 function resolveEnvFileArg(args) {
   for (let i = 0; i < args.length; i += 1) {
@@ -59,15 +53,11 @@ function loadEnv(explicitEnvFile) {
     return resolvedPath;
   }
 
-  for (const envFile of ENV_CANDIDATES) {
-    if (fs.existsSync(envFile)) {
-      dotenv.config({ path: envFile });
-      if (process.env.MONGODB_URI) {
-        return envFile;
-      }
-    }
+  if (!fs.existsSync(DEFAULT_SEED_ENV)) {
+    throw new Error(`Không tìm thấy file env mặc định: ${DEFAULT_SEED_ENV}`);
   }
-  return '';
+  dotenv.config({ path: DEFAULT_SEED_ENV, override: true });
+  return DEFAULT_SEED_ENV;
 }
 
 function promptUser(query) {
@@ -89,8 +79,11 @@ async function main() {
   const args = process.argv.slice(2);
   const explicitEnvFile = resolveEnvFileArg(args);
   const loadedEnv = loadEnv(explicitEnvFile);
-  const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/emotion_intelligence_service';
-  const redisHost = process.env.REDIS_HOST || process.env.POST_REDIS_HOST || 'localhost';
+  const mongoUri =
+    process.env.EMOTION_MONGODB_URI ||
+    process.env.MONGODB_URI ||
+    'mongodb://127.0.0.1:27017/emotion_intelligence_service?directConnection=true';
+  const redisHost = process.env.REDIS_HOST || process.env.POST_REDIS_HOST || '127.0.0.1';
   const redisPort = Number(process.env.REDIS_PORT || process.env.POST_REDIS_PORT || 6379);
 
   let userId = getPositionalArgs(args)[0];

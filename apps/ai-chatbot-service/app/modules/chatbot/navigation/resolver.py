@@ -346,8 +346,13 @@ class NavResolver:
         if len(safe_query) < 2:
             return None
 
-        # Don't trigger search if user is asking to find friends/groups pages
+        # Don't trigger search if user is asking to find friends/groups pages or music recommendations
         if safe_query in {"ban be", "nhom", "ban", "moi"}:
+            return None
+        if any(
+            cue in f" {normalized} "
+            for cue in (" nhac ", " bai hat ", " playlist ", " am nhac ", " music ")
+        ):
             return None
 
         search_type = "posts"

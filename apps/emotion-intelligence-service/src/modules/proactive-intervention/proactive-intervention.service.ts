@@ -429,7 +429,14 @@ export class ProactiveInterventionService {
           lastInterventionAt: result.timestamp,
           lastInterventionType: result.suggestedAction,
         },
+        $setOnInsert: {
+          userId,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          riskTriggers: result.triggers,
+        },
       },
+      { upsert: true },
     );
 
     // 2. Lưu vết Lịch sử Can thiệp vào Collection intervention_logs (Phục vụ User xem lại & Admin Audit)

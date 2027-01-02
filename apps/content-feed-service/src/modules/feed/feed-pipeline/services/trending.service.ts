@@ -50,7 +50,7 @@ export class TrendingService {
   private readonly MAX_SEEN_HISTORY = 500;
   private readonly BATCH_SIZE = 100;
   private readonly TARGET_UNSEEN_POOL = 50;
-  private readonly MAX_INIT_ATTEMPTS = 5;
+  private readonly MAX_INIT_ATTEMPTS = 10;
   private readonly EXPLORATION_JITTER = 0.08;
   private readonly logger = new Logger(TrendingService.name);
 
@@ -90,7 +90,7 @@ export class TrendingService {
         !isExhausted
       ) {
         const BATCH_SIZE = 50;
-        const MAX_FETCH_ATTEMPTS = 4;
+        const MAX_FETCH_ATTEMPTS = 8;
         let currentZsetOffset = parseInt(
           meta.zsetOffset || meta.fetchedOffset || "0",
           10,
@@ -223,48 +223,7 @@ export class TrendingService {
     // Lấy lịch sử bài đã xem của user để lọc khi tạo session mới
     let seenIds = await this.getSeenPostIds(userId);
 
-    // Thu thập ứng viên chưa xem qua nhiều batch từ Redis ZSET
-    let {
-      candidates: candidatesRaw,
-      nextOffset: zsetOffset,
-      isExhausted,
-    } = await this.collectUnseenCandidates(
-      key,
-      seenIds,
-      this.TARGET_UNSEEN_POOL,
-      this.MAX_INIT_ATTEMPTS,
-    );
-
-    // Fallback khi user đã lướt cạn kho bài (thường gặp khi demo ít dữ liệu)
-    if (
-      candidatesRaw.length === 0 &&
-      isExhausted &&
-      userId &&
-      seenIds.size > 0
-    ) {
-      await this.softResetSeenHistory(userId, limit);
-      seenIds = await this.getSeenPostIds(userId);
-
-      const retryResult = await this.collectUnseenCandidates(
-        key,
-        seenIds,
-        this.TARGET_UNSEEN_POOL,
-        this.MAX_INIT_ATTEMPTS,
-      );
-      candidatesRaw = retryResult.candidates;
-      zsetOffset = retryResult.nextOffset;
-      isExhausted = retryResult.isExhausted;
-    }
-
-    this.logger.debug(
-      `[Trending] Initial unseen ZSET candidates count: ${candidatesRaw.length}`,
-    );
-
-    if (!candidatesRaw.length) {
-      return new CursorPageResponse([], null, false);
-    }
-
-    // Load User Context & Emotion Features
+    // Load User Context & Emotion Features trước vòng lặp để lọc + xếp hạng ngay trong từng lượt
     const emotionFeatures = userId
       ? await this.emotionService.getEmotionFeatures(userId)
       : null;
@@ -273,12 +232,70 @@ export class TrendingService {
       ? this.emotionService.calcDistress(emotionFeatures)
       : 0;
 
-    const rankedPostIds = await this.processAndRankCandidates(
-      candidatesRaw,
-      userId,
-      emotionFeatures,
-      userDistress,
-      mainEmotion,
+    const buildInitialRankedPool = async (activeSeenIds: Set<string>) => {
+      let currentOffset = 0;
+      let exhausted = false;
+      let attempts = 0;
+      const accumulatedIds: string[] = [];
+      const seenRanked = new Set<string>();
+
+      while (
+        accumulatedIds.length < this.TARGET_UNSEEN_POOL &&
+        !exhausted &&
+        attempts < this.MAX_INIT_ATTEMPTS
+      ) {
+        const batchResult = await this.collectUnseenCandidates(
+          key,
+          activeSeenIds,
+          this.TARGET_UNSEEN_POOL,
+          2,
+          currentOffset,
+        );
+        attempts += 2;
+        currentOffset = batchResult.nextOffset;
+        exhausted = batchResult.isExhausted;
+
+        if (!batchResult.candidates.length) {
+          continue;
+        }
+
+        const batchRanked = await this.processAndRankCandidates(
+          batchResult.candidates,
+          userId,
+          emotionFeatures,
+          userDistress,
+          mainEmotion,
+        );
+        for (const postId of batchRanked) {
+          if (!seenRanked.has(postId)) {
+            seenRanked.add(postId);
+            accumulatedIds.push(postId);
+          }
+        }
+      }
+
+      return {
+        rankedPostIds: accumulatedIds,
+        zsetOffset: currentOffset,
+        isExhausted: exhausted,
+      };
+    };
+
+    let { rankedPostIds, zsetOffset, isExhausted } =
+      await buildInitialRankedPool(seenIds);
+
+    // Fallback khi user đã xem cạn hoặc các bài đầu đều bị bộ lọc an toàn/cảm xúc triệt tiêu
+    if (rankedPostIds.length === 0 && userId && seenIds.size > 0) {
+      await this.softResetSeenHistory(userId, limit);
+      seenIds = await this.getSeenPostIds(userId);
+      const retry = await buildInitialRankedPool(seenIds);
+      rankedPostIds = retry.rankedPostIds;
+      zsetOffset = retry.zsetOffset;
+      isExhausted = retry.isExhausted;
+    }
+
+    this.logger.debug(
+      `[Trending] Initial ranked candidates count: ${rankedPostIds.length} (exhausted=${isExhausted})`,
     );
 
     if (!rankedPostIds.length) {

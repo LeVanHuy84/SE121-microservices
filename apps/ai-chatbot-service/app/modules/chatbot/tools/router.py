@@ -45,10 +45,45 @@ _MENTAL_HEALTH_TOOL_CUES: tuple[str, ...] = (
     "tom tat cam xuc",
     "lich su cam xuc",
     "cam xuc 7 ngay",
+    "cam xuc 14 ngay",
+    "cam xuc 30 ngay",
+    "cam xuc tuan nay",
+    "tuan nay cam xuc",
+    "cam xuc thang nay",
+    "thang nay cam xuc",
+    "cam xuc cua minh",
+    "cam xuc cua toi",
+    "cam xuc hom nay",
+    "cam xuc gan day",
+    "tam trang cua minh",
+    "tam trang cua toi",
+    "tam trang tuan nay",
+    "tam trang hom nay",
+    "tam trang gan day",
+    "trang thai cam xuc",
+    "nhat ky cam xuc",
+    "theo doi cam xuc",
+    "bao cao cam xuc",
+    "chi so cam xuc",
+    "chi so cang thang",
+    "diem cam xuc",
+    "goi y nhac",
+    "mo nhac",
+    "bat nhac",
+    "nhac nhe",
+    "nhac thu gian",
+    "nhac de ngu",
+    "nghe gi",
     "emotion summary",
     "emotion trend",
+    "emotion journal",
+    "mood summary",
+    "mood trend",
     "can thiep",
+    "can thiep chu dong",
     "canh bao",
+    "canh bao cam xuc",
+    "canh bao khung hoang",
     "lich su canh bao",
     "lich su can thiep",
     "ho tro tam ly",
@@ -188,6 +223,30 @@ class ToolRouter:
                     d for d in mapped_intent_domains if d != "emotions"
                 ] + ["emotions"]
 
+        if (
+            padded_msg
+            and "emotions" not in mapped_intent_domains
+            and any(
+                cue in padded_msg
+                for cue in (
+                    " nhac ",
+                    " bai nhac ",
+                    " bai hat ",
+                    " am nhac ",
+                    " playlist ",
+                    " nghe nhac ",
+                    " music ",
+                    " tom tat cam xuc ",
+                    " xu huong cam xuc ",
+                    " lich su canh bao ",
+                    " lich su can thiep ",
+                    " chanh niem ",
+                    " hit tho ",
+                )
+            )
+        ):
+            mapped_intent_domains.insert(0, "emotions")
+
         tier1_tools: list[ToolDefinition] = []
         for mapped_key in mapped_intent_domains:
             tier1_tools.extend(DOMAIN_TOOLS.get(mapped_key, []))
@@ -237,6 +296,31 @@ class ToolRouter:
                     " lich su canh bao ",
                     " lich su can thiep ",
                     " ho tro tam ly ",
+                ),
+                "get_recommended_music_for_mood": (
+                    " nhac ",
+                    " bai nhac ",
+                    " bai hat ",
+                    " am nhac ",
+                    " playlist ",
+                    " nghe nhac ",
+                    " the loai nhac ",
+                    " nghe gi ",
+                    " music ",
+                ),
+                "get_my_emotion_trends": (
+                    " xu huong ",
+                    " bien dong ",
+                    " tuan nay ",
+                    " thang nay ",
+                    " 7 ngay ",
+                ),
+                "get_mindfulness_exercises": (
+                    " bai tap ",
+                    " hit tho ",
+                    " chanh niem ",
+                    " thien ",
+                    " mindfulness ",
                 ),
             }
             prioritized: list[ToolDefinition] = []

@@ -384,17 +384,52 @@ async function main() {
         `[--reset] Deleted MongoDB docs: ${deletedSnapshots.deletedCount} post_snapshots, ${deletedFeedItems.deletedCount} feed_items.`,
       );
 
+      const [
+        deletedEmotionProfiles,
+        deletedEmotionSnapshots,
+        deletedRiskStates,
+        deletedAnalyticsSnapshots,
+        deletedInterventionLogs,
+        deletedEmotionFeedback,
+        deletedProcessedEvents,
+      ] = await Promise.all([
+        emotionProfileCol.deleteMany({}),
+        emotionSnapshotCol.deleteMany({}),
+        emotionConn.collection('user_risk_states').deleteMany({}),
+        emotionConn.collection('emotion_analytics_snapshots').deleteMany({}),
+        emotionConn.collection('intervention_logs').deleteMany({}),
+        emotionConn.collection('emotion-feedback').deleteMany({}),
+        emotionConn.collection('processed_events').deleteMany({}),
+      ]);
+      console.log(
+        `[--reset] Cleared emotion MongoDB collections: ` +
+          `${deletedEmotionProfiles.deletedCount} user_emotion_profiles, ` +
+          `${deletedEmotionSnapshots.deletedCount} user_emotion_snapshots, ` +
+          `${deletedRiskStates.deletedCount} user_risk_states, ` +
+          `${deletedAnalyticsSnapshots.deletedCount} emotion_analytics_snapshots, ` +
+          `${deletedInterventionLogs.deletedCount} intervention_logs, ` +
+          `${deletedEmotionFeedback.deletedCount} emotion-feedback, ` +
+          `${deletedProcessedEvents.deletedCount} processed_events ` +
+          `(kept emergency_hotlines & intervention_resources).`,
+      );
+
       await redis.del('post:score');
       const deletedRedis =
         (await deleteRedisKeysByPattern(redis, 'post:rank:*')) +
         (await deleteRedisKeysByPattern(redis, 'post:meta:*')) +
         (await deleteRedisKeysByPattern(redis, 'post:engagement:*')) +
         (await deleteRedisKeysByPattern(redis, 'post:emotion:*:score'));
-      console.log(`[--reset] Cleared Redis trending keys (post:score + ${deletedRedis} keys).`);
+      const deletedEmotionRedis =
+        (await deleteRedisKeysByPattern(redis, 'cache:emotion:features:*')) +
+        (await deleteRedisKeysByPattern(redis, 'emotion:longitudinal:*')) +
+        (await deleteRedisKeysByPattern(redis, 'chatbot:emotion:*'));
+      console.log(
+        `[--reset] Cleared Redis keys (post:score + ${deletedRedis} trending, ${deletedEmotionRedis} emotion).`,
+      );
     }
 
-    // 1. Ensure users, profiles & friendships for generated users in user-social-service
-    console.log('\nEnsuring generated users & friendships in user-social-service...');
+    // 1. Ensure users & profiles exist in user-social-service (do NOT mutate friendships; use real graph from simulate-social.js)
+    console.log('\nEnsuring generated users & profiles in user-social-service...');
     for (let i = 0; i < users.length; i++) {
       const user = users[i];
       const uid = user.userId.trim();
@@ -414,23 +449,7 @@ async function main() {
         [uid, 'User', `${i + 1}`],
       );
     }
-
-    if (userIds.length > 1) {
-      const maxFriends = Math.min(5, userIds.length - 1);
-      for (let i = 0; i < userIds.length; i++) {
-        const uid = userIds[i];
-        for (let offset = 1; offset <= maxFriends; offset++) {
-          const friendId = userIds[(i + offset) % userIds.length];
-          await userSocialPg.query(
-            `INSERT INTO friendships (user_id, friend_id, sentiment_score)
-             VALUES ($1::varchar, $2::varchar, 0.5)
-             ON CONFLICT (user_id, friend_id) DO NOTHING`,
-            [uid, friendId],
-          );
-        }
-      }
-    }
-    console.log(`Ensured ${userIds.length} generated users and friendships.`);
+    console.log(`Ensured ${userIds.length} generated users & profiles (friendships left untouched).`);
 
     // 2. Build posts + post_snapshots + post_stats
     console.log(`\nSeeding ${numPosts} posts (PostgreSQL + MongoDB post_snapshots)...`);
@@ -781,14 +800,38 @@ async function main() {
     }
     console.log(`Prewarmed ${visibleSnapshots.length} trending posts in Redis.`);
 
-    // 4. Personal Feed (feed_items) for generated users
-    console.log('\nSeeding personal feed_items for generated users...');
+    // 4. Personal Feed (feed_items) for generated users using REAL friendships
+    console.log('\nSeeding personal feed_items for generated users (using real friendships)...');
     if (!reset) {
       await feedItemCol.deleteMany({
         userId: { $in: userIds },
         postId: { $regex: '^99999999-9999-4999-8999-' },
       });
     }
+
+    // Load real friends from user_social_service.friendships
+    const realFriendRows = await userSocialPg.query<{
+      user_id: string;
+      friend_id: string;
+    }>(
+      `SELECT user_id, friend_id
+       FROM friendships
+       WHERE user_id = ANY($1::varchar[])`,
+      [userIds],
+    );
+    const realFriendsMap = new Map<string, Set<string>>();
+    for (const row of realFriendRows.rows) {
+      let set = realFriendsMap.get(row.user_id);
+      if (!set) {
+        set = new Set<string>();
+        realFriendsMap.set(row.user_id, set);
+      }
+      set.add(row.friend_id);
+    }
+
+    const visibleSortedByNewest = [...visibleSnapshots].sort(
+      (a, b) => b.postCreatedAt.getTime() - a.postCreatedAt.getTime(),
+    );
 
     const feedItemDocs: Array<{
       userId: string;
@@ -803,14 +846,29 @@ async function main() {
 
     for (let u = 0; u < userIds.length; u++) {
       const userId = userIds[u];
-      const maxStart = Math.max(0, visibleSnapshots.length - effectiveFeedItemsPerUser);
-      const startIdx = maxStart > 0 ? (u * 11) % maxStart : 0;
-      const userSnapshots = visibleSnapshots.slice(
-        startIdx,
-        startIdx + effectiveFeedItemsPerUser,
+      const friendSet = realFriendsMap.get(userId) || new Set<string>();
+      const friendPosts = visibleSortedByNewest.filter(
+        (snap) => friendSet.has(snap.userId) && snap.userId !== userId,
       );
+      const selected: typeof visibleSnapshots = [];
+      const seenPostIds = new Set<string>();
 
-      userSnapshots.forEach((snap) => {
+      for (const snap of friendPosts) {
+        if (selected.length >= effectiveFeedItemsPerUser) break;
+        selected.push(snap);
+        seenPostIds.add(snap.postId);
+      }
+
+      if (selected.length < effectiveFeedItemsPerUser) {
+        for (const snap of visibleSortedByNewest) {
+          if (selected.length >= effectiveFeedItemsPerUser) break;
+          if (seenPostIds.has(snap.postId)) continue;
+          selected.push(snap);
+          seenPostIds.add(snap.postId);
+        }
+      }
+
+      selected.forEach((snap) => {
         const itemCreatedAt = snap.postCreatedAt;
         const realSnapshotId =
           snapshotMap.get(snap.postId)?.toHexString() || snap._id.toHexString();
@@ -830,7 +888,50 @@ async function main() {
     for (const chunk of chunkArray(feedItemDocs, 1000)) {
       await feedItemCol.insertMany(chunk, { ordered: false });
     }
-    console.log(`Inserted ${feedItemDocs.length} personal feed_items.`);
+    console.log(
+      `Inserted ${feedItemDocs.length} personal feed_items (prioritizing real friends).`,
+    );
+
+    // 4.5 Sync profiles.post_count & profiles.friend_count in user-social-service
+    console.log('\nSyncing profiles.post_count and profiles.friend_count...');
+    const actualPostCounts = await feedPg.query<{
+      user_id: string;
+      cnt: number;
+    }>(
+      `SELECT user_id, COUNT(*)::int AS cnt
+       FROM posts
+       WHERE is_deleted = false
+       GROUP BY user_id`,
+    );
+
+    await userSocialPg.query('BEGIN');
+    try {
+      await userSocialPg.query(`UPDATE profiles SET post_count = 0`);
+      for (const chunk of chunkArray(actualPostCounts.rows, 200)) {
+        for (const row of chunk) {
+          await userSocialPg.query(
+            `UPDATE profiles SET post_count = $1 WHERE user_id = $2::varchar`,
+            [row.cnt, row.user_id],
+          );
+        }
+      }
+      await userSocialPg.query(`
+        UPDATE profiles p
+        SET friend_count = (
+          SELECT COUNT(*)::int
+          FROM friendships f
+          WHERE f.user_id = p.user_id
+        )
+      `);
+      await userSocialPg.query('COMMIT');
+    } catch (syncErr) {
+      await userSocialPg.query('ROLLBACK');
+      throw syncErr;
+    }
+    const deletedProfileCache = await deleteRedisKeysByPattern(redis, 'profile:*');
+    console.log(
+      `Synced post_count (${actualPostCounts.rows.length} authors) & friend_count across profiles (cleared ${deletedProfileCache} profile cache keys).`,
+    );
 
     // 5. Emotion Profiles & Snapshots for generated users
     console.log('\nSeeding emotion profiles & snapshots for generated users...');

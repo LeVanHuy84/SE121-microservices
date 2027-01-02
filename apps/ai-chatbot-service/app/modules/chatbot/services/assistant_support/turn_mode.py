@@ -73,6 +73,11 @@ _EXPLICIT_APP_ACTION_PHRASES: tuple[str, ...] = (
     "danh sach ban be",
     "chan nguoi dung",
     "goi y ban be",
+    "che do chua lanh",
+    "healing mode",
+    "goi y nhac",
+    "lich su can thiep",
+    "lich su canh bao",
 )
 
 MENTAL_HEALTH_RAG_TIERS: tuple[str, ...] = (

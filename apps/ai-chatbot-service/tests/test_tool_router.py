@@ -191,6 +191,21 @@ class ToolCatalogAndRouterTest(unittest.TestCase):
         )
         self.assertIn("get_recommended_music_for_mood", [t.name for t in music_tools])
 
+        # Natural personal emotion check-in / journal queries keep emotion summary tools
+        for query in (
+            "Tuần này cảm xúc của mình thế nào? Dạo này mình có dấu hiệu căng thẳng không?",
+            "cho xem nhật ký cảm xúc gần đây",
+        ):
+            emotion_tools = tool_router.route(
+                surface,
+                matched_domains=("mental_health",),
+                ai_policy="FULL",
+                distress_level="mild_cbt",
+                is_mental_health_turn=True,
+                message=query,
+            )
+            self.assertIn("get_my_emotion_summary", [t.name for t in emotion_tools])
+
     def test_propose_account_action_injected_only_under_full_when_requested(self):
         surface = SurfaceContext(screen="friends")
         tools_full = tool_router.route(

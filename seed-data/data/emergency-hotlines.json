@@ -1,0 +1,53 @@
+[
+  {
+    "organizationName": "Đường dây nóng Ngày mai",
+    "hotlineNumber": "096 306 1414",
+    "is247": false,
+    "operatingHours": "13:00 - 20:30 (Thứ 4 - Chủ Nhật)",
+    "operatingHoursConfig": {
+      "is247": false,
+      "startTime": "13:00",
+      "endTime": "20:30",
+      "daysOfWeek": [3, 4, 5, 6, 7],
+      "timezone": "Asia/Ho_Chi_Minh",
+      "displayNote": "Hoạt động 13:00 - 20:30 các ngày Thứ 4, Thứ 5, Thứ 6, Thứ 7 & Chủ Nhật. Cước phí cuộc gọi thông thường."
+    },
+    "description": "Đường dây nóng phi lợi nhuận sơ cứu và hỗ trợ tâm lý cho người gặp khủng hoảng tinh thần, trầm cảm và người thân tại Việt Nam.",
+    "websiteUrl": "https://duongdaynongngaymai.vn",
+    "isPrimary": true,
+    "isActive": true,
+    "displayOrder": 1
+  },
+  {
+    "organizationName": "Tổng đài Quốc gia Bảo vệ Trẻ em",
+    "hotlineNumber": "111",
+    "is247": true,
+    "operatingHours": "24/7",
+    "operatingHoursConfig": {
+      "is247": true,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "displayNote": "Miễn phí, trực 24/7 trên toàn quốc."
+    },
+    "description": "Tổng đài quốc gia miễn phí, tiếp nhận hỗ trợ khẩn cấp và tư vấn tâm lý bảo vệ trẻ em, vị thành niên 24/7.",
+    "websiteUrl": "https://tongdai111.vn",
+    "isPrimary": false,
+    "isActive": true,
+    "displayOrder": 2
+  },
+  {
+    "organizationName": "Cấp cứu Y tế Khẩn cấp",
+    "hotlineNumber": "115",
+    "is247": true,
+    "operatingHours": "24/7",
+    "operatingHoursConfig": {
+      "is247": true,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "displayNote": "Ưu tiên gọi ngay trong tình huống nguy hiểm thể chất hoặc y tế cấp tính."
+    },
+    "description": "Số điện thoại cấp cứu y tế khẩn cấp toàn quốc hoạt động 24/7.",
+    "websiteUrl": "https://moh.gov.vn",
+    "isPrimary": false,
+    "isActive": true,
+    "displayOrder": 3
+  }
+]

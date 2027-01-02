@@ -175,7 +175,7 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
     userId: string,
     requesterId: string,
   ): Promise<AcceptedFriendRequestAttribution | null> {
-    return this.db.transaction(async (tx) => {
+    const accepted = await this.db.transaction(async (tx) => {
       const [pendingRequest] = await tx
         .select()
         .from(friendRequests)
@@ -200,23 +200,13 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
           ),
         );
 
-      try {
-        await tx.insert(friendships).values([
+      await tx
+        .insert(friendships)
+        .values([
           { userId, friendId: requesterId, sentimentScore: 0 },
           { userId: requesterId, friendId: userId, sentimentScore: 0 },
-        ]);
-      } catch (err) {
-        // Ignored
-      }
-
-      const timestamp = Date.now();
-      await this.redis
-        .pipeline()
-        .zadd(this.getFriendsKey(userId), timestamp, requesterId)
-        .zadd(this.getFriendsKey(requesterId), timestamp, userId)
-        .zrem(this.getFriendsKey(userId), this.EMPTY_FLAG)
-        .zrem(this.getFriendsKey(requesterId), this.EMPTY_FLAG)
-        .exec();
+        ])
+        .onConflictDoNothing();
 
       await this.outboxService.createRecommendationGraphEvent(
         tx,
@@ -244,6 +234,16 @@ export class PostgresSocialGraphRepository implements SocialGraphRepository {
         recommendationRequestId: pendingRequest.recommendationRequestId ?? null,
       };
     });
+
+    if (accepted) {
+      // Invalidate instead of blind ZADD so a cold cache never gets poisoned with a partial friend list
+      await this.redis.del(
+        this.getFriendsKey(userId),
+        this.getFriendsKey(requesterId),
+      );
+    }
+
+    return accepted;
   }
 
   async declineFriendRequest(

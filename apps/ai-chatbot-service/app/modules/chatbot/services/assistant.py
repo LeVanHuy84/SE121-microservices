@@ -580,6 +580,9 @@ class RespondCommand:
         refusal_cues = (
             "chưa có công cụ",
             "không có công cụ",
+            "không có quyền truy cập",
+            "không có quyền xem",
+            "chưa có quyền truy cập",
             "không thể kiểm tra trực tiếp",
             "không thể truy cập",
             "chưa thể truy cập",
@@ -705,16 +708,18 @@ class RespondCommand:
                 followup_messages.append(
                     ToolMessage(content=res_content, tool_call_id=tc_id)
                 )
-            followup_messages.append(
-                SystemMessage(
-                    content=(
-                        "CHỈ ĐỊNH TỔNG HỢP: Chỉ trả lời dựa trên dữ liệu thực tế trong các ToolMessage ở trên. "
-                        "Không tự suy diễn tên, số lượng hay trạng thái ngoài dữ liệu trả về. "
-                        "Nếu danh sách rỗng thì nói rõ không có dữ liệu; nếu công cụ báo lỗi thì nói rõ chưa thể kiểm tra. "
-                        "Không lấy độ dài một trang (limit) làm tổng số khi không có trường total."
-                    )
-                )
+            grounding_rule = (
+                "CHỈ ĐỊNH TỔNG HỢP: Chỉ trả lời dựa trên dữ liệu thực tế trong các ToolMessage. "
+                "Không tự suy diễn tên, số lượng hay trạng thái ngoài dữ liệu trả về. "
+                "Nếu danh sách rỗng thì nói rõ không có dữ liệu; nếu công cụ báo lỗi thì nói rõ chưa thể kiểm tra. "
+                "Không lấy độ dài một trang (limit) làm tổng số khi không có trường total."
             )
+            if followup_messages and isinstance(followup_messages[0], SystemMessage):
+                followup_messages[0] = SystemMessage(
+                    content=f"{followup_messages[0].content}\n\n{grounding_rule}"
+                )
+            else:
+                followup_messages.insert(0, SystemMessage(content=grounding_rule))
             return followup_messages, cards, tool_results
         return augmented_prompt, cards, tool_results
 

@@ -20,7 +20,7 @@ export class SnapshotCron {
       : 100;
   }
 
-  @Cron('0 * * * *') // Chạy mỗi giờ một lần
+  @Cron('*/15 * * * *') // Chạy mỗi 15 phút một lần
   async runDirtyAggregation(): Promise<void> {
     const users = await this.redis.smembers(SNAPSHOT_DIRTY_USERS_KEY);
 

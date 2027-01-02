@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Kỹ thuật thở 4–7–8 giảm lo âu và hoảng loạn",
+    "description": "Bài tập hít thở chậm có nhịp giúp làm dịu hệ thần kinh giao cảm khi tim đập nhanh, lo âu hoặc căng thẳng tăng cao. Thực hiện hít vào bằng mũi 4 giây, giữ hơi 7 giây và thở ra nhẹ bằng miệng 8 giây; lặp lại 4 chu kỳ.",
+    "targetRiskLevels": ["MODERATE_RISK", "HIGH_RISK"],
+    "mediaType": "INFOGRAPHIC",
+    "mediaUrl": "https://res.cloudinary.com/dyxdfvpgi/image/upload/v1798857685/prod/POST_MEDIA/user_3HiYb5yF0UxCyBSPLMqK120NVUn/53c11bd5-33b9-4cad-8015-0105d7f8ecf0.webp",
+    "sourceOrganization": "Tổ chức Y tế Thế giới (WHO) – Tham khảo kỹ thuật thư giãn hô hấp",
+    "referenceUrl": "https://www.who.int/publications/i/item/9789240003927",
+    "isActive": true,
+    "priority": 9
+  },
+  {
+    "title": "Bài tập tiếp đất 5–4–3–2–1 khi quá tải cảm xúc",
+    "description": "Kỹ thuật chánh niệm nhanh giúp kéo sự chú ý trở về thực tại khi cảm thấy bối rối, hoảng sợ hoặc suy nghĩ dồn dập. Lần lượt gọi tên 5 thứ nhìn thấy, 4 thứ chạm được, 3 âm thanh nghe thấy, 2 mùi ngửi thấy và 1 vị đang cảm nhận.",
+    "targetRiskLevels": ["MODERATE_RISK", "HIGH_RISK"],
+    "mediaType": "INFOGRAPHIC",
+    "mediaUrl": "https://res.cloudinary.com/dyxdfvpgi/image/upload/v1798857821/prod/POST_MEDIA/user_3HiYb5yF0UxCyBSPLMqK120NVUn/e6415ee9-6c82-45d2-9182-37b50637fb60.webp",
+    "sourceOrganization": "Hướng dẫn thực hành chánh niệm & sơ cứu tâm lý (PFA)",
+    "referenceUrl": "https://www.who.int/publications/i/item/9789241548205",
+    "isActive": true,
+    "priority": 8
+  }
+]

@@ -418,7 +418,7 @@ async function main() {
         const friendId = `load_user_${friendNum}`;
         await pg.query(
           `INSERT INTO friendships (user_id, friend_id, sentiment_score)
-           VALUES ($1::varchar, $2::varchar, 0.5)
+           VALUES ($1::varchar, $2::varchar, 0.5), ($2::varchar, $1::varchar, 0.5)
            ON CONFLICT (user_id, friend_id) DO NOTHING`,
           [uid, friendId],
         );
