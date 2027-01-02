@@ -47,6 +47,10 @@ describe('MessageService', () => {
     sendMessagePush: jest.fn().mockResolvedValue(undefined),
   };
 
+  const userClientService = {
+    getRelationshipStatus: jest.fn().mockResolvedValue({ status: 'FRIEND' }),
+  };
+
   const createService = () =>
     new MessageService(
       messageModel as any,
@@ -55,12 +59,16 @@ describe('MessageService', () => {
       msgCache as any,
       outboxService as any,
       chatPushService as any,
+      userClientService as any,
       connection as any,
     );
 
   beforeEach(() => {
     jest.clearAllMocks();
     connection.startSession.mockResolvedValue(session);
+    userClientService.getRelationshipStatus.mockResolvedValue({
+      status: 'FRIEND',
+    });
   });
 
   it('publishes message.deleted and conversation.updated when deleting the last message', async () => {
@@ -156,10 +164,47 @@ describe('MessageService', () => {
     );
   });
 
+  it('rejects sendMessage with 403 when users are blocked in a 1-1 conversation', async () => {
+    const service = createService();
+    const conv = {
+      _id: 'conv-1',
+      isGroup: false,
+      participants: ['user-1', 'user-2'],
+    };
+
+    conversationModel.findOne.mockReturnValueOnce({
+      select: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue(conv),
+    });
+    userClientService.getRelationshipStatus.mockResolvedValueOnce({
+      status: 'BLOCKED',
+    });
+
+    await expect(
+      service.sendMessage('user-1', {
+        conversationId: 'conv-1',
+        content: 'hello',
+      } as any),
+    ).rejects.toMatchObject({
+      error: {
+        statusCode: 403,
+        message:
+          'You cannot send messages in this conversation because one of you has blocked the other',
+      },
+    });
+
+    expect(userClientService.getRelationshipStatus).toHaveBeenCalledWith(
+      'user-1',
+      'user-2',
+    );
+    expect(connection.startSession).not.toHaveBeenCalled();
+  });
+
   it('rejects replyTo from another conversation', async () => {
     const service = createService();
     const conv = {
       _id: 'conv-1',
+      isGroup: false,
       participants: ['user-1', 'user-2'],
     };
     const foreignReply = {
@@ -167,10 +212,15 @@ describe('MessageService', () => {
       conversationId: { toString: () => 'conv-2' },
     };
 
-    conversationModel.findOne.mockReturnValue({
-      session: jest.fn().mockReturnThis(),
-      exec: jest.fn().mockResolvedValue(conv),
-    });
+    conversationModel.findOne
+      .mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(conv),
+      })
+      .mockReturnValueOnce({
+        session: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(conv),
+      });
     messageModel.findById.mockReturnValueOnce({
       select: jest.fn().mockReturnThis(),
       session: jest.fn().mockReturnThis(),

@@ -11,6 +11,9 @@ export class GroupSettingResponseDTO {
   requiredPostApproval: boolean;
 
   @Expose()
+  requireAdminApprovalToJoin: boolean;
+
+  @Expose()
   maxMembers: number;
 
   @Expose()

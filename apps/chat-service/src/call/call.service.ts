@@ -621,7 +621,10 @@ export class CallService {
   async leaveCall(userId: string, dto: LeaveCallDTO) {
     const call = await this.findAuthorizedCall(dto.callId, userId);
     if (call.status !== CallSessionStatus.ACCEPTED) {
-      throw new RpcException('Call is not active');
+      throw new RpcException({
+        statusCode: 409,
+        message: 'Call is not active',
+      });
     }
 
     await this.redis.srem(this.groupOnlineSetKey(call._id.toString()), userId);

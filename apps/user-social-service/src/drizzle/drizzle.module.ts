@@ -6,7 +6,7 @@ import { drizzle, NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 export const DRIZZLE = Symbol("drizzle-connection");
-const WARM_CONNECTIONS = 3;
+const WARM_CONNECTIONS = 10;
 const logger = new Logger("DrizzleModule");
 
 @Global()
@@ -23,8 +23,9 @@ const logger = new Logger("DrizzleModule");
         const pool = new Pool({
           connectionString: databaseUrl,
           ssl: hasSsl ? { rejectUnauthorized: false } : false,
+          max: 20,
           min: WARM_CONNECTIONS,
-          idleTimeoutMillis: 60_000,
+          idleTimeoutMillis: 0,
           keepAlive: true,
           keepAliveInitialDelayMillis: 10_000,
           connectionTimeoutMillis: 5_000,

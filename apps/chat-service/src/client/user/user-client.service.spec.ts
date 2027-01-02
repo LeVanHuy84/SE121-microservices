@@ -57,4 +57,16 @@ describe('Chat UserClientService', () => {
     });
     expect(redis.expire).toHaveBeenCalledWith('user:profile:u2', 300);
   });
+
+  it('fetches relationship status directly from user service', async () => {
+    userClient.send.mockReturnValueOnce(of({ status: 'BLOCKED' }));
+
+    const res = await service.getRelationshipStatus('u1', 'u2');
+
+    expect(res).toEqual({ status: 'BLOCKED' });
+    expect(userClient.send).toHaveBeenCalledWith('get_relationship_status', {
+      userId: 'u1',
+      targetId: 'u2',
+    });
+  });
 });

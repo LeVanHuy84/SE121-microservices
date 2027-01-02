@@ -57,6 +57,7 @@ async function bootstrap() {
     new TraceContextInterceptor(),
     new RpcMetricsInterceptor("user-social-service"),
   );
+  app.useGlobalFilters(new ExceptionsFilter());
 
   app.connectMicroservice<MicroserviceOptions>(
     {
@@ -87,8 +88,6 @@ async function bootstrap() {
     },
     { inheritAppConfig: true },
   );
-
-  app.useGlobalFilters(new ExceptionsFilter());
 
   await app.startAllMicroservices();
   await app.init();

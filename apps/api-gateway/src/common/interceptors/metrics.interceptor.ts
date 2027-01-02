@@ -161,8 +161,16 @@ export class MetricsInterceptor implements NestInterceptor {
       tap({
         next: () => this.recordMetrics(req, res, startTime),
         error: (err) => {
-          // Track errors too, fallback status to 500 if not specified
-          const status = err?.status || err?.statusCode || 500;
+          // Track errors with the actual HTTP status mapped by GatewayExceptionsFilter.
+          const status =
+            (typeof err?.getStatus === "function"
+              ? err.getStatus()
+              : undefined) ||
+            err?.status ||
+            err?.statusCode ||
+            err?.error?.statusCode ||
+            err?.error?.status ||
+            500;
           this.recordMetrics(req, { statusCode: status }, startTime);
         },
       }),

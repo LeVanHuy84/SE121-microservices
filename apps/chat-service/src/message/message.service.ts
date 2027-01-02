@@ -30,6 +30,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { OutboxService } from 'src/outbox/outbox.service';
 import { ChatPushService } from 'src/push/chat-push.service';
+import { UserClientService } from 'src/client/user/user-client.service';
 
 @Injectable()
 export class MessageService {
@@ -48,6 +49,7 @@ export class MessageService {
 
     private readonly outboxService: OutboxService,
     private readonly chatPushService: ChatPushService,
+    private readonly userClientService: UserClientService,
     @InjectConnection() private readonly connection: Connection,
   ) {}
 
@@ -231,6 +233,41 @@ export class MessageService {
     }
 
     this.validateAttachments(dto.attachments);
+
+    const targetConversation = await this.conversationModel
+      .findOne({
+        _id: dto.conversationId,
+        participants: userId,
+      })
+      .select('isGroup participants')
+      .exec();
+
+    if (!targetConversation) {
+      throw new RpcException({
+        statusCode: 404,
+        message: 'Conversation not found or access denied',
+      });
+    }
+
+    if (!targetConversation.isGroup) {
+      const otherUserId = targetConversation.participants.find(
+        (participantId) => participantId.toString() !== userId,
+      );
+
+      if (otherUserId) {
+        const relation = await this.userClientService.getRelationshipStatus(
+          userId,
+          otherUserId.toString(),
+        );
+        if (relation?.status === 'BLOCKED') {
+          throw new RpcException({
+            statusCode: 403,
+            message:
+              'You cannot send messages in this conversation because one of you has blocked the other',
+          });
+        }
+      }
+    }
 
     const { conversation, dtoMsg } = await this.withTransaction(
       async (session) => {

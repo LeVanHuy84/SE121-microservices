@@ -1,4 +1,4 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { CursorPaginationDTO } from "@repo/dtos";
 import { Test, TestingModule } from "@nestjs/testing";
 import { RecentActivityBufferService } from "../event/recent-activity.buffer.service";
@@ -294,7 +294,7 @@ describe("FriendshipService", () => {
 
     await expect(
       service.acceptFriendRequest("receiver", "requester"),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("should clear pending request activity when declining a friend request", async () => {

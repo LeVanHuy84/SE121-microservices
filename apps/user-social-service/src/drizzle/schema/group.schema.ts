@@ -116,6 +116,9 @@ export const groupSettings = pgTable("group_settings", {
   requiredPostApproval: boolean("required_post_approval")
     .default(false)
     .notNull(),
+  requireAdminApprovalToJoin: boolean("require_admin_approval_to_join")
+    .default(false)
+    .notNull(),
   allowMemberInvite: boolean("allow_member_invite").default(true).notNull(),
   maxMembers: integer("max_members").default(1000).notNull(),
   createdBy: varchar("created_by", { length: 255 }),

@@ -108,6 +108,14 @@ describe("PostQueryService", () => {
       } as any),
     ).rejects.toThrow(RpcException);
 
+    postCache.getRelationship.mockResolvedValueOnce("FRIEND");
+    await expect(
+      service.ensureCanViewPost("u1", {
+        userId: "u2",
+        audience: Audience.FRIENDS,
+      } as any),
+    ).resolves.toBeUndefined();
+
     postCache.getRelationship.mockResolvedValueOnce("NONE");
     await expect(
       service.ensureCanViewPost("u1", {
@@ -166,7 +174,7 @@ describe("PostQueryService", () => {
     const blocked = await service.getUserPosts("u2", "u1", { limit: 5 } as any);
     expect(blocked.data).toEqual([]);
 
-    postCache.getRelationship.mockResolvedValueOnce("FRIENDS");
+    postCache.getRelationship.mockResolvedValueOnce("FRIEND");
     postRepo.createQueryBuilder.mockReturnValueOnce(makeQb([]));
     const friends = await service.getUserPosts("u2", "u1", { limit: 5 } as any);
     expect(friends.data).toEqual([]);

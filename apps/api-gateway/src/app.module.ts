@@ -51,7 +51,7 @@ import { PolicyModule } from "./modules/policy/policy.module";
       throttlers: [
         {
           ttl: 60000,
-          limit: 200,
+          limit: 600,
         },
       ],
     }),

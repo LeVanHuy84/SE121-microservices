@@ -115,6 +115,37 @@ describe("GroupJoinRequestService (Suite 3: TC-GRP-05 Yêu cầu tham gia nhóm)
     expect(mockTx.insert).toHaveBeenCalled();
   });
 
+  it("creates PENDING join request for PUBLIC group when requireAdminApprovalToJoin is true", async () => {
+    const groupId = "group-public-approval";
+    const userId = "user-requester-2";
+
+    mockTx.limit
+      .mockResolvedValueOnce([
+        { id: groupId, privacy: GroupPrivacy.PUBLIC, members: 5 },
+      ]) // validateGroup: groups
+      .mockResolvedValueOnce([{ maxMembers: 100 }]) // validateGroup: groupSettings
+      .mockResolvedValueOnce([]) // validateMemberStatus: groupMembers
+      .mockResolvedValueOnce([{ requireAdminApprovalToJoin: true }]) // groupSettings approval check
+      .mockResolvedValueOnce([]) // groupInvites
+      .mockResolvedValueOnce([]); // createJoinRequest: no existing
+
+    mockTx.returning.mockResolvedValueOnce([
+      {
+        id: "req-public-1",
+        groupId,
+        userId,
+        status: JoinRequestStatus.PENDING,
+        createdAt: new Date(),
+      },
+    ]);
+
+    const result = await service.requestToJoin(groupId, userId);
+
+    expect(result.success).toBe(true);
+    expect(result.response).not.toBe("Joined");
+    expect(mockTx.update).not.toHaveBeenCalled();
+  });
+
   it("TC-GRP-05b: should approve join request and add user as MEMBER", async () => {
     const requestId = "req-101";
     const approverId = "admin-1";

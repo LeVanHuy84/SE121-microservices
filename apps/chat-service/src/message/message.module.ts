@@ -11,6 +11,7 @@ import {
 import { ConversationModule } from 'src/conversation/conversation.module';
 import { OutboxModule } from 'src/outbox/outbox.module';
 import { PushModule } from 'src/push/push.module';
+import { UserClientModule } from 'src/client/user/user-client.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { PushModule } from 'src/push/push.module';
     ConversationModule,
     OutboxModule,
     PushModule,
+    UserClientModule,
   ],
   controllers: [MessageController],
   providers: [MessageService, MessageCacheService],

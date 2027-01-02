@@ -44,4 +44,16 @@ export class UserClientService {
 
     return profile;
   }
+
+  async getRelationshipStatus(
+    userId: string,
+    targetId: string,
+  ): Promise<{ status: string }> {
+    return await lastValueFrom(
+      this.userClient.send<{ status: string }>('get_relationship_status', {
+        userId,
+        targetId,
+      }),
+    );
+  }
 }

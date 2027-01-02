@@ -79,6 +79,17 @@ describe("ShareQueryService", () => {
     shareCache.getShare.mockResolvedValueOnce({
       id: "s1",
       userId: "u2",
+      audience: Audience.FRIENDS,
+      post: {},
+    });
+    shareCache.getRelationship.mockResolvedValueOnce("FRIEND");
+    await expect(service.findById("u1", "s1")).resolves.toMatchObject({
+      id: "s1",
+    });
+
+    shareCache.getShare.mockResolvedValueOnce({
+      id: "s1",
+      userId: "u2",
       audience: Audience.ONLY_ME,
       post: {},
     });
@@ -109,7 +120,7 @@ describe("ShareQueryService", () => {
       (await service.getUserShares("u2", "u1", { limit: 5 } as any)).data,
     ).toEqual([]);
 
-    shareCache.getRelationship.mockResolvedValueOnce("FRIENDS");
+    shareCache.getRelationship.mockResolvedValueOnce("FRIEND");
     shareRepo.createQueryBuilder.mockReturnValueOnce(makeQb([]));
     shareCache.getSharesBatch.mockResolvedValueOnce([]);
     expect(

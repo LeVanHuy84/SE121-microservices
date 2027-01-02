@@ -48,10 +48,21 @@ export class GroupJoinRequestService {
       const group = await this.validateGroup(tx, groupId);
       await this.validateMemberStatus(tx, groupId, userId);
 
-      // PUBLIC → auto join
+      // PUBLIC → auto join only when admin approval is not required
       if (group.privacy === GroupPrivacy.PUBLIC) {
-        await this.joinGroupInternal(tx, group, userId);
-        return { success: true, response: "Joined" };
+        const [setting] = await tx
+          .select({
+            requireAdminApprovalToJoin:
+              groupSettings.requireAdminApprovalToJoin,
+          })
+          .from(groupSettings)
+          .where(eq(groupSettings.groupId, groupId))
+          .limit(1);
+
+        if (!setting?.requireAdminApprovalToJoin) {
+          await this.joinGroupInternal(tx, group, userId);
+          return { success: true, response: "Joined" };
+        }
       }
 
       // PRIVATE / CLOSED → check invite

@@ -121,12 +121,13 @@ export class ShareQueryService {
       currentUserId,
       userId,
       async () => {
-        return await firstValueFrom(
+        const res = await firstValueFrom(
           this.userSocialClient.send("get_relationship_status", {
             userId: currentUserId,
             targetId: userId,
           }),
         );
+        return typeof res === "string" ? res : (res?.status ?? "NONE");
       },
     );
 
@@ -138,7 +139,7 @@ export class ShareQueryService {
       // chính mình → xem hết
     } else if (["BLOCKED", "BLOCKED_BY"].includes(relation)) {
       return new CursorPageResponse([], null, false);
-    } else if (relation === "FRIENDS") {
+    } else if (relation === "FRIEND") {
       qb.andWhere("s.audience IN (:...audiences)", {
         audiences: [Audience.PUBLIC, Audience.FRIENDS],
       });
@@ -273,12 +274,13 @@ export class ShareQueryService {
       userId,
       shareUserId,
       async () => {
-        return await firstValueFrom(
+        const res = await firstValueFrom(
           this.userSocialClient.send("get_relationship_status", {
             userId,
             targetId: shareUserId,
           }),
         );
+        return typeof res === "string" ? res : (res?.status ?? "NONE");
       },
     );
 
@@ -294,7 +296,7 @@ export class ShareQueryService {
         message: "Forbidden: Private post",
       });
 
-    if (audience === Audience.FRIENDS && relation !== "FRIENDS")
+    if (audience === Audience.FRIENDS && relation !== "FRIEND")
       throw new RpcException({
         statusCode: 403,
         message: "Forbidden: Friends only",

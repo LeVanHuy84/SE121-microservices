@@ -1,5 +1,5 @@
 import { CallHandler, ExecutionContext } from "@nestjs/common";
-import { of, firstValueFrom } from "rxjs";
+import { of, throwError, firstValueFrom } from "rxjs";
 import { register } from "prom-client";
 import {
   MetricsInterceptor,
@@ -116,5 +116,39 @@ describe("MetricsInterceptor", () => {
     expect(output).not.toContain(
       'http_request_duration_seconds_count{method="POST",route="/api/v1/assistant/respond-stream"',
     );
+  });
+
+  it("records downstream RPC error.statusCode instead of falling back to 500", async () => {
+    const interceptor = new MetricsInterceptor();
+
+    await expect(
+      firstValueFrom(
+        interceptor.intercept(
+          createContext(
+            {
+              method: "GET",
+              baseUrl: "/api/v1/posts",
+              route: { path: "/:id" },
+              url: "/api/v1/posts/abc",
+            },
+            { statusCode: 200 },
+          ),
+          {
+            handle: () =>
+              throwError(() => ({
+                error: { statusCode: 403, message: "Forbidden: Private post" },
+              })),
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({
+      error: { statusCode: 403 },
+    });
+
+    const output = await register.metrics();
+    expect(output).toContain(
+      'http_requests_total{method="GET",route="/api/v1/posts/:id",status="403",traffic_class="core"} 1',
+    );
+    expect(output).not.toContain('status="500"');
   });
 });

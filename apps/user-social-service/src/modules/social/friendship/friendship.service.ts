@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
 } from "@nestjs/common";
 import { CursorPaginationDTO, CursorPageResponse } from "@repo/dtos";
 import { RecentActivityBufferService } from "../event/recent-activity.buffer.service";
@@ -116,7 +117,7 @@ export class FriendshipService {
 
     const status = await this.getRelationshipStatus(userId, requesterId);
     if (status.status !== "REQUESTED_IN") {
-      throw new BadRequestException("No pending friend request to accept");
+      throw new NotFoundException("No pending friend request to accept");
     }
 
     const attribution = await this.socialGraphRepo.acceptFriendRequest(
@@ -125,7 +126,7 @@ export class FriendshipService {
     );
 
     if (!attribution) {
-      throw new BadRequestException("No pending friend request to accept");
+      throw new NotFoundException("No pending friend request to accept");
     }
 
     if (attribution?.recommendationId || attribution?.recommendationRequestId) {
